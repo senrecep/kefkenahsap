@@ -14,30 +14,24 @@ Operational notes for kefkenahsap.com. Secrets are never written here.
 | Turnstile | widget `kefkenahsap` (kefkenahsap.com, development.kefkenahsap.com, localhost) |
 | Old WordPress | still at güzelhosting (104.247.167.3) behind the apex/www records until launch (#53) |
 
-## CI runner (self-hosted)
+## CI runner (GitHub-hosted)
 
-GitHub-hosted Actions minutes are unavailable for this account (billing), so CI runs on two self-hosted runners on the server (two PRs check in parallel).
+All jobs run on GitHub-hosted `ubuntu-latest` runners (#314). The self-hosted runners on the server (`kefken-gh-runner-1/-2`, label `kefken`, Docker socket mounted) were taken offline on 2026-11-11 for security (public repo) and are no longer used.
 
-- Containers `kefken-gh-runner-1` / `-2` (`myoung34/github-runner:ubuntu-noble`), `--network host`, Docker socket mounted, label `kefken`, restart `unless-stopped`.
-- Work dirs are `/var/lib/kefken-runner-<n>` on the root disk. **Not `/tmp`**: it is a 2 GB tmpfs on the server, and two Next builds + Playwright filled it (ENOSPC mid-job).
-- Jobs use service containers on **ephemeral host ports** (the server runs other stacks), exported to the job env in the "Point env at this job's service ports" step.
-- A run on a superseded commit keeps its runner busy; cancel it (`gh run cancel <id>`) when a newer push is waiting.
-- Re-register (e.g. after a container is removed), for `N` in 1 2:
+- `test` and `e2e` run only for PRs from branches of this repository (fork guard in `ci.yml`); keep fork-PR workflows disabled in repo settings. The workflow token is `contents: read`; only `deploy` gets `packages: write`.
+- Jobs use service containers (Postgres, RustFS) on **ephemeral host ports**, exported to the job env in the "Point env at this job's service ports" step.
+- `deploy` builds the image on GitHub and pushes `ghcr.io/senrecep/kefkenahsap-app:<SITE_ENV>` and `:<commit sha>` to GHCR with `GITHUB_TOKEN`. The image carries only `NEXT_PUBLIC_*` and `SITE_ENV` build args (the package is public; no secret may be baked in). Dokploy then pulls `:<SITE_ENV>` (`pull_policy: always` in `docker-compose.dokploy.yml`).
+- Rollback: point the compose at an earlier `:<sha>` tag in Dokploy, or re-tag that sha as `:production` and redeploy.
 
-```sh
-N=1; TOKEN=$(gh api -X POST repos/senrecep/kefkenahsap/actions/runners/registration-token -q .token)
-ssh senrecep "docker rm -f kefken-gh-runner-$N; mkdir -p /var/lib/kefken-runner-$N; docker run -d --name kefken-gh-runner-$N --restart unless-stopped --network host \
-  -e REPO_URL=https://github.com/senrecep/kefkenahsap -e RUNNER_TOKEN=$TOKEN -e RUNNER_NAME=senrecep-kefken-$N \
-  -e LABELS=kefken -e RUNNER_SCOPE=repo -e RUNNER_WORKDIR=/var/lib/kefken-runner-$N -e DISABLE_AUTOMATIC_DEREGISTRATION=true \
-  -v /var/run/docker.sock:/var/run/docker.sock -v /var/lib/kefken-runner-$N:/var/lib/kefken-runner-$N myoung34/github-runner:ubuntu-noble"
-```
-
-- Security: the runner has the host Docker socket, so CI only runs PRs from branches of this (private) repository; forks never reach it. Workflow token is `contents: read`. Keep fork-PR workflows disabled in repo settings.
-- Delete stale registrations: `gh api repos/senrecep/kefkenahsap/actions/runners` → `DELETE .../runners/<id>`.
+**One-time owner steps (#314):**
+1. If Dokploy holds the compose as a raw copy rather than reading it from git, push the new `docker-compose.dokploy.yml` to Dokploy (`compose.update`) before the first deploy; otherwise it keeps running the old local image with `pull_policy: never` while the deploy job goes green.
+2. After the first deploy creates the GHCR package `kefkenahsap-app`: set its visibility to **public** (GitHub → Packages → kefkenahsap-app → Package settings), or add a `ghcr.io` registry with a read-only token in Dokploy. A new package is private, so the first pull may fail until then.
+3. The deploy job returns as soon as Dokploy queues the deploy, so a green job does not prove the pull. After step 2, redeploy and smoke-check the site (`/api/health`, home page) and the running image digest.
+4. Delete the offline self-hosted runner registrations: `gh api repos/senrecep/kefkenahsap/actions/runners` → `gh api -X DELETE repos/senrecep/kefkenahsap/actions/runners/<id>`; stop and remove the `kefken-gh-runner-*` containers on the server.
 
 ## Deploys
 
-PRs to `main` run CI (`test` = typecheck, lint, generated files, unit + integration; `e2e` in 2 shards, so the run fits the 3 runners). A push to `main` (the merge) runs only the `deploy` job: it builds the image and calls Dokploy `compose.deploy` with the `production` environment's `DOKPLOY_API_KEY` secret and `DOKPLOY_COMPOSE_ID` variable. Deploys queue and never overlap. The dev environment and the `development` branch are retired (2026-10-19).
+PRs to `main` run CI (`test` = typecheck, lint, generated files, unit + integration; `e2e` in 2 shards). A push to `main` (the merge) runs only the `deploy` job: it builds the image, pushes it to GHCR and calls Dokploy `compose.deploy` with the `production` environment's `DOKPLOY_API_KEY` secret and `DOKPLOY_COMPOSE_ID` variable. Deploys queue and never overlap. The dev environment and the `development` branch are retired (2026-10-19).
 
 **Recommended branch protection on `main` (owner, Settings → Branches):** require status checks `test`, `e2e (1)`, `e2e (2)`, and enable "Require branches to be up to date before merging" (the merge itself does not re-run tests, so a stale branch would deploy untested). Optionally require a PR review.
 

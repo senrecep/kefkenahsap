@@ -343,6 +343,7 @@ F2: Rehber dizini + yazı şablonu (TOC, FAQ, "AI'ya kopyala" butonu, yazar kutu
 7. Müşteri yorumları ve referans logo izinleri.
 8. Fotoğraf ağırlığı (#116): gerçek fotoğraflarla Lighthouse mobil performansı ana sayfa/kategori/galeride ~80. Ara türev genişlik (`w480`) eklenip mevcut türevler yeniden üretilsin mi? Media yükleme ayarını değiştirir; karar bekliyor.
 9. ~~Seed fotoğraflarının dil metinlerinde köken kaydı yok (#203).~~ Karar (2026-10-18): seed metinleri seed AI hattında üretildi ve elle düzenlenmedi, AI metni sayılır. `scripts/seed/media-provenance.ts` kaydı olmayan her seed fotoğrafına (`seedKey`; admin yüklemelerine dokunmaz) mevcut metinlerden köken kaydı yazar (metne dokunmaz, boş alanları çeviriye bırakır, iş kuyruğa almaz, tekrar çalışınca bir şey yazmaz); dev'e merge sonrası çalıştırılır.
+10. CI GitHub-hosted runner'lara taşındı (#314, 2026-11-29): self-hosted runner'lar güvenlik nedeniyle kapalı. Deploy image'ı GitHub'da build edip GHCR'a (`ghcr.io/senrecep/kefkenahsap-app`) push eder, Dokploy çeker. Sahip işi: GHCR paketini public yap (ya da Dokploy'a registry ekle), eski runner kayıtlarını sil. Risk: Actions dakika/billing limiti dolarsa PR'lar merge edilemez.
 
 ## 13.1 Lansman sonrası kullanıcı işleri (not alındı, en sonda yapılacak)
 - [ ] GSC: Domain mülkü doğrulaması (TXT → Cloudflare'e eklenir), GA4 ↔ GSC bağlantısı, Performans (16 ay, sorgu+sayfa) ve Sayfalar raporu CSV dışa aktarımı → `docs/legacy/gsc/`.

@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   lighthouse:
-    runs-on: [self-hosted, kefken]
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
       BASE: ${{ inputs.base_url || 'https://www.kefkenahsap.com' }}
