@@ -113,6 +113,8 @@ components:
 
 # Design System: Kefken Ahşap Dekorasyon
 
+> **Admin (Kolay Panel, Operate mode):** the admin's direction contract lives in `.impeccable/surfaces/src-app-payload-admin-kolay-panel.md` (decision 87). This file describes the public site; an Admin section is added after the Kolay Panel build (issue #273).
+
 ## Overview
 
 **Creative North Star: "The Finished Job, One Tap From a Human"**

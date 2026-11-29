@@ -344,6 +344,7 @@ F2: Rehber dizini + yazı şablonu (TOC, FAQ, "AI'ya kopyala" butonu, yazar kutu
 8. Fotoğraf ağırlığı (#116): gerçek fotoğraflarla Lighthouse mobil performansı ana sayfa/kategori/galeride ~80. Ara türev genişlik (`w480`) eklenip mevcut türevler yeniden üretilsin mi? Media yükleme ayarını değiştirir; karar bekliyor.
 9. ~~Seed fotoğraflarının dil metinlerinde köken kaydı yok (#203).~~ Karar (2026-10-18): seed metinleri seed AI hattında üretildi ve elle düzenlenmedi, AI metni sayılır. `scripts/seed/media-provenance.ts` kaydı olmayan her seed fotoğrafına (`seedKey`; admin yüklemelerine dokunmaz) mevcut metinlerden köken kaydı yazar (metne dokunmaz, boş alanları çeviriye bırakır, iş kuyruğa almaz, tekrar çalışınca bir şey yazmaz); dev'e merge sonrası çalıştırılır.
 
+10. Kolay Panel (F4, §15): sahip kararları karar 67–91'de. Kalan yalnızca doğrulanacak olgular: prod replika sayısı (kp-job-kick), CI'dan prod sunucusuna dump tetikleme yolu (kp-backup-gate), R2 medya versioning durumu (kp-backup-audit), 16–19 Kasım yedek boşluğu ve eş boyutlu dump'lar (kp-backup-audit), OpenRouter üzerinden Haiku 5.5 / Gemini 3.8 Flash tool calling (kp-agent-spike), Payload endpoint'inden streaming (kp-agent-spike), tombstone okuma yolu proxy içinde (kp-trash-spike).
 ## 13.1 Lansman sonrası kullanıcı işleri (not alındı, en sonda yapılacak)
 - [ ] GSC: Domain mülkü doğrulaması (TXT → Cloudflare'e eklenir), GA4 ↔ GSC bağlantısı, Performans (16 ay, sorgu+sayfa) ve Sayfalar raporu CSV dışa aktarımı → `docs/legacy/gsc/`.
 - [ ] GBP: ana kategori (Millwork shop → asıl işi anlatan kategori) + ek kategoriler, 16 hizmet (site kategorileriyle aynı adlar; #172), fotoğraflar, gönderiler, yorum isteme linkinin eski müşterilere gönderimi, website linki → `https://www.kefkenahsap.com/tr?utm_source=gbp&utm_medium=organic`.
@@ -361,3 +362,60 @@ F2: Rehber dizini + yazı şablonu (TOC, FAQ, "AI'ya kopyala" butonu, yazar kutu
 | Payload major (v4) | Yükseltme maliyeti | 3.x'te kal, v4 stabil + 3 ay sonra değerlendir |
 | GlitchTip kaynak tüketimi | Küçük sunucuda RAM | `observability` profili; gerekirse harici/kapatılabilir |
 | DNS geçişinde mail kesintisi | E-posta kaybı | MX/SPF kayıtları önceden kopyalanır, TTL düşürülür |
+
+## 15. Kolay Panel (F4)
+
+Sahip kararları: karar 67–91 (2026-11-29). Analiz ve spike raporları: `docs/kolay-panel/`. Epic: “Kolay Panel” (milestone “F4 Kolay Panel”, etiket `phase:F4`). Tek doğru kaynak GitHub epic'i ve bu repo; `.omc/` git'e girmez.
+
+### 15.1 Amaç
+60 yaşındaki editör telefonda ve masaüstünde fotoğraf yükler, siler, onaylar; yazı, proje ve kategori metnini AI yardımıyla hazırlar. Bunu Payload formuna düşmeden ve geri dönüşü olmayan bir hata yapmadan yapar. Payload'ın doğrulama, sürüm, dil ve hook katmanı korunur (hibrit).
+
+**Başarı ölçütü**: Faz 1 sonrası ara gözlemde ve sondaki gözlemde (issue #100) editör fotoğraf yükle-onayla, sil-geri al, çöpten geri yükle, fotoğraflardan proje ve yeni yazı görevlerini yardımsız tamamlar. Otomatik yayına ve incelenmemiş dilin yayınına giden yol yoktur (testle).
+
+### 15.2 Fazlar
+| Faz | İçerik | Şema |
+|---|---|---|
+| 0 Güvenlik/temel | Yedek denetimi + alarm; deploy öncesi dump kapısı + prova; editör rolü/yetki matrisi; `publishDoc` seam'i (yalnızca aktif dil) + yayın bildirimi; AI altyapısı (katalog fiyatı, atomik bütçe, DB rate limit, JSON repair, 25 $ + %80 e-posta); job kick (zamanlanmış işler korunur); admin tema ve kabuk (yön sözleşmesi); UI bileşen doğrulaması | `ai-usage` alanları |
+| 1 Çöp kutusu + Fotoğraflar | Spike → ortak rich text converter → media trash (yetki ayrımı, sunucu zamanı, sitemap/arama aynı deploy'da) → whereUsed + hero koruması → legacy tombstone (301 → kategori, proxy içinde) → `purgeTrash` (7 gün) → kategoriler/etiketler → projeler/yazılar/sayfalar/bölgeler/referanslar → geri yükleme/slug; Fotoğraflar merkezi (filtre, arama, “Seç” ile toplu, Tümünü onayla, sil + uzun “Geri al”, çöp sekmesi, canlı durum, paralel yükleme, Görseller kapalı); ara gözlem | `deleted_at` (+ `_v`), tombstone |
+| 2 Ana sayfa + menü | Asistan kutusu + eylem kartları (rota yoksa kart yok), sesle yazma, Çöp kutusu ekranı (tüm koleksiyonlar), gerçek menü gizleme, gelişmiş alanlar | yok |
+| 3 Rehber sihirbazı | `wizardGuide` şeması (fiyat/yıl alanı yok), Markdown → Lexical (tablo, onaylı fotoğraf), `ai-runs` job + “Hazırlananlar”, sihirbaz ekranı (canlı önizleme), AI ile yeniden yaz | `ai-runs` |
+| 4 Fotoğraflardan proje | `draftProject` + kaynaklı künye çıkarımı (uydurma yok, soru), satır içi etiket + AI önerisi, proje ekranı | yok |
+| 5 Kategori + çeviri | `draftCategory` (fiyat yok, issue #61), TR kaydında taslak çeviri (yalnızca draft sürüm, “Çevirisi bekleyenler”) | `i18n_sync` |
+| 6 Agent | Spike, `agent-actions` + LLM'siz onay endpoint'i, okuma araçları, alan izin listesi, taslak araçları, kartlı araçlar, sohbet + kartlar, enjeksiyon testleri | `agent-actions` |
+| 7 Gözlem | Editörle kullanılabilirlik gözlemi (issue #100) | yok |
+
+### 15.3 Kurallar
+- Bir issue = bir PR = bir deploy. Sıra epic listesindeki sıradır; bağımlılığı kapanmayan başlamaz. Merge = deploy olduğu için yarım özellik görünmez: buton, kart ve menü öğesi ilgili rota/endpoint geldiğinde görünür.
+- **Veri güvenliği**: migration içeren her deploy'dan önce dump alınır, alınamazsa deploy durur (kp-backup-gate). Veri dönüştüren migration prod dump kopyasında prova edilir (satır sayıları PR'da). Migration'lar additive. Config değişikliğinde `generate:types` + `generate:importmap` + `check:generated`.
+- **Yayın**: her programatik yayın `publishDoc` seam'inden geçer, `publishSpecificLocale: req.locale ?? routing.defaultLocale`; sabit dil kodu yok. Her yayın yolu “bekleyen EN AI taslağı gizli kalır” int testini taşır. Editör yalnızca TR'yi yayınlar; diğer dilleri admin yayınlar. Bildirim yayındaki dil kümesi değişince gider.
+- **AI**: çıktı her zaman taslak (`draft:true`, `_status` silinir). Fiyat, yıl, proje sayısı, yorum, sertifika AI'dan gelmez; bilinmeyen boş kalır ya da soruya döner. Görseller yalnızca onaylı, çöpte olmayan gerçek fotoğraflardan; aday listesi sunucudan; AI görsel üretmez. Her çağrı kendi kısa transaction'ındaki atomik rezervasyondan geçer; rate limit job satırlarını saymaz. Uzun işler job + `ai-runs` durum kaydı; `runByID` kullanılmaz. Maliyet editöre yalnızca bütçe %80'i geçince gösterilir.
+- **Jobs**: `kick()` önce `handleSchedules`, sonra her kuyruğu kendi limitiyle çalıştırır, `shouldAutoRun`'a uyar. Başarı job kaydından okunmaz (`deleteJobOnComplete`).
+- **Çöp kutusu**: delete access ikiye ayrılır (çöpe at: staff; kalıcı: admin). `deletedAt` sunucuda yazılır. Raw SQL'de `deleted_at IS NULL`. 7 RichText noktasının hepsi ortak converter'ı kullanır (grep testi). Kalıcı silme job'ı `trash:true` + `deletedAt < now-7g`, media en son; legacy tombstone purge'den önce vardır. Geri yükleme çöpten önceki duruma döner.
+- **Agent**: yazma `{ req, overrideAccess:false }` + alan izin listesi. `updateFields` yalnızca drafts açık koleksiyonlarda. Çöpe atma, geri yükleme, yayınlama, onaylama, media/tags/references yazımı ve etiket oluşturma yalnızca onay endpoint'inden (LLM'siz) ve “Evet” ile. Sınırlar (karar 89): en fazla 50 hedef, 6 adım, zincir Haiku 5.5 → Gemini 3.8 Flash, agent için ayrı 10 $ tavan. Leads, e-postalar, ayarlar, kullanıcılar ve kalıcı silme kapalı.
+- **Çeviri**: yalnızca drafts açık koleksiyonlarda taslak sürüme; Homepage, Media, Tags, References kapsam dışı; elle düzenlenen dil ezilmez; içerik hash'i aynıysa çalışmaz; `context.skipTranslate` döngüyü keser.
+- **UI**: kurulu olan kazanır (Payload UI primitive'leri + düz CSS); tek yeni paket `@ai-sdk/react@4.0.142` (karar 83, sahip onaylı). Görsel yön: karar 87 ve `.impeccable/surfaces/src-app-payload-admin-kolay-panel.md`. Operate mode, ≥48 px, WCAG 2.2 AA, sade Türkçe etiketler, görünür “Seç” (uzun basma yok), Sil ikincil ve ≥8 px ayrık, “Geri al” ≥10 sn, sihirbaz girdisi localStorage'da (try/catch), telefon + masaüstü.
+
+### 15.4 Maliyet
+Fiyatlar OpenRouter 2026-11-29. Agent Haiku 5.5 ile olağan ay: etiketleme ≈ 0,6 $, rehber ≈ 0,2 $, proje ≈ 0,15–0,5 $, kategori (ilk ay) ≈ 0,6 $, agent ≈ 0,9 $, otomatik çeviri yalnızca EN ≈ 0,5 $ ya da dört dil (EN/RU/DE/AR) ≈ 2 $. Toplam: yalnızca EN ≈ 3–5 $/ay, dört dil ≈ 5–7 $/ay. Agent Sonnet ile çalışırsa agent tek başına ≈ 18 $/ay olur; 25 $ bütçe için tek gerçek risk budur.
+
+### 15.5 Riskler
+| Risk | Etki | Önlem |
+|---|---|---|
+| Programatik yayının tüm dilleri yayınlaması | İncelenmemiş AI çevirisi indekslenir | `publishDoc` seam'i (Faz 0), her yolda int testi, editörde “Tüm dilleri yayınla” yok |
+| Çöpteki fotoğrafın rich text, sitemap ya da aramada sızması | Silinmiş içerik yayında | Converter çöpten önce; sitemap/arama filtresi çöpün ilk deploy'unda; int testleri |
+| Editörün “Kalıcı olarak sil” ile çöpü atlaması | Geri dönüşsüz kayıp | Delete access ayrımı, testli |
+| İstemcinin geri tarihli `deletedAt` göndermesi | 7 gün atlanır | Sunucu zamanı yazılır, testli |
+| Job'da `trash:true` / `deletedAt` unutulması | Hiç silmez ya da canlıyı siler | İkisi de testli, regresyon testi |
+| Tombstone'suz purge ya da iki hop | Eski WP adresi 404 / SEO kaybı | Tombstone purge'den önce, `beforeDelete`'te de yazılır, proxy içinde tek hop, e2e |
+| autoRun kaldırılınca zamanlanmış işlerin durması | KVKK silme ve purge çalışmaz | `kick()` `handleSchedules` çağırır, int testi |
+| Bütçe yarışı (paralel job + agent) | 25 $ aşımı | Kısa transaction'da advisory lock'lu rezervasyon |
+| Agent'ın taslaksız koleksiyonlara canlı yazması | Onaysız metin yayında | İzin listesi, media/tags/references kartlı |
+| Agent'a içerikten talimat enjeksiyonu | İstenmeyen silme/yayın | Kart + LLM'siz onay, izin listesi, hedef sınırı |
+| Migration'ın prod'da açılışta bozulması | Kesinti/veri kaybı | Deploy öncesi dump kapısı, prova, additive |
+| Yedeklerin sessizce eksik/bozuk olması (16–19 Kas, eş boyut) | Geri dönüş yok | Faz 0 denetim + alarm, şema işleri buna bağlı |
+| Slug'ın çöpte 7 gün kilitli kalması | Sihirbaz/agent oluşturamaz | Türkçe mesaj, çöpü kapsayan slug kontrolü, `-2` önerisi |
+| CDN'in çöpteki dosyayı purge'e kadar sunması | Dosya erişilebilir kalır | Kabul edildi, RUNBOOK'ta |
+| Tek replika varsayımı (`docs/PLAN.md:67`) | `kick()` ve süreç içi sıralama bozulur | Replika sayısı kp-job-kick'te doğrulanır; >1 ise sub-minute cron |
+
+### 15.6 Kararların özeti
+Karar 86–91 (planlama sonu): baba editör; görsel yön ve UI yığını kesin; çöpteki fotoğraf 302, kalıcı silinince 301; geri yükleme önceki duruma; agent Haiku 5.5 + 10 $ tavan; fotoğraf çevirisi canlı (issue #203); kalan sorular karar 91'deki varsayılanlarla kapandı. Kodlayan makine yeni soru sormaz; varsayılanı değiştirmek gerekirse sahibe sorar ve karar ekler.

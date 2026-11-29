@@ -5,7 +5,7 @@ The site of a wood fabrication and installation contractor in Istanbul. Next.js 
 **Read in this order before any work:**
 1. `docs/PLAN.md` — the approved plan. Single source of truth for architecture, data model, URLs, SEO/GEO, AI and phases.
 2. `PRODUCT.md` — users, positioning, brand commitments, and claims that must not be invented.
-3. `docs/legacy/decisions.md` — the user's confirmed decisions (#1–#59). Don't reopen them; ask if something seems wrong.
+3. `docs/legacy/decisions.md` — the user's confirmed decisions (1–91; Kolay Panel: 67–91). Don't reopen them; ask if something seems wrong.
 4. The active goal in `.omc/ultragoal/` — which phase is running and its acceptance criteria.
 
 User-visible copy is in Turkish. Code, identifiers, commits and tests are in English.
@@ -103,6 +103,7 @@ Phases come from the ultragoal ledger: F0 spike → F1 launch → F2 content and
 | G006 F1e SEO/GEO & launch | #6 | F1 Lansman |
 | G007 F2 Content & AI tools | #7 | F2 İçerik & AI |
 | G008 F3 Expansion | #8 | F3 Genişleme |
+| G009 F4 Kolay Panel | #260 | F4 Kolay Panel |
 
 - Issues: https://github.com/senrecep/kefkenahsap/issues. Board: https://github.com/users/senrecep/projects/5. Key → number map: `docs/issue-map.json`.
 - **Order**: work the epic's sub-issues top to bottom. Don't start an issue until the issues in its "Bağımlılıklar" (dependencies) line are closed.
