@@ -16,7 +16,7 @@ Operational notes for kefkenahsap.com. Secrets are never written here.
 
 ## CI runner (GitHub-hosted)
 
-All jobs run on GitHub-hosted `ubuntu-latest` runners (#314). The self-hosted runners on the server (`kefken-gh-runner-1/-2`, label `kefken`, Docker socket mounted) were taken offline on 2026-11-11 for security (public repo) and are no longer used.
+All jobs run on GitHub-hosted runners (#314): `ubuntu-latest`, except `e2e` and Lighthouse on `ubuntu-24.04` (Playwright 1.58 cannot install Chromium deps on 26.04; move them to `ubuntu-latest` after a Playwright upgrade that supports it). The self-hosted runners on the server (`kefken-gh-runner-1/-2`, label `kefken`, Docker socket mounted) were taken offline on 2026-11-11 for security (public repo) and are no longer used.
 
 - `test` and `e2e` run only for PRs from branches of this repository (fork guard in `ci.yml`); keep fork-PR workflows disabled in repo settings. The workflow token is `contents: read`; only `deploy` gets `packages: write`.
 - Jobs use service containers (Postgres, RustFS) on **ephemeral host ports**, exported to the job env in the "Point env at this job's service ports" step.
