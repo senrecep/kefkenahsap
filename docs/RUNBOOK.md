@@ -24,10 +24,12 @@ All jobs run on GitHub-hosted runners (#314): `ubuntu-latest`, except `e2e` and 
 - Rollback: point the compose at an earlier `:<sha>` tag in Dokploy, or re-tag that sha as `:production` and redeploy.
 
 **One-time owner steps (#314):**
-1. If Dokploy holds the compose as a raw copy rather than reading it from git, push the new `docker-compose.dokploy.yml` to Dokploy (`compose.update`) before the first deploy; otherwise it keeps running the old local image with `pull_policy: never` while the deploy job goes green.
-2. After the first deploy creates the GHCR package `kefkenahsap-app`: set its visibility to **public** (GitHub → Packages → kefkenahsap-app → Package settings), or add a `ghcr.io` registry with a read-only token in Dokploy. A new package is private, so the first pull may fail until then.
-3. The deploy job returns as soon as Dokploy queues the deploy, so a green job does not prove the pull. After step 2, redeploy and smoke-check the site (`/api/health`, home page) and the running image digest.
-4. Delete the offline self-hosted runner registrations: `gh api repos/senrecep/kefkenahsap/actions/runners` → `gh api -X DELETE repos/senrecep/kefkenahsap/actions/runners/<id>`; stop and remove the `kefken-gh-runner-*` containers on the server.
+Production Dokploy holds the compose as a raw copy (image `kefkenahsap-app:${SITE_ENV}`, `pull_policy: never`), not the repo file. Until step 3 every green deploy is stale: Dokploy redeploys the old local image and the site does not get the new code.
+1. Merge #314. The first deploy pushes `ghcr.io/senrecep/kefkenahsap-app:production` and `:<sha>`; Dokploy redeploys the old local image (harmless).
+2. Set the new GHCR package `kefkenahsap-app` to **public** (GitHub → Packages → kefkenahsap-app → Package settings), or add a `ghcr.io` registry with a read-only token in Dokploy. A new package is private, so a pull fails until then.
+3. Push the repo's `docker-compose.dokploy.yml` to Dokploy (`compose.update` or the UI): GHCR image, `pull_policy: always`.
+4. Redeploy and smoke-check: `/api/health`, home page, and the running container's image digest equals the GHCR `:production` digest (the deploy job returns once Dokploy queues, so a green job does not prove the pull).
+5. Delete the offline self-hosted runner registrations: `gh api repos/senrecep/kefkenahsap/actions/runners` → `gh api -X DELETE repos/senrecep/kefkenahsap/actions/runners/<id>`.
 
 ## Deploys
 
