@@ -232,7 +232,7 @@ jobs:
           SCHEDULE_ID: ${{ vars.DOKPLOY_PREDEPLOY_SCHEDULE_ID }}
         run: |
           # Only exit 1 means "no migration"; any other failure of the check counts as "dump".
-          rc=0; scripts/ops/predeploy-dump-needed.sh "$DEPLOYED_SHA" "$GITHUB_SHA" || rc=$?
+          rc=0; sh scripts/ops/predeploy-dump-needed.sh "$DEPLOYED_SHA" "$GITHUB_SHA" || rc=$?
           [ "$rc" = 1 ] && exit 0
           if [ -z "$DOKPLOY_API_KEY" ] || [ -z "$SCHEDULE_ID" ]; then
             echo "::error::Migration deploy but the pre-deploy dump is not configured (DOKPLOY_PREDEPLOY_SCHEDULE_ID); deploy stopped"
