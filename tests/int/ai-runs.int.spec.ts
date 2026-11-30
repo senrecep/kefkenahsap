@@ -47,7 +47,7 @@ beforeAll(async () => {
     context: { skipAi: true },
   })
   photoId = photo.id
-  categoryId = (await payload.find({ collection: 'categories', limit: 1, depth: 0 })).docs[0]?.id
+  categoryId = (await payload.find({ collection: 'categories', sort: '_order', limit: 1, depth: 0 })).docs[0]?.id
     ?? (await payload.create({ collection: 'categories', locale: 'tr', data: { name: `Deck ${stamp}`, slug: `deck-${stamp}` } as never })).id
   await payload.updateGlobal({ slug: 'aiSettings', data: { monthlyBudgetUsd: 1000 } })
 })

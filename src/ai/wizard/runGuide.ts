@@ -15,10 +15,15 @@ import { wizardGuideBody, wizardGuideEditorConfig } from './lexical'
 import { freeSlug, guideDraftData, runErrorMessage, WIZARD_QUEUE, type GuideRunInput } from './runs'
 
 /** Creates the `ai-runs` row (queued) and queues its job. The caller kicks the runner (kickJobs). */
-export async function startGuideRun(payload: Payload, a: { userId: number; input: GuideRunInput }): Promise<{ id: number }> {
-  const run = await payload.create({ collection: 'ai-runs', depth: 0, data: { kind: 'wizardGuide', status: 'queued', input: a.input, user: a.userId } })
-  await payload.jobs.queue({ task: 'wizardGuide', queue: WIZARD_QUEUE, input: { runId: String(run.id) } })
-  return { id: run.id }
+export function startGuideRun(payload: Payload, a: { userId: number; input: GuideRunInput }): Promise<Result<{ id: number }>> {
+  return Result.tryAsync(
+    async () => {
+      const run = await payload.create({ collection: 'ai-runs', depth: 0, data: { kind: 'wizardGuide', status: 'queued', input: a.input, user: a.userId } })
+      await payload.jobs.queue({ task: 'wizardGuide', queue: WIZARD_QUEUE, input: { runId: String(run.id) } })
+      return { id: run.id }
+    },
+    (e) => Err.unexpected('AI.QueueFailed', String((e as Error)?.message ?? e).slice(0, 300)),
+  )
 }
 
 const lang = routing.defaultLocale
@@ -41,7 +46,7 @@ export async function runGuideJob(payload: Payload, runId: number, clock: DateTi
     return Result.failure<{ guideId: number }>(Err.failure(err.code, err.description))
   }
 
-  try {
+  const work = async (): Promise<Result<{ guideId: number }>> => {
     const input = run.input as GuideRunInput
     const settings = await payload.findGlobal({ slug: 'aiSettings', depth: 0 })
     // Candidates come from the server (karar 74): the requested photos that are approved and not in the trash.
@@ -88,15 +93,18 @@ export async function runGuideJob(payload: Payload, runId: number, clock: DateTi
 
     const base = slugify(output.title)
     const baseSlug = base.ok ? base.value : `rehber-${runId}`
-    const taken = await payload.find({ collection: 'guides', locale: lang, where: { slug: { like: baseSlug } }, depth: 0, pagination: false, select: { slug: true } })
+    // Trashed guides keep their slug (docs/PLAN.md §15.5); `trash` matters once guides get a trash (#282).
+    const taken = await payload.find({ collection: 'guides', locale: lang, where: { slug: { like: baseSlug } }, trash: true, depth: 0, pagination: false, select: { slug: true } })
     const slug = freeSlug(baseSlug, new Set(taken.docs.map((d) => d.slug).filter((s): s is string => !!s)))
 
     // draft: true and no `_status` in the data (guideDraftData), so this path cannot publish (karar 22).
     const guide = await payload.create({ collection: 'guides', locale: lang, draft: true, depth: 0, data: guideDraftData(output, { slug, body }) as never })
     await payload.update({ collection: 'ai-runs', id: runId, depth: 0, data: { status: 'ready', resultRef: `guides:${guide.id}`, costUsd, error: null } })
     return Result.success({ guideId: guide.id })
-  } catch (e) {
-    payload.logger.error({ err: e, runId }, 'wizardGuide: run failed')
-    return fail({ code: 'Run.Failed', description: String((e as Error)?.message ?? e).slice(0, 300) })
   }
+  // A throw (DB write, converter) still ends the run failed; the job itself must not throw (it would be retried and pay again).
+  const done = await Result.tryAsync(work, (e) => Err.unexpected('Run.Failed', String((e as Error)?.message ?? e).slice(0, 300)))
+  if (done.ok) return done.value
+  payload.logger.error({ err: done.errors[0]!.description, runId }, 'wizardGuide: run failed')
+  return fail(done.errors[0]!)
 }

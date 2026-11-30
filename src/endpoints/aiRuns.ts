@@ -40,15 +40,11 @@ export const aiRunStartEndpoint: Endpoint = {
     if (body.kind !== 'wizardGuide') return respond(Err.validation('Wizard.BadRequest', `kind=${String(body.kind)}`), log)
     const input = parseGuideRunInput(body)
     if (!input.ok) return respond(input.errors[0]!, log)
-    try {
-      // aiGate let only staff through, and staff are rows of the users collection.
-      const run = await startGuideRun(req.payload, { userId: req.user!.id as number, input: input.value })
-      kickJobs()
-      return Response.json({ id: run.id, status: 'queued' }, { status: 202 })
-    } catch (e) {
-      req.payload.logger.error({ err: e, msg: 'ai run start failed' })
-      return aiErrorResponse(Err.unexpected('AI.QueueFailed', 'queue failed (see error log)'))
-    }
+    // aiGate let only staff through, and staff are rows of the users collection.
+    const run = await startGuideRun(req.payload, { userId: req.user!.id as number, input: input.value })
+    if (!run.ok) return aiErrorResponse(run.errors[0]!, log)
+    kickJobs()
+    return Response.json({ id: run.value.id, status: 'queued' }, { status: 202 })
   },
 }
 
