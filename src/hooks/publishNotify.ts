@@ -23,7 +23,7 @@ const key = (slug: string, id: unknown) => `publishNotify:${slug}:${String(id)}`
  * `req`: the Local API overwrites req.locale ('all' here) and req.context, which the ongoing save still uses.
  */
 const readMain = (req: PayloadRequest, collection: PublishCollection, id: number | string) =>
-  req.payload.findByID({ collection, id, locale: 'all', draft: false, depth: 0, overrideAccess: true, req: { ...req } }) as unknown as Promise<Record<string, unknown>>
+  req.payload.findByID({ collection, id, locale: 'all', draft: false, trash: true, depth: 0, overrideAccess: true, req: { ...req } }) as unknown as Promise<Record<string, unknown>>
 
 /**
  * #266 part 1: before a non-draft save by a user, remember which languages are live. `previousDoc` can't tell: it is
