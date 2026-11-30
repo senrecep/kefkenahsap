@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import type { Media } from '@/payload-types'
 import { aiReview, aiStalled, fitWithin, mediaBadge, mediaWhere, PAGE_SIZE, type PhotoFilter, reorder, whereParams } from '@/lib/media/galeri'
-import { createPool, LEFTOVER_KEY, parseLeftover, serial, UPLOAD_CONCURRENCY } from '@/lib/media/uploadPool'
+import { createPool, dropNames, LEFTOVER_KEY, parseLeftover, serial, UPLOAD_CONCURRENCY } from '@/lib/media/uploadPool'
 import type { I18nSync } from '@/lib/media/i18nSync'
 import type { TagRef } from '@/lib/media/taxonomy'
 import { MediaLocalesSync } from './ai/MediaLocalesSync'
@@ -93,6 +93,20 @@ function readLeftover(): string[] {
     return parseLeftover(localStorage.getItem(LEFTOVER_KEY))
   } catch {
     return []
+  }
+}
+
+/**
+ * #288: localStorage holds the names of files whose upload has not finished. Written at each step, not from an effect:
+ * an upload that finishes after the editor left the screen must still take its name off the list.
+ */
+function updateLeftover(update: (names: string[]) => string[]) {
+  try {
+    const names = update(readLeftover())
+    if (names.length) localStorage.setItem(LEFTOVER_KEY, JSON.stringify(names))
+    else localStorage.removeItem(LEFTOVER_KEY)
+  } catch {
+    // Private mode / blocked storage: the list is a convenience only.
   }
 }
 
@@ -189,17 +203,6 @@ export function GaleriClient({
     }
   }
 
-  // #288: what is not uploaded yet survives a closed screen as a list of names.
-  useEffect(() => {
-    const names = [...leftover, ...queue.filter((e) => e.state !== 'done').map((e) => e.name)]
-    try {
-      if (names.length) localStorage.setItem(LEFTOVER_KEY, JSON.stringify(names))
-      else localStorage.removeItem(LEFTOVER_KEY)
-    } catch {
-      // Private mode / blocked storage: the list is a convenience only.
-    }
-  }, [leftover, queue])
-
   useEffect(() => {
     let live = true
     setLoading(true)
@@ -258,10 +261,8 @@ export function GaleriClient({
       const { doc } = await api<{ doc: Item }>('/api/media?depth=0&locale=tr', { method: 'POST', body: form })
       uploads.current.delete(key)
       setEntry(key, { state: 'done' })
-      setLeftover((l) => {
-        const i = l.indexOf(file.name)
-        return i < 0 ? l : l.filter((_, j) => j !== i)
-      })
+      updateLeftover((names) => dropNames(names, [file.name]))
+      setLeftover((names) => dropNames(names, [file.name]))
       // A new photo is pending in its category: show it if the grid's view takes it.
       const v = viewRef.current
       if ((v.filter === 'all' || v.filter === 'pending') && !v.q.trim() && (!v.category || v.category === target.category))
@@ -287,6 +288,7 @@ export function GaleriClient({
     const fresh = active.current === 0
     setQueue((q) => [...(fresh ? q.filter((e) => e.state !== 'done') : q), ...entries.map(({ key, file }) => ({ key, name: file.name, state: 'waiting' as const }))])
     for (const u of entries) uploads.current.set(u.key, u)
+    updateLeftover((names) => [...names, ...entries.map((u) => u.file.name)])
     enqueue(entries)
   }
 
@@ -298,6 +300,9 @@ export function GaleriClient({
   }
 
   function closeQueue() {
+    // Only failed files are left here (the list closes when nothing runs): the editor has seen them fail.
+    const failed = [...uploads.current.values()].map((u) => u.file.name)
+    updateLeftover((names) => dropNames(names, failed))
     uploads.current.clear()
     setQueue([])
   }
@@ -516,9 +521,16 @@ export function GaleriClient({
         {leftover.length > 0 && (
           <div className="galeri__leftover">
             <p>
-              Sayfa kapandığı için şu fotoğraflar yüklenmedi: <span className="galeri__queue-name">{leftover.join(', ')}</span>. Bunları yeniden seçin.
+              Sayfa kapandığında şu fotoğrafların yüklenmesi bitmemişti: <span className="galeri__queue-name">{leftover.join(', ')}</span>. Listede görmüyorsanız yeniden seçin.
             </p>
-            <button type="button" className="galeri__btn" onClick={() => setLeftover([])}>
+            <button
+              type="button"
+              className="galeri__btn"
+              onClick={() => {
+                updateLeftover((names) => dropNames(names, leftover))
+                setLeftover([])
+              }}
+            >
               Listeyi kapat
             </button>
           </div>

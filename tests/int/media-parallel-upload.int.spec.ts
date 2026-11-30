@@ -30,7 +30,7 @@ beforeAll(async () => {
   payload = await getPayload({ config: await config })
   categoryId = (await payload.create({ collection: 'categories', locale: 'tr', data: { name: `Paralel ${stamp}` } })).id
   // Jobs other int files left on the queues would take round slots and spend budget here.
-  await payload.delete({ collection: 'payload-jobs', where: { completedAt: { exists: false } } })
+  await payload.delete({ collection: 'payload-jobs', where: { taskSlug: { in: ['tagImage', 'translateMedia', 'seoRename'] }, completedAt: { exists: false } } })
 })
 afterAll(async () => {
   fakeHooks.beforeAnswer = undefined
@@ -53,7 +53,7 @@ describe('parallel uploads (#288)', () => {
     expect(new Set(stored.docs.map((d) => d.filename)).size).toBe(10)
   })
 
-  it('their 10 AI suggestions stay within the round cap and never spend past the monthly budget', async () => {
+  it('their 10 AI suggestions, run at the job round limit: never more paid calls at once than the budget holds, never past it', async () => {
     const defaultLimit = JOB_QUEUES.find((q) => q.queue === 'default')!.limit
     const ids = mediaIds.slice(0, 10)
     expect(ids).toHaveLength(10)

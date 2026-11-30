@@ -47,3 +47,13 @@ export function parseLeftover(raw: string | null): string[] {
   const r = safeJsonParse(raw ?? '')
   return r.ok && Array.isArray(r.value) && r.value.every((n) => typeof n === 'string') ? (r.value as string[]) : []
 }
+
+/** `names` without one occurrence of each name in `drop` (two files of the same name are two entries). */
+export function dropNames(names: readonly string[], drop: readonly string[]): string[] {
+  const left = [...names]
+  for (const name of drop) {
+    const i = left.indexOf(name)
+    if (i >= 0) left.splice(i, 1)
+  }
+  return left
+}

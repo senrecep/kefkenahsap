@@ -41,6 +41,20 @@ test('Fotoğraflar: six photos upload in parallel, progress reaches 100%, all si
     expect(docs).toHaveLength(6)
     expect(new Set(docs.map((d) => d.filename)).size).toBe(6)
     expect(new Set(docs.map((d) => d._media_media_order)).size).toBe(6)
+    // Every finished upload took its name off the stored list.
+    expect(await page.evaluate(() => localStorage.getItem('galeri.yuklenmeyen'))).toBeNull()
+
+    // A screen closed mid-run: the names it had not finished come back after a reload, until dismissed.
+    await page.evaluate(() => localStorage.setItem('galeri.yuklenmeyen', '["yarim.jpg"]'))
+    await page.reload()
+    const notice = page.getByText(/Sayfa kapandığında şu fotoğrafların yüklenmesi bitmemişti: yarim\.jpg/)
+    await expect(notice).toBeVisible()
+    await page.getByRole('button', { name: 'Listeyi kapat' }).click()
+    await expect(notice).toBeHidden()
+    await page.reload()
+    await expect(page.getByRole('heading', { name: 'Fotoğraflar' })).toBeVisible()
+    await expect(notice).toBeHidden()
+    expect(await page.evaluate(() => localStorage.getItem('galeri.yuklenmeyen'))).toBeNull()
   } finally {
     await payload.delete({ collection: 'media', where: { category: { equals: cat.id } } })
     await payload.delete({ collection: 'categories', id: cat.id })

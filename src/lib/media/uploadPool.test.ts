@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { createPool, parseLeftover, serial, UPLOAD_CONCURRENCY } from './uploadPool'
+import { createPool, dropNames, parseLeftover, serial, UPLOAD_CONCURRENCY } from './uploadPool'
 
 function deferred() {
   let resolve!: () => void
@@ -112,5 +112,12 @@ describe('parseLeftover', () => {
 
   it('anything else in storage reads as nothing left', () => {
     for (const raw of [null, '', 'not json', '{}', '[1,2]', '"image.jpg"', '[]']) expect(parseLeftover(raw)).toEqual([])
+  })
+})
+
+describe('dropNames', () => {
+  it('removes one stored name per finished file, so a second file of the same name stays listed', () => {
+    expect(dropNames(['image.jpg', 'bahce.jpg', 'image.jpg'], ['image.jpg'])).toEqual(['bahce.jpg', 'image.jpg'])
+    expect(dropNames(['image.jpg', 'bahce.jpg', 'image.jpg'], ['image.jpg', 'image.jpg', 'yok.jpg'])).toEqual(['bahce.jpg'])
   })
 })
