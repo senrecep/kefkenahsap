@@ -1,6 +1,6 @@
 // #266 (decision 72): the owner gets an e-mail when a record first goes live or a new language of it goes live,
 // not on draft saves or re-publishing what is already live; a failed e-mail never takes the publish back.
-import { createLocalReq, getPayload, type Payload } from 'payload'
+import { createLocalReq, getPayload, handleEndpoints, type Payload } from 'payload'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 
 import { routing } from '@/i18n/routing'
@@ -53,6 +53,7 @@ describe('publish notification', () => {
     expect(mails()).toHaveLength(1)
     const [m] = mails()
     expect(m!.to).toBe('owner-publish@test.local')
+    expect(m!.subject).toMatch(/^Yayınlandı: Yazı — /)
     expect(m!.subject).toContain(`Bildirim ilk ${stamp}`)
     expect(m!.subject).toContain('Türkçe')
     expect(m!.html).toContain('editor@example.test')
@@ -124,6 +125,31 @@ describe('publish notification', () => {
       process.env.PUBLISH_NOTIFY_EMAIL = own
       if (leads === undefined) delete process.env.LEADS_NOTIFY_EMAIL
       else process.env.LEADS_NOTIFY_EMAIL = leads
+    }
+  })
+
+  it('REST publish by a real editor (the admin "Yayınla: TR" path) sends one e-mail inside the transaction', async () => {
+    // The first account always becomes admin (Users hook): make sure ours is not the first.
+    const seat = (await payload.count({ collection: 'users' })).totalDocs
+      ? undefined
+      : await payload.create({ collection: 'users', data: { email: `pn-ad-${stamp}@example.test`, password: `P-${stamp}-a` } })
+    const email = `pn-ed-${stamp}@example.test`
+    const user = await payload.create({ collection: 'users', data: { email, password: `P-${stamp}-r`, role: 'editor' } })
+    try {
+      const g = await draftGuide(`Bildirim REST ${stamp}`)
+      const { token } = await payload.login({ collection: 'users', data: { email, password: `P-${stamp}-r` } })
+      const request = new Request(`http://localhost/api/guides/${g.id}?locale=${tr}&publishSpecificLocale=${tr}`, {
+        method: 'PATCH',
+        headers: { Authorization: `JWT ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ _status: 'published' }),
+      })
+      const res = await handleEndpoints({ config: await config, request })
+      expect(res.status, await res.text()).toBe(200)
+      expect(mails()).toHaveLength(1)
+      expect(mails()[0]!.html).toContain(email)
+    } finally {
+      await payload.delete({ collection: 'users', id: user.id })
+      if (seat) await payload.delete({ collection: 'users', id: seat.id })
     }
   })
 
