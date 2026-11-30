@@ -28,7 +28,7 @@ type Args = {
  * One agent message (#306). The reservation for step 1 is made before anything streams, so a full budget, the agent
  * cap or the rate limit still answer with a 4xx. After each step the same ai_usage row is moved to the real cost so
  * far plus the next step's worst case (extendReservation); when that no longer fits, the loop stops. The row is
- * settled at the real cost when the stream ends, fails or is aborted. No `toolApproval`: no client part can run a tool.
+ * settled at the real cost when the stream ends; when it fails or is aborted, at the reservation (a step that was running may be billed). No `toolApproval`: no client part can run a tool.
  */
 export async function runAgent(a: Args) {
   const { req, conversationId, messages, settings, clock = SystemDateTimeProvider } = a
@@ -49,9 +49,9 @@ export async function runAgent(a: Args) {
   const used = { costUsd: 0, inputTokens: 0, outputTokens: 0, model: undefined as string | undefined }
   let stoppedBy: string | undefined
   const settle = async (error?: unknown) => {
-    const s = await Result.tryAsync(() =>
-      settleUsage(payload, usageId, held, { ok: error === undefined, ...used, ...(error === undefined ? {} : { error: String((error as Error)?.message ?? error).slice(0, 300) }) }),
-    )
+    // Aborted or failed: the running step may already be billed, so its reservation stays counted (as the TTL sweep does).
+    const failed = error === undefined ? {} : { costUsd: Math.max(used.costUsd, held), error: String((error as Error)?.message ?? error).slice(0, 300) }
+    const s = await Result.tryAsync(() => settleUsage(payload, usageId, held, { ok: error === undefined, ...used, ...failed }))
     if (!s.ok) payload.logger.error({ usageId, err: s.errors[0]?.description }, 'ai budget: agent settle failed')
   }
 
@@ -62,7 +62,8 @@ export async function runAgent(a: Args) {
     messages,
     tools: agentTools(req),
     maxOutputTokens,
-    maxRetries: 1,
+    // The chain is the fallback; an SDK retry would run the whole chain again, past the step's reserved worst case.
+    maxRetries: 0,
     // A closed tab aborts the run (onAbort settles) instead of leaving the row reserved until the TTL sweep.
     abortSignal: req.signal,
     stopWhen: [

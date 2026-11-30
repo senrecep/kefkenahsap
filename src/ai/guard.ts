@@ -43,6 +43,7 @@ export const AI_MESSAGES: Record<string, { status: number; message: string }> = 
   'AI.BudgetExceeded': { status: 403, message: 'Aylık AI bütçesi doldu; AI işleri ay sonuna kadar durdu.' },
   'AI.BudgetInsufficient': { status: 403, message: 'Bu işlem aylık AI bütçesinin kalanını aşabilir. Metni kısaltın ya da AI Ayarları’ndan bütçeyi artırın.' },
   'AI.AgentCapReached': { status: 403, message: 'Asistanın bu ayki harcama tavanına ulaşıldı; asistan ay sonuna kadar kapalı. Yöneticiye haber verin.' },
+  'AI.AgentCapInsufficient': { status: 403, message: 'Asistanın bu ayki harcama tavanından kalan, bu mesaja yetmeyebilir. Daha kısa bir mesaj deneyin ya da yöneticiye haber verin.' },
   'Agent.BadRequest': { status: 400, message: 'Mesaj okunamadı. Sayfayı yenileyip tekrar yazın.' },
   'Agent.MessageTooLong': { status: 400, message: 'Mesaj çok uzun: en çok 4.000 karakter.' },
   'AI.AgentFailed': { status: 500, message: 'Asistan şu an yanıt veremiyor. Biraz sonra tekrar deneyin.' },

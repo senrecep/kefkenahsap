@@ -69,7 +69,10 @@ async function checkLimits(tx: Executor, a: Limits & { source: AiSource; totalUs
   const fits = checkBudget(Number(row.spent), a.budgetUsd, a.totalUsd)
   if (Result.isFailure(fits) || a.capUsd === undefined) return fits
   const cap = checkBudget(Number(row.source_spent), a.capUsd, a.totalUsd)
-  return Result.isFailure(cap) ? Result.failure(Err.forbidden('AI.AgentCapReached', cap.errors[0]!.description)) : cap
+  if (!Result.isFailure(cap)) return cap
+  // A used-up cap and a cap whose rest is too small for this step tell the user different things.
+  const code = cap.errors[0]!.code === 'AI.BudgetExceeded' ? 'AI.AgentCapReached' : 'AI.AgentCapInsufficient'
+  return Result.failure(Err.forbidden(code, cap.errors[0]!.description))
 }
 
 /**

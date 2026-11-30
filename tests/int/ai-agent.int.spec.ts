@@ -2,9 +2,11 @@
 // and never see the trash (only listTrash does), the 7th step never runs, a full agent cap stops the message (before it
 // starts, or between steps), and no tool writes anything. One ai_usage row per message.
 import { sql } from '@payloadcms/db-postgres'
+import { APICallError } from 'ai'
 import type { PostgresAdapter } from '@payloadcms/db-postgres'
 import { createLocalReq, getPayload, handleEndpoints, type Payload, type PayloadRequest } from 'payload'
 import sharp from 'sharp'
+import { SystemDateTimeProvider } from 'tsentials/time'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 
 import { RESULT_CLOSE, RESULT_OPEN } from '@/ai/agent/result'
@@ -12,6 +14,8 @@ import { AGENT_MAX_STEPS } from '@/ai/agent/run'
 import { agentTools } from '@/ai/agent/tools'
 import { GetDocInput } from '@/ai/agent/tools/getDoc'
 import { FAKE_COST_USD, fakeAgent } from '@/ai/fake'
+import { resolveChain } from '@/ai/models'
+import { monthSpentUsd } from '@/ai/reserve'
 import config from '@/payload.config'
 
 let payload: Payload
@@ -93,6 +97,8 @@ async function snapshot() {
 const agentSpent = async () =>
   Number(((await db().execute(sql`SELECT COALESCE(SUM("cost_usd"), 0) AS s FROM "ai_usage" WHERE "source" = 'agent' AND "created_at" >= date_trunc('month', now() AT TIME ZONE 'UTC')`)).rows[0] as { s: string }).s)
 
+const monthSpent = () => monthSpentUsd(payload, SystemDateTimeProvider)
+
 beforeAll(async () => {
   payload = await getPayload({ config: await config })
   await payload.updateGlobal({ slug: 'aiSettings', data: { monthlyBudgetUsd: 1000, agentMonthlyCapUsd: 1000 } })
@@ -110,8 +116,10 @@ beforeAll(async () => {
   await payload.update({ collection: 'media', id: photos.trashed, data: { deletedAt: new Date().toISOString() } as never, context: { skipAi: true } })
   categoryId = (await payload.create({ collection: 'categories', locale: 'tr', draft: true, data: { name: `Kategori ${key}`, cover: photos.approved } as never })).id
 })
-afterEach(() => {
+afterEach(async () => {
   fakeAgent.respond = undefined
+  // A failed limit test must not leave its low budget or cap to the next test.
+  await payload.updateGlobal({ slug: 'aiSettings', data: { monthlyBudgetUsd: 1000, agentMonthlyCapUsd: 1000 } })
 })
 afterAll(async () => {
   await db().execute(sql`DELETE FROM "ai_usage" WHERE "conversation_id" LIKE ${`agent-int-${stamp}-%`} OR "doc_ref" = ${key}`)
@@ -201,7 +209,6 @@ describe('POST /api/ai/agent (#306)', () => {
     expect(res.status).toBe(403)
     expect(((await res.json()) as { code: string }).code).toBe('AI.AgentCapReached')
     expect(fakeAgent.calls).toBe(0)
-    await payload.updateGlobal({ slug: 'aiSettings', data: { agentMonthlyCapUsd: 1000 } })
   })
 
   it('when the cap fills during a message, the next step does not run and the client is told why', async () => {
@@ -222,7 +229,59 @@ describe('POST /api/ai/agent (#306)', () => {
     expect(stream).toContain('"stoppedBy":"AI.AgentCapReached"')
     const rows = await usageRows(conv('cap-mid'))
     expect(rows[0]!.costUsd).toBeCloseTo(FAKE_COST_USD, 10)
-    await payload.updateGlobal({ slug: 'aiSettings', data: { agentMonthlyCapUsd: 1000 } })
+  })
+
+  it('a cap with some room left, but not enough for this message, says so (403 AI.AgentCapInsufficient, no model call)', async () => {
+    await payload.updateGlobal({ slug: 'aiSettings', data: { agentMonthlyCapUsd: (await agentSpent()) + 0.000001 } })
+    fakeAgent.calls = 0
+    const res = await post(say(conv('cap-short'), 'Merhaba'))
+    expect(res.status).toBe(403)
+    expect(((await res.json()) as { code: string }).code).toBe('AI.AgentCapInsufficient')
+    expect(fakeAgent.calls).toBe(0)
+  })
+
+  it('a full monthly budget refuses the message before anything streams (403, no model call)', async () => {
+    await payload.updateGlobal({ slug: 'aiSettings', data: { monthlyBudgetUsd: await monthSpent() } })
+    fakeAgent.calls = 0
+    const res = await post(say(conv('budget-full'), 'Merhaba'))
+    expect(res.status).toBe(403)
+    expect(((await res.json()) as { code: string }).code).toBe('AI.BudgetExceeded')
+    expect(fakeAgent.calls).toBe(0)
+  })
+
+  it('when the monthly budget fills during a message, the next step does not run and the client is told why', async () => {
+    await payload.updateGlobal({ slug: 'aiSettings', data: { monthlyBudgetUsd: (await monthSpent()) + 1 } })
+    fakeAgent.calls = 0
+    fakeAgent.respond = async (n) => {
+      // A background job (not the agent: the cap stays free) spends the rest of the budget during step 1.
+      if (n === 0)
+        await db().execute(sql`
+          INSERT INTO "ai_usage" ("task", "cost_usd", "state", "source", "doc_ref", "created_at", "updated_at")
+          VALUES ('tagImage', 1, 'settled', 'job', ${key}, now(), now())`)
+      return [{ toolName: 'listCategories', input: {} }]
+    }
+    const res = await post(say(conv('budget-mid'), 'Kategoriler'))
+    expect(res.status).toBe(200)
+    const stream = await res.text()
+    expect(fakeAgent.calls).toBe(1)
+    expect(stream).toContain('"stoppedBy":"AI.BudgetExceeded"')
+  })
+
+  it('a step every model fails is tried once per chain model (no SDK retry) and stays counted at its reservation', async () => {
+    const settings = await payload.findGlobal({ slug: 'aiSettings' })
+    const chain = resolveChain('agent', { agent: settings.agent }, process.env)
+    fakeAgent.calls = 0
+    fakeAgent.respond = () => {
+      throw new APICallError({ message: 'overloaded', url: 'fake', requestBodyValues: {}, statusCode: 503, isRetryable: true })
+    }
+    const res = await post(say(conv('fail'), 'Merhaba'))
+    await res.text()
+    expect(fakeAgent.calls).toBe(chain.length)
+    const rows = await usageRows(conv('fail'))
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ ok: false })
+    // No step finished, so the real cost is unknown: a failed start may still bill, the reserved worst case stays.
+    expect(rows[0]!.costUsd).toBeGreaterThan(0)
   })
 
   it('refuses a body whose last message is not the user\'s text (400, nothing reserved)', async () => {
