@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { claimFlags, cleanBodyMarkdown, usablePhotoIds } from './guide'
+import { claimFlags, cleanBodyMarkdown, cleanWizardGuide, usablePhotoIds } from './guide'
 
 describe('usablePhotoIds (#295): only server candidates that are approved and not in the trash', () => {
   it('drops pending, rejected and trashed photos', () => {
@@ -35,8 +35,29 @@ describe('cleanBodyMarkdown (#295)', () => {
     expect(cleanBodyMarkdown('| ![media:1]() | iroko |', ok)).toBe('| ![media:1]() | iroko |')
   })
 
+  it('removing one image cannot assemble an unchecked placeholder from the leftovers', () => {
+    for (const md of ['!![media:99]()[media:666]()', '!![x](y)[[media:666](z)]()']) expect(cleanBodyMarkdown(md, ok)).not.toMatch(/!\[[^\]]*\]\(/)
+  })
+
   it('turns links into their text: the model writes no URLs', () => {
     expect(cleanBodyMarkdown('Bkz. [bakım rehberi](https://example.com/x) ve **iroko**.', ok)).toBe('Bkz. bakım rehberi ve **iroko**.')
+  })
+})
+
+describe('cleanWizardGuide (#295): the cover and categories obey the same server lists', () => {
+  const photos = [
+    { id: 1, status: 'approved' },
+    { id: 2, status: 'pending' },
+    { id: 3, status: 'approved', deletedAt: '2026-11-29T10:00:00.000Z' },
+  ]
+  const out = { title: 'T', excerpt: 'E', bodyMarkdown: '![media:1]()\n![media:2]()', faq: [], seo: { title: 'S', description: 'D' }, coverMediaId: 1, relatedCategoryIds: [3, 4, 99] }
+
+  it('keeps an approved candidate cover, filters the body and keeps only offered categories', () => {
+    expect(cleanWizardGuide(out, { photos, categoryIds: [3, 4] })).toEqual({ ...out, bodyMarkdown: '![media:1]()\n', coverMediaId: 1, relatedCategoryIds: [3, 4] })
+  })
+
+  it.each([[2], [3], [42]])('cover %i (pending, trashed or not a candidate) becomes null', (cover) => {
+    expect(cleanWizardGuide({ ...out, coverMediaId: cover }, { photos, categoryIds: [3] }).coverMediaId).toBeNull()
   })
 })
 

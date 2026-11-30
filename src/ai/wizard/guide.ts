@@ -16,9 +16,14 @@ const LINK = /(?<!!)\[([^\]]+)\]\([^)]*\)/g
  * whole paragraph it sits in. Table rows keep their photos in place.
  */
 export function cleanBodyMarkdown(markdown: string, allowed: Set<number>): string {
-  return markdown
-    .replace(IMAGE, (m, alt: string, url: string) => (url === '' && /^media:\d+$/.test(alt) && allowed.has(Number(alt.slice(6))) ? m : ''))
-    .replace(LINK, '$1')
+  const keep = (m: string, alt: string, url: string) => (url === '' && /^media:\d+$/.test(alt) && allowed.has(Number(alt.slice(6))) ? m : '')
+  // Until nothing changes: a removal can join leftovers into a new, unchecked `![media:N]()`.
+  let md = markdown
+  for (let prev = ''; prev !== md; ) {
+    prev = md
+    md = md.replace(LINK, '$1').replace(IMAGE, keep)
+  }
+  return md
     .split('\n')
     .map((line) =>
       PLACEHOLDER.test(line) && !line.trimStart().startsWith('|')
@@ -26,6 +31,20 @@ export function cleanBodyMarkdown(markdown: string, allowed: Set<number>): strin
         : line,
     )
     .join('\n')
+}
+
+/** The model output with the cover, body photos and categories limited to what the server offered. */
+export function cleanWizardGuide<T extends { bodyMarkdown: string; coverMediaId: number | null; relatedCategoryIds: number[] }>(
+  output: T,
+  offered: { photos: PhotoCandidate[]; categoryIds: number[] },
+): T {
+  const ok = usablePhotoIds(offered.photos)
+  return {
+    ...output,
+    bodyMarkdown: cleanBodyMarkdown(output.bodyMarkdown, ok),
+    coverMediaId: output.coverMediaId !== null && ok.has(output.coverMediaId) ? output.coverMediaId : null,
+    relatedCategoryIds: output.relatedCategoryIds.filter((id) => offered.categoryIds.includes(id)),
+  }
 }
 
 const NUM = String.raw`\d(?:[\d.,]*\d)?`

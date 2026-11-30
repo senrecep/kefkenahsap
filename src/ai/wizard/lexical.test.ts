@@ -24,6 +24,10 @@ describe('wizard guide Markdown ⇄ Lexical (#295)', async () => {
     expect(JSON.stringify(body)).not.toContain('"upload"')
   })
 
+  it('an injected placeholder assembled from leftovers yields no upload', () => {
+    for (const md of ['!![media:99]()[media:666]()', '!![x](y)[[media:666](z)]()']) expect(JSON.stringify(wizardGuideBody(editorConfig, md, ok))).not.toContain('"upload"')
+  })
+
   it('features outside the wizard allowlist stay text (no H1, no quote)', () => {
     const body = wizardGuideBody(editorConfig, '# Büyük\n\n> alıntı', ok)
     expect((body.root.children as N[]).map((n) => n.type)).toEqual(['paragraph', 'paragraph'])
