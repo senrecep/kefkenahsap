@@ -28,6 +28,7 @@ import { approvalTags, type TagRef } from '@/lib/media/taxonomy'
 import { applyWatermark, isStampable } from '@/lib/media/watermark'
 import { trashTimestamp } from '@/lib/trash/time'
 import { revalidateAfterChangeIf, revalidateAfterDelete } from '@/hooks/revalidate'
+import { mediaBulkEndpoint } from '@/endpoints/mediaBulk'
 import { mediaDownloadEndpoint } from '@/endpoints/mediaDownload'
 
 // WebP only: sources are already WebP; AVIF would double storage and encode time (PLAN §3.3).
@@ -331,7 +332,7 @@ export const Media: CollectionConfig = {
     pagination: { defaultLimit: 50 },
   },
   defaultSort: '-createdAt',
-  endpoints: [mediaDownloadEndpoint],
+  endpoints: [mediaDownloadEndpoint, mediaBulkEndpoint],
   // Payload asks delete access with the trash PATCH's data: staff may trash, only the admin deletes for good (decision 86).
   access: { read: approvedOrStaff, create: isStaff, update: isStaff, delete: (args) => (args.data?.deletedAt ? isStaff(args) : isAdmin(args)) },
   hooks: {
