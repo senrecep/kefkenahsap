@@ -9,6 +9,8 @@ import { login } from '../helpers/login'
 // #284 (karar 68, 91): Fotoğraflar shows every photo, not one category: Tümü / Onay bekleyen / Kategorisiz pills, a category
 // filter, search in the title and tarif (alt), and 48 photos per "Daha fazla göster" page. The card has no Sil button (#286).
 const run = Date.now()
+// The first account ever created becomes admin, so an admin is made first: the editor is who this screen is for.
+const owner = { email: `fotograflar-owner-${run}@local.test`, password: `fotograflar-${run}`, name: 'E2E Sahip', role: 'admin' as const }
 const user = { email: `fotograflar-${run}@local.test`, password: `fotograflar-${run}`, name: 'E2E Fotoğraflar', role: 'editor' as const }
 const categoryName = `E2E Fotoğraflar ${run}`
 const APPROVED = 49 // with the 2 pending ones: 51 in the category, one full page of 48 and 3 more
@@ -28,7 +30,7 @@ test.describe('Fotoğraflar (#284)', () => {
   test.beforeAll(async () => {
     test.setTimeout(300_000)
     const payload = await getPayload({ config })
-    // The first account ever created becomes admin; an editor needs one to exist (the e2e seed user does).
+    await payload.create({ collection: 'users', data: owner })
     await payload.create({ collection: 'users', data: user })
     categoryId = (await payload.create({ collection: 'categories', locale: 'tr', data: { name: categoryName } })).id
     const data = await sharp({ create: { width: 160, height: 120, channels: 3, background: { r: 120, g: 90, b: 60 } } }).jpeg().toBuffer()
@@ -50,7 +52,7 @@ test.describe('Fotoğraflar (#284)', () => {
     const payload = await getPayload({ config })
     await payload.delete({ collection: 'media', where: { or: [{ category: { equals: categoryId } }, { id: { equals: looseId } }] } })
     await payload.delete({ collection: 'categories', id: categoryId })
-    await payload.delete({ collection: 'users', where: { email: { equals: user.email } } })
+    await payload.delete({ collection: 'users', where: { email: { in: [owner.email, user.email] } } })
   })
 
   for (const [device, viewport] of [
@@ -62,6 +64,7 @@ test.describe('Fotoğraflar (#284)', () => {
       await login({ page, user })
       await page.goto('/admin/galeri')
       await expect(page.getByRole('heading', { level: 1, name: 'Fotoğraflar' })).toBeVisible()
+      await expect(page.locator('a[href="/admin/collections/users"]'), 'runs as an editor').toHaveCount(0)
       const cards = page.locator('.galeri__card')
       const pill = (name: string) => page.getByRole('group', { name: 'Duruma göre göster' }).getByRole('button', { name: new RegExp(`^${name}`) })
 
