@@ -49,7 +49,9 @@ export function NewTagCard({
     setBusy('names')
     setError('')
     try {
-      setNames((await api<{ names: Partial<Record<Locale, string>> }>('/api/ai/tag-names', json({ name }))).names)
+      const suggested = (await api<{ names: Partial<Record<Locale, string>> }>('/api/ai/tag-names', json({ name }))).names
+      // A name the user already typed stays; the AI fills only the empty ones.
+      setNames((n) => Object.fromEntries(OTHER_LOCALES.map((l) => [l, n[l]?.trim() ? n[l] : (suggested[l] ?? '')])))
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -68,8 +70,20 @@ export function NewTagCard({
     }
   }
 
+  const ready = !similar.hasValue && name.trim() !== '' && axis !== ''
+
   return (
-    <div className="galeri-newtag" role="group" aria-labelledby={`${id}-h`}>
+    // The card sits inside the panel's form: Enter (also the phone keyboard's "Git") must not save and close the panel.
+    <div
+      className="galeri-newtag"
+      role="group"
+      aria-labelledby={`${id}-h`}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter' || !(e.target instanceof HTMLInputElement)) return
+        e.preventDefault()
+        if (ready && busy === null && axis) void create({ name, axis, names, mediaId })
+      }}
+    >
       <p id={`${id}-h`} className="galeri-newtag__heading">
         Yeni etiket
       </p>
@@ -128,7 +142,7 @@ export function NewTagCard({
           <button
             type="button"
             className="galeri__btn galeri__btn--primary"
-            disabled={busy !== null || !name.trim() || !axis}
+            disabled={busy !== null || !ready}
             onClick={() => axis && void create({ name, axis, names, mediaId })}
           >
             {busy === 'create' ? 'Oluşturuluyor…' : 'Oluştur'}

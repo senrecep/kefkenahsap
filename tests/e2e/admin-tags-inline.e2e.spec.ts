@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test'
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test, type Page } from '@playwright/test'
 import { getPayload } from 'payload'
 import sharp from 'sharp'
 
@@ -57,6 +58,14 @@ test.describe('Fotoğraf panelinde satır içi etiket (#300)', () => {
     if (!docs[0] || locale === 'tr') return docs[0]
     return payload.findByID({ collection: 'tags', id: docs[0].id, locale, fallbackLocale: false, depth: 0 })
   }
+  // WCAG 2.2 AA (no critical axe finding) and ≥48px for every visible button of the panel.
+  async function audit(page: Page) {
+    const panel = page.locator('.galeri-sheet')
+    for (const h of await panel.locator('button:visible').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height)))
+      expect(h).toBeGreaterThanOrEqual(48)
+    const { violations } = await new AxeBuilder({ page }).include('.galeri-sheet').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
+    expect(violations.filter((v) => v.impact === 'critical').map((v) => v.id), 'axe critical violations in the edit panel').toEqual([])
+  }
   const photoTags = async () => (await (await getPayload({ config })).findByID({ collection: 'media', id: photoId, depth: 0 })).tags
 
   test('editor: one tap on the suggestion chip creates the tag and adds it to the photo', async ({ browser }) => {
@@ -67,6 +76,8 @@ test.describe('Fotoğraf panelinde satır içi etiket (#300)', () => {
     await page.getByRole('button', { name: new RegExp(`^Etiket ${run}, .*: düzenle$`) }).click()
     const panel = page.getByRole('dialog', { name: 'Fotoğrafı düzenle' })
     const suggestions = panel.getByRole('group', { name: 'Yapay zekânın önerdiği yeni etiketler' })
+    await expect(suggestions).toBeVisible()
+    await audit(page)
     await suggestions.getByRole('button', { name: `+ Oluştur: ${suggested}` }).click()
 
     // The chip turns into a ticked tag under its axis; no Kaydet needed, the server attached it.
@@ -96,13 +107,19 @@ test.describe('Fotoğraf panelinde satır içi etiket (#300)', () => {
     await expect(card.getByRole('button', { name: 'Oluştur' })).toHaveCount(0)
 
     await card.getByLabel('Etiketin adı').fill(byHand)
+    // Enter in the card neither saves nor closes the panel (it sits inside the panel's form), nor creates without an axis.
+    await card.getByLabel('Etiketin adı').press('Enter')
+    await expect(card).toBeVisible()
+    expect(await tagByName(byHand)).toBeUndefined()
     await card.getByRole('combobox', { name: 'Ne tür bir etiket?' }).selectOption({ label: 'Mekan' })
+    await audit(page)
     await card.getByRole('button', { name: 'Yapay zekâ önersin' }).click()
     await expect(card.getByLabel('İngilizce')).toHaveValue(`[EN] ${byHand}`)
     // Suggested is not written: the tag does not exist until "Oluştur".
     expect(await tagByName(byHand)).toBeUndefined()
     await card.getByLabel('Rusça').fill('')
-    await card.getByRole('button', { name: 'Oluştur' }).click()
+    // Enter in a filled card creates the tag, like "Oluştur".
+    await card.getByLabel('Almanca').press('Enter')
 
     await expect(panel.getByRole('group', { name: 'Mekan' }).getByLabel(byHand)).toBeChecked()
     const tag = await tagByName(byHand)
