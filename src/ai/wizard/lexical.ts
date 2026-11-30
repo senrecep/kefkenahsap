@@ -16,6 +16,12 @@ export const wizardGuideEditorConfig = (config: SanitizedConfig) =>
     features: ({ defaultFeatures }) => guideBodyFeatures({ defaultFeatures: defaultFeatures.filter((f) => WIZARD_FEATURES.has(f.key)) }),
   })
 
+const CATEGORY_FEATURES = new Set(['paragraph', 'heading', 'bold', 'italic', 'unorderedList', 'orderedList'])
+
+/** #302: the categories body editor (the default one) minus tables, links, uploads, quotes and the like. */
+export const categoryEditorConfig = (config: SanitizedConfig) =>
+  editorConfigFactory.fromFeatures({ config, features: ({ defaultFeatures }) => defaultFeatures.filter((f) => CATEGORY_FEATURES.has(f.key)) })
+
 /** Model Markdown → guide body. Photos outside `allowed` are dropped before conversion (cleanBodyMarkdown). */
 export const wizardGuideBody = (editorConfig: SanitizedServerEditorConfig, markdown: string, allowed: Set<number>) =>
   convertMarkdownToLexical({ editorConfig, markdown: cleanBodyMarkdown(markdown, allowed) })

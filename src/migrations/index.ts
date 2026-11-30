@@ -36,6 +36,7 @@ import * as migration_20261130_172652_ai_budget_reservation from './20261130_172
 import * as migration_20261130_211937_agent_settings from './20261130_211937_agent_settings';
 import * as migration_20261130_214554_ai_runs from './20261130_214554_ai_runs';
 import * as migration_20261130_222754_draft_project from './20261130_222754_draft_project';
+import * as migration_20261130_223127_category_wizard from './20261130_223127_category_wizard';
 
 export const migrations = [
   {
@@ -226,6 +227,11 @@ export const migrations = [
   {
     up: migration_20261130_222754_draft_project.up,
     down: migration_20261130_222754_draft_project.down,
-    name: '20261130_222754_draft_project'
+    name: '20261130_222754_draft_project',
+  },
+  {
+    up: migration_20261130_223127_category_wizard.up,
+    down: migration_20261130_223127_category_wizard.down,
+    name: '20261130_223127_category_wizard'
   },
 ];

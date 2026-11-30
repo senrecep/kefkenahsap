@@ -11,6 +11,7 @@ Kod: `src/ai/` (zincir: `models.ts`, çalıştırıcı: `run.ts`, prompt'lar: `p
 | draftProjectStory | `anthropic/claude-sonnet-5.5` → `google/gemini-3.8-flash` | `AI_DRAFTPROJECTSTORY_MODELS` |
 | agent (karar 89) | `anthropic/claude-haiku-5.5` → `google/gemini-3.8-flash` | `AI_AGENT_MODELS` |
 | wizardGuide | `anthropic/claude-sonnet-5.5` → `google/gemini-3.8-flash` | `AI_WIZARDGUIDE_MODELS` |
+| draftCategory | `anthropic/claude-sonnet-5.5` → `google/gemini-3.8-flash` | `AI_DRAFTCATEGORY_MODELS` |
 
 Admin › AI Ayarları: her görevin zinciri sıralı model listesidir; öneriler OpenRouter `/models` listesinden gelir (1 saat önbellek), liste alınamazsa model kimliği elle yazılır. Aynı ekrandaki maliyet paneli bu ayın `ai-usage` kayıtlarını görev başına toplar ve aylık limitin ne kadarının kullanıldığını gösterir.
 
@@ -84,3 +85,9 @@ Kolay Panel rehber sihirbazının (karar 74) model sözleşmesi; iş (`ai-runs`)
 - Gövde Markdown'dan Lexical'a `src/ai/wizard/lexical.ts` ile çevrilir: `##`/`###`, paragraf, listeler, kalın/eğik, GFM tablo (tablo düğümü) ve `![media:N]()` (upload düğümü). Bağlantı, alıntı, H1, kod çevrilmez (sihirbaz izin listesi; yazı editörünün kendisi karar 91 gereği mevcut içerik taranana kadar değişmez).
 - Fotoğraf süzgeci (`src/ai/wizard/guide.ts`, `cleanWizardGuide`): `N` ve kapak yalnızca aday listesinden, `status=approved` ve çöpte olmayan fotoğraflardan olabilir; dışındaki her görsel çevrilmeden önce silinir, kapak `null` olur; kategoriler yalnızca sunulan listeden kalır. Bağlantılar düz metne döner.
 - İddia denetimi (`claimFlags`): metindeki TL/₺ tutarları ve girdide geçmeyen yıllar önizlemede uyarı olarak gösterilmek üzere listelenir.
+
+## Kategori metni (`prompts/draftCategory.ts`, `draftCategory@1`)
+Kolay Panel kategori metni sihirbazının (karar 78, #302) model sözleşmesi. Girdi: kategori adı, kullanıcının notları, o kategorideki onaylı ve çöpte olmayan fotoğrafların açıklamaları (en çok 40). Çıktı: `shortDesc`, `bodyMarkdown` (şemada 300–600 kelime; `##`, `-`, `**` gibi işaretler kelime sayılmaz), `faq[]` (`q`, `a`, en az 1). Şemada fiyat, yıl ya da başka iddia alanı yoktur (karar 34); sistem prompt'u fiyat soran SSS cevabının fiyat vermemesini ister.
+- Gövde kategori editörünün özelliklerine çevrilir (`categoryEditorConfig`: paragraf, `##`/`###`, listeler, kalın/eğik). Tablo satırları, görseller ve bağlantılar çevrilmeden önce silinir (`cleanCategoryMarkdown`).
+- İş (`draftCategory`, `ai-wizard` kuyruğu) metni kategoriye yazmaz, `ai-runs.output`'ta tutar. "Taslağı kaydet" (`POST /api/ai/runs/:id/save`) yalnızca `shortDesc`, `body`, `faq` alanlarını TR **taslağı** olarak yazar; `priceGuide` ve yayındaki metin değişmez. Yayın normal düzenleme ekranından yapılır (karar 91).
+- Önizleme `claimFlags` ile TL tutarlarını ve girdide geçmeyen yılları uyarı olarak gösterir.

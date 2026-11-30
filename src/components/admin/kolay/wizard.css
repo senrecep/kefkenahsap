@@ -377,3 +377,233 @@
     transition: none;
   }
 }
+
+/* #302: wizard frame (surface brief §4, Operate mode): step line, one question per screen, the preview in reading
+   type, one green primary action. Logical properties only. */
+.kp-wizard {
+  max-inline-size: 720px;
+  margin-block: 24px 32px;
+  font-size: 18px;
+  line-height: 1.5;
+  color: var(--kp-ink);
+}
+
+.kp-wizard__step {
+  margin-block: 0 4px;
+  font-family: var(--kp-font-heading);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--kp-ink-soft);
+}
+
+.kp-wizard__title {
+  margin-block: 0 12px;
+  font-size: 32px;
+  line-height: 1.2;
+}
+
+.kp-wizard__lead,
+.kp-wizard__hint {
+  margin-block: 0 16px;
+  color: var(--kp-ink-soft);
+}
+
+.kp-wizard__hint a {
+  color: var(--kp-action);
+  font-weight: 600;
+}
+
+.kp-wizard__form {
+  display: grid;
+  gap: 20px;
+}
+
+.kp-wizard__field {
+  display: grid;
+  gap: 6px;
+  font-family: var(--kp-font-heading);
+  font-weight: 600;
+}
+
+.kp-wizard__field select,
+.kp-wizard__field textarea {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: 56px;
+  padding-block: 12px;
+  padding-inline: 14px;
+  border: 2px solid var(--theme-elevation-400);
+  border-radius: var(--kp-radius);
+  background: var(--kp-white);
+  color: var(--kp-ink);
+  font: inherit;
+  font-family: var(--font-body);
+  font-weight: 400;
+}
+
+.kp-wizard__field textarea {
+  resize: vertical;
+}
+
+.kp-wizard__field small {
+  font-family: var(--font-body);
+  font-size: 17px;
+  font-weight: 400;
+  color: var(--kp-ink-soft);
+}
+
+.kp-wizard__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-block-start: 8px;
+}
+
+.kp-wizard__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 56px;
+  padding-inline: 24px;
+  border: 2px solid var(--theme-elevation-400);
+  border-radius: var(--kp-radius);
+  background: var(--kp-white);
+  color: var(--kp-ink);
+  font-family: var(--kp-font-heading);
+  font-size: 18px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.kp-wizard__btn--primary {
+  border-color: var(--kp-action);
+  background: var(--kp-action);
+  color: var(--kp-white);
+}
+
+.kp-wizard__btn--primary:hover {
+  border-color: var(--kp-action-deep);
+  background: var(--kp-action-deep);
+}
+
+.kp-wizard__btn:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.kp-wizard__btn:focus-visible,
+.kp-wizard__field select:focus-visible,
+.kp-wizard__field textarea:focus-visible {
+  outline: 3px solid var(--kp-action);
+  outline-offset: 2px;
+}
+
+.kp-wizard__error,
+.kp-wizard__note,
+.kp-wizard__saved {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-block: 0 16px;
+  padding-block: 12px;
+  padding-inline: 16px;
+  border-radius: var(--kp-radius);
+}
+
+.kp-wizard__error {
+  background: var(--kp-error-wash);
+  color: var(--kp-error);
+}
+
+.kp-wizard__note,
+.kp-wizard__saved {
+  background: var(--kp-pending-wash);
+  color: var(--kp-pending);
+}
+
+.kp-wizard__error svg,
+.kp-wizard__note svg,
+.kp-wizard__saved svg {
+  flex: none;
+}
+
+/* A line that grows with elapsed time; no number on it. */
+.kp-wizard__progress {
+  block-size: 6px;
+  margin-block: 0 16px;
+  border-radius: 999px;
+  background: var(--kp-mist);
+  overflow: hidden;
+}
+
+.kp-wizard__progress span {
+  display: block;
+  block-size: 100%;
+  background: var(--kp-action);
+  transition: inline-size 600ms ease-out;
+}
+
+/* The preview reads like the category page: display headings, body type, no admin chrome. */
+.kp-wizard__preview {
+  margin-block: 8px 24px;
+  padding-block: 24px;
+  padding-inline: 20px;
+  border: 1px solid var(--kp-line);
+  border-radius: var(--kp-radius);
+  background: var(--kp-white);
+  overflow-wrap: anywhere;
+}
+
+.kp-wizard__preview h2 {
+  margin-block: 0 12px;
+  font-size: 22px;
+  line-height: 1.2;
+}
+
+.kp-wizard__preview h2:not(:first-child) {
+  margin-block-start: 32px;
+}
+
+.kp-wizard__preview h3 {
+  margin-block: 24px 8px;
+  font-size: 18px;
+}
+
+.kp-wizard__preview p,
+.kp-wizard__preview ul,
+.kp-wizard__preview ol {
+  margin-block: 0 14px;
+}
+
+.kp-wizard__preview ul,
+.kp-wizard__preview ol {
+  padding-inline-start: 24px;
+}
+
+.kp-wizard__short {
+  font-size: 18px;
+  color: var(--kp-ink-soft);
+}
+
+.kp-wizard__faq {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+}
+
+.kp-wizard__faq dt {
+  font-family: var(--kp-font-heading);
+  font-weight: 600;
+}
+
+.kp-wizard__faq dd {
+  margin-block: 4px 0;
+  margin-inline: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kp-wizard__progress span {
+    transition: none;
+  }
+}

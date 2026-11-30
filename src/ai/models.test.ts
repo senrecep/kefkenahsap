@@ -61,6 +61,11 @@ describe('MAX_OUTPUT_TOKENS (every task has a cap; a cap that truncates is a bil
     expect(resolveChain('wizardGuide', {}, {})).toEqual(['anthropic/claude-sonnet-5.5', 'google/gemini-3.8-flash'])
     expect(MAX_OUTPUT_TOKENS.wizardGuide).toBeGreaterThanOrEqual(8000)
   })
+  it('draftCategory (#302) is a task with Sonnet first; 600 words + FAQ fit its cap', () => {
+    expect(AI_TASKS).toContain('draftCategory')
+    expect(resolveChain('draftCategory', {}, {})).toEqual(['anthropic/claude-sonnet-5.5', 'google/gemini-3.8-flash'])
+    expect(MAX_OUTPUT_TOKENS.draftCategory).toBeGreaterThanOrEqual(4000)
+  })
 })
 
 // OpenRouter checks the balance against max_tokens × completion price before the call (402 when short), so a short

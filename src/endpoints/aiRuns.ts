@@ -1,10 +1,13 @@
-import { addDataAndFileToRequest, type Endpoint } from 'payload'
+import { addDataAndFileToRequest, type Endpoint, type Payload } from 'payload'
 import { Err } from 'tsentials/errors'
+import { Result } from 'tsentials/result'
 
 import { aiErrorResponse, aiGate, isJsonRequest, positiveId } from '@/ai/guard'
 import { parseProjectRunInput } from '@/ai/project/project'
 import { startProjectRun } from '@/ai/project/runProject'
+import { parseCategoryRunInput } from '@/ai/wizard/category'
 import { parseSaveInput } from '@/ai/wizard/review'
+import { saveCategoryRun, startCategoryRun } from '@/ai/wizard/runCategory'
 import { saveGuideRun, startGuideRun } from '@/ai/wizard/runGuide'
 import { canReadRun, parseGuideRunInput, runErrorMessage } from '@/ai/wizard/runs'
 import { kickJobs } from '@/jobs/kick'
@@ -18,9 +21,11 @@ const WIZARD_MESSAGES: Record<string, { status: number; message: string }> = {
   'Wizard.NarrationRequired': { status: 400, message: 'İşi birkaç cümleyle anlatın.' },
   'Wizard.NarrationTooLong': { status: 400, message: 'Anlatım en çok 4.000 karakter olabilir. Kısaltıp yeniden deneyin.' },
   'Wizard.PhotosRequired': { status: 400, message: 'Projeye en az bir fotoğraf seçin.' },
+  'Wizard.CategoryRequired': { status: 400, message: 'Bir kategori seçin.' },
+  'Run.NotReady': { status: 409, message: 'Metin henüz hazır değil. Biraz bekleyin.' },
+  'Run.AlreadySaved': { status: 409, message: 'Bu metin zaten taslak olarak kaydedildi.' },
   'Run.NotFound': { status: 404, message: 'Bu hazırlık bulunamadı.' },
   'Run.Forbidden': { status: 403, message: 'Bu hazırlığı yalnızca başlatan kişi görebilir.' },
-  'Run.NotReady': { status: 409, message: 'Yazı hâlâ hazırlanıyor ya da hazırlanamadı. Hazır olunca kaydedebilirsiniz.' },
   'Run.DraftGone': { status: 404, message: 'Bu yazının taslağı silinmiş. Sihirbazı yeniden başlatın.' },
   'Run.SaveForbidden': { status: 403, message: 'Bu taslağı kaydetme yetkiniz yok. Yöneticiye haber verin.' },
   'Run.SaveInvalid': { status: 400, message: 'Taslakta eksik ya da hatalı bir alan var. «Formda aç»a dokunup düzeltin.' },
@@ -33,10 +38,24 @@ const respond = (err: { code: string; description: string }, log: (o: { code: st
   return Response.json({ error: m.message, code: err.code }, { status: m.status })
 }
 
+const startGuide = async (payload: Payload, userId: number, body: unknown) => {
+  const input = parseGuideRunInput(body)
+  return input.ok ? startGuideRun(payload, { userId, input: input.value }) : input
+}
+const startCategory = async (payload: Payload, userId: number, body: unknown) => {
+  const input = parseCategoryRunInput(body)
+  return input.ok ? startCategoryRun(payload, { userId, input: input.value }) : Result.failure<{ id: number }>(input.errors[0]!)
+}
+
+const startProject = async (payload: Payload, userId: number, body: unknown) => {
+  const input = parseProjectRunInput(body)
+  return input.ok ? startProjectRun(payload, { userId, input: input.value }) : Result.failure<{ id: number }>(input.errors[0]!)
+}
+
 /**
- * POST /api/ai/runs { kind: 'wizardGuide', topic, notes?, mediaIds? } (#296) or { kind: 'draftProject', narration,
- * mediaIds } (#299): records the run, queues its job, kicks the runner and answers at once with the run id; the page
- * polls GET /api/ai/runs/:id. Only these keys are read.
+ * POST /api/ai/runs { kind: 'wizardGuide', topic, notes?, mediaIds? } (#296), { kind: 'draftProject', narration,
+ * mediaIds } (#299) or { kind: 'draftCategory', categoryId, notes? } (#302): records the run, queues its job, kicks the
+ * runner and answers at once with the run id; the page polls GET /api/ai/runs/:id. Only these keys are read.
  */
 export const aiRunStartEndpoint: Endpoint = {
   path: '/ai/runs',
@@ -50,17 +69,10 @@ export const aiRunStartEndpoint: Endpoint = {
     const body = (req.data ?? {}) as { kind?: unknown }
     // aiGate let only staff through, and staff are rows of the users collection.
     const userId = req.user!.id as number
-    let run
-    if (body.kind === 'wizardGuide') {
-      const input = parseGuideRunInput(body)
-      if (!input.ok) return respond(input.errors[0]!, log)
-      run = await startGuideRun(req.payload, { userId, input: input.value })
-    } else if (body.kind === 'draftProject') {
-      const input = parseProjectRunInput(body)
-      if (!input.ok) return respond(input.errors[0]!, log)
-      run = await startProjectRun(req.payload, { userId, input: input.value })
-    } else return respond(Err.validation('Wizard.BadRequest', `kind=${String(body.kind)}`), log)
-    if (!run.ok) return aiErrorResponse(run.errors[0]!, log)
+    const starters: Record<string, typeof startGuide> = { wizardGuide: startGuide, draftProject: startProject, draftCategory: startCategory }
+    const start = Object.hasOwn(starters, String(body.kind)) ? starters[String(body.kind)] : undefined
+    const run = start ? await start(req.payload, userId, body) : Result.failure<{ id: number }>(Err.validation('Wizard.BadRequest', `kind=${String(body.kind)}`))
+    if (!run.ok) return respond(run.errors[0]!, log)
     kickJobs()
     return Response.json({ id: run.value.id, status: 'queued' }, { status: 202 })
   },
@@ -77,8 +89,9 @@ async function readableRun(req: Parameters<Endpoint['handler']>[0]) {
 }
 
 /**
- * POST /api/ai/runs/:id/save { rejectedPhotoIds?, rejectCover? } (#297, "Taslağı kaydet"): the run's guide draft without
- * the photos the person unticked. Never publishes (karar 91); publishing is the edit screen's, behind its confirmation.
+ * POST /api/ai/runs/:id/save ("Taslağı kaydet"). A guide run (#297) { rejectedPhotoIds?, rejectCover? }: the run's guide
+ * draft without the photos the person unticked. A category run (#302): its text becomes a Turkish draft of the category;
+ * the body is not read (no `_status`, no priceGuide). Never publishes (karar 91).
  */
 export const aiRunSaveEndpoint: Endpoint = {
   path: '/ai/runs/:id/save',
@@ -88,6 +101,10 @@ export const aiRunSaveEndpoint: Endpoint = {
     if (!isJsonRequest(req.headers)) return aiErrorResponse(Err.validation('AI.BadContentType', 'non-JSON body'), log)
     const { run, refusal } = await readableRun(req)
     if (!run) return respond(refusal, log)
+    if (run.kind === 'draftCategory') {
+      const saved = await saveCategoryRun(req, run.id)
+      return saved.ok ? Response.json(saved.value) : respond(saved.errors[0]!, log)
+    }
     await addDataAndFileToRequest(req)
     const input = parseSaveInput(req.data)
     if (!input.ok) return respond(input.errors[0]!, log)
