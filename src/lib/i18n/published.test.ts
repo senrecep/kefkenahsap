@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { cmsRoutePaths, fixedRoutePaths, livePaths, localeSeo, ogLocale, publishedLocales } from './published'
+import { cmsRoutePaths, contentLocales, fixedRoutePaths, livePaths, localeSeo, ogLocale, publishedLocales } from './published'
 
 const SITE = 'https://www.kefkenahsap.com'
 
@@ -82,5 +82,19 @@ describe('fixedRoutePaths (a fixed route is live only in a locale that has its o
   })
   it('keeps an already-null path null', () => {
     expect(fixedRoutePaths({ tr: '/tr/kvkk', en: null }, ['tr', 'en'])).toEqual({ tr: '/tr/kvkk', en: null })
+  })
+})
+
+describe('contentLocales (the site serves a locale once a published service is live in it)', () => {
+  it('is the default locale plus every locale where some service has both a slug and a name, in localization order', () => {
+    expect(
+      contentLocales([
+        { name: { tr: 'Deck', de: 'Terrasse', ar: 'x' }, slug: { tr: 'deck', de: 'terrasse', ar: '' } },
+        { name: { tr: 'Pergole', en: 'Pergolas' }, slug: { tr: 'pergole', en: 'pergolas' } },
+      ]),
+    ).toEqual(['tr', 'en', 'de'])
+  })
+  it('keeps the default locale with no service at all', () => {
+    expect(contentLocales([])).toEqual(['tr'])
   })
 })

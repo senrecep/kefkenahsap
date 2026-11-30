@@ -3,6 +3,7 @@ import { Err } from 'tsentials/errors'
 import { Result } from 'tsentials/result'
 
 import { routing } from '@/i18n/routing'
+import { contentLocales } from '@/lib/i18n/published'
 import { type I18nSync, planSync, rebasePlan, settleSync, type SyncPlan } from '@/lib/media/i18nSync'
 import { modelPrices } from '../catalog'
 import { aiModel, resolveChain, translateOutputCap } from '../models'
@@ -14,8 +15,14 @@ import { applySegments, clearFields, collectSegments, fieldTexts, isTranslatable
 type Doc = Record<string, unknown>
 type Sync = I18nSync<string>
 
-/** Decision 91: every locale of the Payload localization but the default one; no locale is named in code. */
-export const autoTranslateTargets = () => routing.locales.filter((l) => l !== routing.defaultLocale)
+/**
+ * Decision 91: the non-default locales the site already serves (getContentLocales' rule: a published service is live
+ * in it), read uncached since this runs in a job; no locale is named in code. A language goes live by hand first.
+ */
+export async function autoTranslateTargets(payload: Payload, req?: PayloadRequest) {
+  const { docs } = await payload.find({ collection: 'categories', locale: 'all', where: { _status: { equals: 'published' } }, select: { name: true, slug: true }, pagination: false, depth: 0, req })
+  return contentLocales(docs as never).filter((l) => l !== routing.defaultLocale)
+}
 
 /**
  * #303 (decision 80): brings a document's other locales in step with its Turkish text, writing them as DRAFT versions
@@ -36,7 +43,7 @@ export async function syncDocLocales(a: {
   const spec = TRANSLATE_SPECS[collection]
   const fields = specFields(spec)
   const tr = routing.defaultLocale
-  const targets = autoTranslateTargets()
+  const targets = await autoTranslateTargets(payload, req)
 
   const readAll = async (): Promise<Record<string, Doc> | null> => {
     const docs: Record<string, Doc> = {}

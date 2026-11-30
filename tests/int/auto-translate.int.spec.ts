@@ -13,15 +13,27 @@ import { routing } from '@/i18n/routing'
 let payload: Payload
 const stamp = Date.now()
 const tr = routing.defaultLocale
-const targets = routing.locales.filter((l) => l !== tr)
-const en = targets[0]!
+const en = routing.locales.find((l) => l !== tr)!
+// Decision 91: only languages the site already serves are drafted. The fixture publishes one service in TR + EN, so
+// with a clean test DB EN is the only target; a locale no published service is live in is never written.
+let targets: string[] = [en]
+let inactive: string[] = []
 const tag = (l: string, t: string) => `[${l.toUpperCase()}] ${t}`
-const cleanup: { collection: 'guides' | 'regions' | 'ai-usage'; id: number }[] = []
+const cleanup: { collection: 'guides' | 'regions' | 'categories' | 'ai-usage'; id: number }[] = []
 
 beforeAll(async () => {
   const { default: config } = await import('@/payload.config')
   payload = await getPayload({ config: await config })
   await payload.updateGlobal({ slug: 'aiSettings', data: { monthlyBudgetUsd: 1000, translate: [], glossary: [], enabled: true } })
+  const skip = { skipTranslate: true }
+  const c = await payload.create({ collection: 'categories', locale: tr, context: skip, data: { name: `Deck ${stamp}`, slug: `deck-${stamp}`, _status: 'published' } })
+  await payload.update({ collection: 'categories', id: c.id, locale: en, context: skip, data: { name: `Decking ${stamp}`, slug: `decking-${stamp}`, _status: 'published' } })
+  cleanup.push({ collection: 'categories', id: c.id })
+  // Locales some other leftover published service makes live are targets too; the rest must stay untouched.
+  const { docs } = await payload.find({ collection: 'categories', locale: 'all', where: { _status: { equals: 'published' } }, pagination: false, depth: 0 })
+  const live = (l: string) => docs.some((d) => (d.slug as unknown as Record<string, string>)?.[l] && (d.name as unknown as Record<string, string>)?.[l])
+  targets = routing.locales.filter((l) => l !== tr && live(l))
+  inactive = routing.locales.filter((l) => l !== tr && !live(l))
 })
 afterAll(async () => {
   const usage = await payload.find({ collection: 'ai-usage', where: { docRef: { contains: 'guides:' } }, pagination: false, depth: 0 })
@@ -64,9 +76,13 @@ async function newGuide(extra: Record<string, unknown> = {}) {
 }
 
 describe('translateDoc (#303)', () => {
-  it('a TR save writes every other active locale as a draft; the public read of those locales does not change', async () => {
+  it('a TR save writes every served locale as a draft; the public read of those locales does not change', async () => {
     const g = await newGuide()
     await runQueued('guides', g.id)
+
+    expect(targets).toContain(en)
+    expect(inactive.length).toBeGreaterThan(0)
+    for (const l of inactive) expect((await read(g.id, l, true)).title ?? null).toBeNull()
 
     for (const l of targets) {
       const draft = await read(g.id, l, true)
@@ -169,6 +185,6 @@ describe('Çevirisi bekleyenler (#303)', () => {
 
     // The admin publishes EN as it is: EN no longer waits, the others still do.
     await payload.update({ collection: 'guides', id: g.id, locale: en, publishSpecificLocale: en, data: { _status: 'published' } })
-    expect((await mine())[0]?.locales).toEqual(targets.slice(1))
+    expect((await mine())[0]?.locales ?? []).toEqual(targets.filter((l) => l !== en))
   })
 })
