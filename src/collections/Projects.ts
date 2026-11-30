@@ -1,6 +1,7 @@
 import type { CollectionConfig, FieldAccess } from 'payload'
 
 import { isStaff, publishedOrStaff } from '@/access'
+import { restoreAsDraftEndpoint } from '@/endpoints/restoreAsDraft'
 import { slugFrom, validSlug } from '@/hooks/slug'
 import { revalidateAfterChange, revalidateAfterDelete } from '@/hooks/revalidate'
 import { aiDraftField, aiTranslateField, localeStatusField } from './aiFields'
@@ -28,6 +29,7 @@ export const Projects: CollectionConfig = {
   hooks: { afterChange: [revalidateAfterChange('projects', 'references')], afterDelete: [revalidateAfterDelete('projects', 'references')] },
   access: { read: publishedOrStaff, create: isStaff, update: isStaff, delete: isStaff },
   versions: { drafts: true },
+  endpoints: [restoreAsDraftEndpoint('projects')],
   fields: [
     { name: 'title', type: 'text', localized: true, required: true, label: 'Başlık' },
     localeStatusField,

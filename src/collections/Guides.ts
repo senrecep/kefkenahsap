@@ -2,6 +2,7 @@ import { BlocksFeature, EXPERIMENTAL_TableFeature, FixedToolbarFeature, HeadingF
 import type { Block, CollectionConfig } from 'payload'
 
 import { isStaff, publishedOrStaff } from '@/access'
+import { restoreAsDraftEndpoint } from '@/endpoints/restoreAsDraft'
 import { slugFrom, validSlug } from '@/hooks/slug'
 import { revalidateAfterChange, revalidateAfterDelete } from '@/hooks/revalidate'
 import { type Locale, routing } from '@/i18n/routing'
@@ -47,6 +48,7 @@ export const Guides: CollectionConfig = {
   hooks: { afterChange: [revalidateAfterChange('guides')], afterDelete: [revalidateAfterDelete('guides')] },
   access: { read: publishedOrStaff, create: isStaff, update: isStaff, delete: isStaff },
   versions: { drafts: true },
+  endpoints: [restoreAsDraftEndpoint('guides')],
   fields: [
     { name: 'title', type: 'text', localized: true, required: true, label: 'Başlık' },
     localeStatusField,
