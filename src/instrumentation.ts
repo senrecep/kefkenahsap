@@ -2,20 +2,22 @@ import type { Instrumentation } from 'next'
 
 /**
  * Boot check: a deployed image (SITE_ENV) never uses the AI fake, even if AI_FAKE_PROVIDER leaked into its env.
- * #348: starts Payload with its crons at server start, so the job runner (`jobs.autoRun` → src/jobs/kick.ts) runs
- * even if no admin/REST request ever comes (03:00 KVKK retention, queued jobs). Same cached instance the app uses
- * (Payload keeps it on globalThis), so no second pool. Not in `next build`. A failed start only logs: the first
- * admin/REST request starts it as before.
+ * #348: starts the job runner (src/jobs/kick.ts) at server start, so it runs even if no admin/REST request ever comes
+ * (03:00 KVKK retention, queued jobs). Same cached Payload instance the app uses (Payload keeps it on globalThis), so
+ * no second pool. Not in `next build`. No `cron: true` here: a failed init would leave Payload's cache marked as
+ * crons-started, and the first admin/REST request (`initReq`, `cron: true` → `jobs.autoRun`) could no longer start
+ * the runner. So a failed start only logs and that request starts it, as before. `startJobKick` runs once per process.
  */
 export async function register() {
   if (process.env.AI_FAKE_PROVIDER === '1' && process.env.SITE_ENV)
     console.warn(`[ai] AI_FAKE_PROVIDER=1 is ignored because SITE_ENV=${process.env.SITE_ENV}: AI tasks use OpenRouter. Remove AI_FAKE_PROVIDER from this environment.`)
-  if (process.env.NEXT_RUNTIME !== 'nodejs' || process.env.NEXT_PHASE === 'phase-production-build') return
-  try {
-    const [{ getPayload }, { default: config }] = await Promise.all([import('payload'), import('@payload-config')])
-    await getPayload({ config, cron: true })
-  } catch (err) {
-    console.error('[jobs] could not start the job runner at boot; it starts on the first admin/REST request', err)
+  if (process.env.NEXT_RUNTIME === 'nodejs' && process.env.NEXT_PHASE !== 'phase-production-build') {
+    try {
+      const [{ getPayload }, { default: config }, { startJobKick }] = await Promise.all([import('payload'), import('@payload-config'), import('./jobs/kick')])
+      startJobKick(await getPayload({ config }))
+    } catch (err) {
+      console.error('[jobs] could not start the job runner at boot; it starts on the first admin/REST request', err)
+    }
   }
 }
 

@@ -1,5 +1,5 @@
 // #348: the job runner starts when the server starts (instrumentation `register()`), not on the first admin/REST request.
-// Nothing here makes a request: `register()` alone must queue the 03:00 purgeExpiredLeads schedule.
+// Nothing here makes a request: `register()` alone must queue the 03:00 purgeExpiredLeads schedule and run queued jobs.
 import { getPayload, type Payload } from 'payload'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
@@ -37,10 +37,18 @@ describe('job runner at boot (#348)', () => {
     expect(await scheduledPurges()).toBe(0)
   })
 
-  it('register() starts the runner with no request: the KVKK schedule is queued', async () => {
+  it('register() starts the runner with no request: the KVKK schedule is queued and queued jobs run', async () => {
+    // A media id that does not exist: translateMedia finishes at once (Media.NotFound) and is deleted on completion.
+    const job = await payload.jobs.queue({ task: 'translateMedia', input: { mediaId: '9876548' } })
     vi.stubEnv('NEXT_RUNTIME', 'nodejs')
     vi.stubEnv('NEXT_PHASE', 'phase-production-server')
     await register()
-    await vi.waitFor(async () => expect(await scheduledPurges()).toBe(1), { timeout: 15_000, interval: 250 })
+    await vi.waitFor(
+      async () => {
+        expect(await scheduledPurges()).toBe(1)
+        expect((await payload.count({ collection: 'payload-jobs', where: { id: { equals: job.id } } })).totalDocs).toBe(0)
+      },
+      { timeout: 15_000, interval: 250 },
+    )
   })
 })
