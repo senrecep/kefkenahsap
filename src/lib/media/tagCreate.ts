@@ -74,3 +74,18 @@ export function parseNewTag(body: unknown): Result<NewTag> {
   if (!Number.isSafeInteger(id) || id <= 0) return Result.failure(Err.validation('Tag.BadMedia', 'Geçersiz fotoğraf numarası.'))
   return Result.success({ name: trName, axis: axis as Axis, names: other, mediaId: id })
 }
+
+const SAVE_FAILED = 'Etiket kaydedilemedi. Tekrar deneyin.'
+const REFUSED: Record<number, string> = { 403: 'Bu işlem için yetkiniz yok.', 404: 'Fotoğraf ya da etiket bulunamadı; silinmiş olabilir.' }
+
+/**
+ * #300: what the inline tag endpoint shows for an error thrown inside its transaction. Only a hook's public Turkish
+ * error (publicError carries `data.field`) passes through; Payload's own messages (Forbidden, NotFound) are English.
+ */
+export function tagSaveFailure(e: unknown): { status: number; code: string; message: string } {
+  const err = e as { name?: string; status?: number; message?: string; data?: { field?: unknown } | null }
+  if (err.name === 'ValidationError') return { status: 400, code: 'Tag.Clash', message: 'Bu ad başka bir etikette kullanılıyor; farklı bir ad yazın.' }
+  if (!err.status || err.status >= 500) return { status: 500, code: 'Tag.SaveFailed', message: SAVE_FAILED }
+  const message = err.data?.field && err.message ? err.message : (REFUSED[err.status] ?? SAVE_FAILED)
+  return { status: err.status, code: 'Tag.Refused', message }
+}

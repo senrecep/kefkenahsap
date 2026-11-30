@@ -2,11 +2,10 @@ import { addDataAndFileToRequest, commitTransaction, initTransaction, killTransa
 
 import { roleOf } from '@/access'
 import { isJsonRequest } from '@/ai/guard'
-import { findSimilarTag, parseNewTag } from '@/lib/media/tagCreate'
+import { findSimilarTag, parseNewTag, tagSaveFailure } from '@/lib/media/tagCreate'
 import type { TagRef } from '@/lib/media/taxonomy'
 
 const fail = (status: number, code: string, message: string) => Response.json({ code, message }, { status })
-const CLASH = 'Bu ad başka bir etikette kullanılıyor; farklı bir ad yazın.'
 
 /**
  * POST /api/tags/quick { name, axis, names?, mediaId? } (#300, decision 76): "+ Oluştur" and the new-tag card in
@@ -51,11 +50,10 @@ export const tagQuickEndpoint: Endpoint = {
       return Response.json({ tag, created: !similar.hasValue })
     } catch (e) {
       await killTransaction(req)
-      // Edge: a unique clash (another tag's slug in some language) or a hook's Turkish public error; the rest is logged.
+      // Edge: a unique clash, a hook's Turkish public error or a fixed Turkish text (src/lib/media/tagCreate.ts).
       req.payload.logger.warn({ err: e, msg: 'tags quick: not created' })
-      const err = e as { name?: string; status?: number; message?: string }
-      if (err.name === 'ValidationError') return fail(400, 'Tag.Clash', CLASH)
-      return err.status && err.status < 500 ? fail(err.status, 'Tag.Refused', err.message ?? CLASH) : fail(500, 'Tag.SaveFailed', 'Etiket kaydedilemedi. Tekrar deneyin.')
+      const f = tagSaveFailure(e)
+      return fail(f.status, f.code, f.message)
     }
   },
 }

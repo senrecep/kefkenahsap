@@ -176,8 +176,15 @@ export function PhotoEditDrawer({
               </p>
               {chips.map((c) =>
                 c.existing ? (
-                  <button key={c.name} type="button" className="galeri__btn galeri-newtag__chip" onClick={() => set('tags', [...form.tags, c.existing!.id])}>
-                    + Ekle: {c.existing.name}
+                  // Same rule as "+ Oluştur": the server finds the existing tag by its name and attaches it, no Kaydet.
+                  <button
+                    key={c.name}
+                    type="button"
+                    className="galeri__btn galeri-newtag__chip"
+                    disabled={tagBusy !== null}
+                    onClick={() => void createChip(c.axis, c.existing!.name)}
+                  >
+                    {tagBusy === c.existing.name ? 'Ekleniyor…' : `+ Ekle: ${c.existing.name}`}
                   </button>
                 ) : (
                   <button

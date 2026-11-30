@@ -15,7 +15,10 @@ const user = { email: `etiket-${run}@local.test`, password: `etiket-${run}`, nam
 const categoryName = `E2E Etiket ${run}`
 const suggested = `Havuz başı ${run}`
 const byHand = `Kış bahçesi ${run}`
+// An existing tag on another axis whose slug the AI's 'wood' name shares: offered as "+ Ekle", never duplicated.
+const similar = `Pergola ${run}`
 let categoryId: number
+let similarId: number
 let photoId: number
 
 test.describe('Fotoğraf panelinde satır içi etiket (#300)', () => {
@@ -26,6 +29,7 @@ test.describe('Fotoğraf panelinde satır içi etiket (#300)', () => {
     await payload.create({ collection: 'users', data: owner })
     await payload.create({ collection: 'users', data: user })
     categoryId = (await payload.create({ collection: 'categories', locale: 'tr', data: { name: categoryName } })).id
+    similarId = (await payload.create({ collection: 'tags', locale: 'tr', data: { name: similar, axis: 'type' } })).id
     const data = await sharp({ create: { width: 160, height: 120, channels: 3, background: { r: 120, g: 90, b: 60 } } }).jpeg().toBuffer()
     photoId = (
       await payload.create({
@@ -37,7 +41,7 @@ test.describe('Fotoğraf panelinde satır içi etiket (#300)', () => {
           alt: `Etiket ${run} için tarif`,
           status: 'pending',
           category: categoryId,
-          aiSuggestion: { promptVersion: 'tagImage@4', model: 'fake/model', at: '2026-11-30T09:00:00.000Z', tags: { type: [], wood: [], setting: [suggested], finish: [], stage: [] }, confidence: 0.9, categoryAgrees: true },
+          aiSuggestion: { promptVersion: 'tagImage@4', model: 'fake/model', at: '2026-11-30T09:00:00.000Z', tags: { type: [], wood: [similar.toLocaleUpperCase('tr')], setting: [suggested], finish: [], stage: [] }, confidence: 0.9, categoryAgrees: true },
         },
         file: { data, mimetype: 'image/jpeg', name: `etiket-${run}.jpg`, size: data.length },
       })
@@ -47,7 +51,7 @@ test.describe('Fotoğraf panelinde satır içi etiket (#300)', () => {
   test.afterAll(async () => {
     const payload = await getPayload({ config })
     await payload.delete({ collection: 'media', id: photoId, trash: true }).catch(() => null)
-    await payload.delete({ collection: 'tags', where: { name: { in: [suggested, byHand] } }, locale: 'tr' }).catch(() => null)
+    await payload.delete({ collection: 'tags', where: { name: { in: [suggested, byHand, similar] } }, locale: 'tr' }).catch(() => null)
     await payload.delete({ collection: 'categories', id: categoryId }).catch(() => null)
     await payload.delete({ collection: 'users', where: { email: { in: [owner.email, user.email] } } })
   })
@@ -78,6 +82,10 @@ test.describe('Fotoğraf panelinde satır içi etiket (#300)', () => {
     const suggestions = panel.getByRole('group', { name: 'Yapay zekânın önerdiği yeni etiketler' })
     await expect(suggestions).toBeVisible()
     await audit(page)
+    // "+ Ekle" follows the same rule as "+ Oluştur" beside it: the server attaches the existing tag, no Kaydet.
+    await suggestions.getByRole('button', { name: `+ Ekle: ${similar}` }).click()
+    await expect(panel.getByRole('group', { name: 'Ürün türü' }).getByLabel(similar)).toBeChecked()
+    await expect.poll(photoTags).toEqual([similarId])
     await suggestions.getByRole('button', { name: `+ Oluştur: ${suggested}` }).click()
 
     // The chip turns into a ticked tag under its axis; no Kaydet needed, the server attached it.
@@ -85,7 +93,7 @@ test.describe('Fotoğraf panelinde satır içi etiket (#300)', () => {
     await expect(suggestions).toHaveCount(0)
     const tag = await tagByName(suggested)
     expect(tag).toMatchObject({ axis: 'setting', name: suggested })
-    expect(await photoTags()).toEqual([tag!.id])
+    expect(await photoTags()).toEqual([similarId, tag!.id])
     // Tags has no drafts, but nothing beyond the Turkish name was written without the user's say (decision 91).
     expect((await tagByName(suggested, 'en'))?.name ?? null).toBeNull()
     await page.context().close()
@@ -126,7 +134,7 @@ test.describe('Fotoğraf panelinde satır içi etiket (#300)', () => {
     expect((await tagByName(byHand, 'en'))?.name).toBe(`[EN] ${byHand}`)
     const ru = await (await getPayload({ config })).findByID({ collection: 'tags', id: tag!.id, locale: 'ru', fallbackLocale: false, depth: 0 })
     expect(ru.name ?? null).toBeNull()
-    expect(await photoTags()).toEqual([(await tagByName(suggested))!.id, tag!.id])
+    expect(await photoTags()).toEqual([similarId, (await tagByName(suggested))!.id, tag!.id])
     await page.context().close()
   })
 })

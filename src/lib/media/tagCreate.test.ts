@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Maybe } from 'tsentials/maybe'
 
-import { findSimilarTag, parseNewTag, suggestedTagChips } from './tagCreate'
+import { findSimilarTag, parseNewTag, suggestedTagChips, tagSaveFailure } from './tagCreate'
 import type { TagRef } from './taxonomy'
 
 const TAGS: TagRef[] = [
@@ -82,5 +82,29 @@ describe('parseNewTag', () => {
     expect(code({ name: 'Iroko', axis: 'wood', names: { xx: 'Iroko' } })).toBe('Tag.BadLocale')
     expect(code({ name: 'Iroko', axis: 'wood', names: { en: 5 } })).toBe('Tag.BadLocale')
     expect(code({ name: 'Iroko', axis: 'wood', mediaId: -1 })).toBe('Tag.BadMedia')
+  })
+})
+
+describe('tagSaveFailure (the admin is Turkish-only)', () => {
+  it('passes through only a hook\'s public Turkish error (publicError carries the field)', () => {
+    const hook = Object.assign(new Error('Önce yeni ana sayfa fotoğrafı seçin.'), { name: 'APIError', status: 400, data: { field: 'deletedAt' } })
+    expect(tagSaveFailure(hook)).toEqual({ status: 400, code: 'Tag.Refused', message: 'Önce yeni ana sayfa fotoğrafı seçin.' })
+  })
+  it('a unique clash is the fixed clash text', () => {
+    expect(tagSaveFailure(Object.assign(new Error('The following field is invalid: slug'), { name: 'ValidationError', status: 400 }))).toEqual({
+      status: 400,
+      code: 'Tag.Clash',
+      message: 'Bu ad başka bir etikette kullanılıyor; farklı bir ad yazın.',
+    })
+  })
+  it('Payload\'s English Forbidden / NotFound never reach the admin', () => {
+    const forbidden = Object.assign(new Error('You are not allowed to perform this action.'), { name: 'Forbidden', status: 403 })
+    const notFound = Object.assign(new Error('Not Found'), { name: 'NotFound', status: 404 })
+    expect(tagSaveFailure(forbidden)).toEqual({ status: 403, code: 'Tag.Refused', message: 'Bu işlem için yetkiniz yok.' })
+    expect(tagSaveFailure(notFound)).toEqual({ status: 404, code: 'Tag.Refused', message: 'Fotoğraf ya da etiket bulunamadı; silinmiş olabilir.' })
+    expect(tagSaveFailure(Object.assign(new Error('Bad thing'), { status: 409 }))).toEqual({ status: 409, code: 'Tag.Refused', message: 'Etiket kaydedilemedi. Tekrar deneyin.' })
+  })
+  it('anything else is a 500 with the fixed text', () => {
+    expect(tagSaveFailure(new Error('connection reset'))).toEqual({ status: 500, code: 'Tag.SaveFailed', message: 'Etiket kaydedilemedi. Tekrar deneyin.' })
   })
 })
