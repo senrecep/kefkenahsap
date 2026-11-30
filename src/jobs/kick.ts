@@ -11,7 +11,7 @@ import { SEO_RENAME_QUEUE } from '@/lib/media/seoName'
  */
 export const JOB_QUEUES = [
   { queue: 'default', limit: 5 },
-  { queue: SEO_RENAME_QUEUE, limit: 10 },
+  { queue: SEO_RENAME_QUEUE, limit: 50 },
 ] as const
 
 /**
