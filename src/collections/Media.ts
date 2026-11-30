@@ -29,6 +29,8 @@ import { applyWatermark, isStampable } from '@/lib/media/watermark'
 import { trashTimestamp } from '@/lib/trash/time'
 import { revalidateAfterChangeIf, revalidateAfterDelete } from '@/hooks/revalidate'
 import { mediaDownloadEndpoint } from '@/endpoints/mediaDownload'
+import { mediaReplaceHeroEndpoint, mediaWhereUsedEndpoint } from '@/endpoints/mediaWhereUsed'
+import { isHomeHeroPhoto } from '@/lib/home/heroSwap'
 
 // WebP only: sources are already WebP; AVIF would double storage and encode time (PLAN §3.3).
 // 480: 2-column phone grids render ~184 CSS px, which at DPR 1.75–2.6 needs 322–480 px; without it they fetched 640 (#116).
@@ -219,6 +221,17 @@ const publishGate: CollectionBeforeChangeHook = async ({ data, req, originalDoc,
   return data
 }
 
+/**
+ * Decisions 70/91 (#278): the homepage hero photo (image/mobileImage of the published or the latest draft homepage) is
+ * never trashed; a new one is picked first (POST /api/media/:id/replace-hero). Slides may go: the hero skips them.
+ */
+const keepHeroPhoto: CollectionBeforeChangeHook = async ({ data, originalDoc, req }) => {
+  if (!data.deletedAt || originalDoc?.deletedAt || typeof originalDoc?.id !== 'number') return data
+  // No `req`: Payload would switch req.locale (see publishGate).
+  if (await isHomeHeroPhoto(req.payload, originalDoc.id)) throw publicError('Önce yeni ana sayfa fotoğrafı seçin.', 'deletedAt')
+  return data
+}
+
 /** #277: the purge clock starts at the server time, never a client-sent (possibly backdated) one (src/lib/trash/time.ts). */
 const serverTrashTime: CollectionBeforeChangeHook = ({ data, operation, originalDoc }) => {
   const deletedAt = trashTimestamp({ operation, sent: data.deletedAt, previous: originalDoc?.deletedAt, clock: SystemDateTimeProvider })
@@ -331,13 +344,13 @@ export const Media: CollectionConfig = {
     pagination: { defaultLimit: 50 },
   },
   defaultSort: '-createdAt',
-  endpoints: [mediaDownloadEndpoint],
+  endpoints: [mediaDownloadEndpoint, mediaWhereUsedEndpoint, mediaReplaceHeroEndpoint],
   // Payload asks delete access with the trash PATCH's data: staff may trash, only the admin deletes for good (decision 86).
   access: { read: approvedOrStaff, create: isStaff, update: isStaff, delete: (args) => (args.data?.deletedAt ? isStaff(args) : isAdmin(args)) },
   hooks: {
     beforeOperation: [stampUpload],
     afterOperation: [sendCdnPurge],
-    beforeChange: [serverTrashTime, truthfulWatermark, placeholder, publishGate, attachSuggestedTags, trackTranslations],
+    beforeChange: [keepHeroPhoto, serverTrashTime, truthfulWatermark, placeholder, publishGate, attachSuggestedTags, trackTranslations],
     afterChange: [cacheNewFiles, purgeReplacedFile, revalidateAfterChangeIf(changeIsPublic, 'media', 'categories', 'projects'), queueAiSuggestion, queueTranslation, queueSeoRename],
     afterDelete: [revalidateAfterDelete('media', 'categories', 'projects'), purgeDeletedFile],
   },
