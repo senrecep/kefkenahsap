@@ -46,6 +46,16 @@ export function estimateCost(modelId: string, inputTokens: number, outputTokens:
 export const chainCost = (chain: readonly string[], inputTokens: number, outputTokens: number, prices?: ReadonlyMap<string, ModelPricing>) =>
   Math.max(0, ...chain.map((id) => estimateCost(id, inputTokens, outputTokens, prices)))
 
+/**
+ * Budget reservation for a run (#268): every model of the chain answers once, each at the chain's highest price and the
+ * full output cap, images at their tokens plus their catalog price. A run can never cost more than this.
+ */
+export function estimateRun(args: Pick<Args<z.ZodType>, 'chain' | 'system' | 'prompt' | 'messages' | 'maxOutputTokens' | 'prices'>): number {
+  const input = estimateInput(args)
+  const one = (id: string) => estimateCost(id, input.tokens, args.maxOutputTokens, args.prices) + input.files * (args.prices?.get(id)?.image ?? 0)
+  return args.chain.length * Math.max(0, ...args.chain.map(one))
+}
+
 /** Input size when the provider returned no usage (failed call): ~4 characters per token, a flat amount per file. */
 function estimateInput(args: { system: string; prompt?: string; messages?: ModelMessage[] }): { tokens: number; files: number } {
   let chars = args.system.length + (args.prompt?.length ?? 0)

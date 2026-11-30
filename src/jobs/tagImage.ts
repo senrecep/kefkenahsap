@@ -1,14 +1,11 @@
 import type { TaskConfig } from 'payload'
-import { Result } from 'tsentials/result'
 import { SystemDateTimeProvider } from 'tsentials/time'
 
-import { checkBudget } from '@/ai/budget'
 import { routing } from '@/i18n/routing'
 import { modelPrices } from '@/ai/catalog'
 import { aiModel, MAX_OUTPUT_TOKENS, resolveChain } from '@/ai/models'
 import { knownTypes, TAG_IMAGE_PROMPT_VERSION, TagImageSchema, tagImageSystem, tagImageTypesLine } from '@/ai/prompts/tagImage'
-import { failureUsage, runStructured } from '@/ai/run'
-import { monthUsage } from '@/ai/usage'
+import { budgetedRun } from '@/ai/reserve'
 import { type I18nSync, SYNC_FIELDS, type SyncField, textHash } from '@/lib/media/i18nSync'
 import { mediaBucket, readObject } from '@/lib/media/renameStored'
 
@@ -36,9 +33,6 @@ export const tagImageTask: TaskConfig<'tagImage'> = {
     }
 
     const settings = await payload.findGlobal({ slug: 'aiSettings', req })
-    const spent = await monthUsage(payload, req, SystemDateTimeProvider)
-    const budget = checkBudget(spent.reduce((s, d) => s + (d.costUsd ?? 0), 0), settings.monthlyBudgetUsd)
-    if (Result.isFailure(budget)) return fail(budget.errors[0]!.code)
     const sized = media.sizes?.w960
     const filename = sized?.filename || media.filename
     if (!filename) return fail('Media.NoFile')
@@ -54,7 +48,8 @@ export const tagImageTask: TaskConfig<'tagImage'> = {
     const category = typeof media.category === 'object' && media.category ? media.category.name : 'belirtilmemiş'
     const types = (await payload.find({ collection: 'tags', locale: 'tr', where: { axis: { equals: 'type' } }, sort: 'name', limit: 200, depth: 0, select: { name: true }, req })).docs.map((d) => d.name)
 
-    const run = await runStructured({
+    const docRef = `media:${media.id}`
+    const run = await budgetedRun(payload, { task: 'tagImage', source: 'job', docRef, budgetUsd: settings.monthlyBudgetUsd }, {
       chain: resolveChain('tagImage', { tagImage: settings.tagImage }, process.env),
       getModel: aiModel('tagImage'),
       maxOutputTokens: MAX_OUTPUT_TOKENS.tagImage,
@@ -72,15 +67,10 @@ export const tagImageTask: TaskConfig<'tagImage'> = {
       ],
     })
 
-    const docRef = `media:${media.id}`
-    if (!run.ok) {
-      await payload.create({ collection: 'ai-usage', data: { task: 'tagImage', ok: false, docRef, costUsd: failureUsage(run.errors).costUsd, error: run.errors[0]!.description }, req })
-      return fail(run.errors[0]!.code)
-    }
-    const { model, costUsd, inputTokens, outputTokens } = run.value
+    if (!run.ok) return fail(run.errors[0]!.code)
+    const { model } = run.value
     // Only types from the offered list survive, so a suggestion never names a tag that does not exist.
     const output = { ...run.value.output, tags: { ...run.value.output.tags, type: knownTypes(run.value.output.tags.type, types) } }
-    await payload.create({ collection: 'ai-usage', data: { task: 'tagImage', ok: true, model, costUsd, inputTokens, outputTokens, docRef }, req })
 
     // Fresh per write: Payload keeps the object as req.context and hooks add keys to it.
     const ctx = () => ({ skipAi: true })

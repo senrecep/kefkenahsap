@@ -4,7 +4,7 @@ import { APICallError } from 'ai'
 import { Result } from 'tsentials/result'
 import { z } from 'zod'
 
-import { chainCost, estimateCost, failureUsage, runStructured } from './run'
+import { chainCost, estimateCost, estimateRun, failureUsage, runStructured } from './run'
 
 const usage = {
   inputTokens: { total: 100, noCache: 100, cacheRead: 0, cacheWrite: 0 },
@@ -106,6 +106,20 @@ describe('estimateCost / chainCost (catalog price, else the flat 3/15 $/M)', () 
   it('a chain is priced at its most expensive model', () => {
     expect(chainCost(['anthropic/claude-haiku-5.5', 'anthropic/claude-sonnet-5.5'], 1000, 200, prices)).toBeCloseTo(0.004, 12)
     expect(chainCost(['anthropic/claude-haiku-5.5', 'x/unknown'], 1000, 200, prices)).toBeCloseTo(0.006, 12)
+  })
+})
+
+describe('estimateRun (the budget reservation of a run)', () => {
+  it('every model of the chain answers once at the most expensive price, the full output cap each time', () => {
+    // 800 chars / 4 = 200 input tokens; sonnet is dearest: 200×2e-6 + 1000×1e-5 = 0.0104; × 2 attempts = 0.0208.
+    const chain = ['anthropic/claude-haiku-5.5', 'anthropic/claude-sonnet-5.5']
+    expect(estimateRun({ chain, system: 'x'.repeat(500), prompt: 'y'.repeat(300), maxOutputTokens: 1000, prices })).toBeCloseTo(0.0208, 12)
+  })
+  it('an image adds its tokens and its catalog price', () => {
+    const p = new Map([['v', { prompt: 1e-6, completion: 0, image: 0.002 }]])
+    const messages = [{ role: 'user' as const, content: [{ type: 'file' as const, data: new Uint8Array(1), mediaType: 'image/webp' }] }]
+    // 1000 image tokens × 1e-6 = 0.001, + 0.002 per image; no text, no output price.
+    expect(estimateRun({ chain: ['v'], system: '', messages, maxOutputTokens: 10, prices: p })).toBeCloseTo(0.003, 12)
   })
 })
 
