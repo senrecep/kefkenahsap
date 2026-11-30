@@ -276,13 +276,22 @@ export function DeleteDialog({
   )
 }
 
-/** #286: admin only. Deletes a trashed photo and its files for good, after typing "SİL" (surface brief §3). */
+/**
+ * #286: admin only. Deletes a trashed photo and its files for good, after typing "SİL" (surface brief §3).
+ * #292: the Çöp kutusu screen reuses it for any document and for "Çöpü boşalt" with its own heading and sentence.
+ */
 export function PurgeDialog({
   photo,
+  heading = 'Kalıcı olarak silinsin mi?',
+  body = `“${photo.name}” ve dosyaları kalıcı olarak silinir. Bu işlem geri alınamaz.`,
+  confirm = 'Kalıcı sil',
   onPurge,
   onClose,
 }: {
-  photo: TrashPhoto
+  photo: Pick<TrashPhoto, 'name'>
+  heading?: string
+  body?: string
+  confirm?: string
   onPurge: () => Promise<string | null>
   onClose: () => void
 }) {
@@ -291,8 +300,8 @@ export function PurgeDialog({
   const [working, setWorking] = useState(false)
   const ok = typed.trim().toLocaleUpperCase('tr') === 'SİL'
   return (
-    <Dialog heading="Kalıcı olarak silinsin mi?" busy={working} onClose={onClose}>
-      <p>“{photo.name}” ve dosyaları kalıcı olarak silinir. Bu işlem geri alınamaz.</p>
+    <Dialog heading={heading} busy={working} onClose={onClose}>
+      <p>{body}</p>
       <label className="galeri__field">
         <span>Onaylamak için SİL yazın</span>
         <input value={typed} autoComplete="off" onChange={(e) => setTyped(e.target.value)} />
@@ -316,7 +325,7 @@ export function PurgeDialog({
             }
           }}
         >
-          {working ? 'Siliniyor…' : 'Kalıcı sil'}
+          {working ? 'Siliniyor…' : confirm}
         </button>
         <button type="button" className="galeri__btn" disabled={working} onClick={onClose}>
           Vazgeç
