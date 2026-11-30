@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Where } from 'payload'
 
-import { aiReview, aiStalled, fitWithin, localesStatus, mediaBadge, mediaWhere, openingFilter, PAGE_SIZE, reorder, whereParams } from './galeri'
+import { aiReview, aiStalled, fitWithin, localesStatus, mediaBadge, mediaWhere, openingFilter, PAGE_SIZE, reorder, trashLabel, whereParams } from './galeri'
 import type { TagRef } from './taxonomy'
 
 describe('fitWithin (client downscale to a 2560px long edge, PLAN §4)', () => {
@@ -226,6 +226,13 @@ describe('mediaWhere (#284: Fotoğraflar filters → Payload where)', () => {
     expect(mediaWhere({ filter: 'all', q: '   ' })).toEqual({})
   })
 
+  it('#286: Çöp kutusu is deletedAt exists:true (the request also sends trash=true), with category and search', () => {
+    expect(mediaWhere({ filter: 'trash' })).toEqual({ and: [{ deletedAt: { exists: true } }] })
+    expect(mediaWhere({ filter: 'trash', category: 7, q: 'deck' })).toEqual({
+      and: [{ deletedAt: { exists: true } }, { category: { equals: 7 } }, { or: [{ title: { like: 'deck' } }, { alt: { like: 'deck' } }] }],
+    })
+  })
+
   it('"Daha fazla göster" leaves out the photos already on screen', () => {
     expect(mediaWhere({ filter: 'all', exclude: [3, 9] })).toEqual({ and: [{ id: { not_in: '3,9' } }] })
     expect(mediaWhere({ filter: 'all', exclude: [] })).toEqual({})
@@ -257,5 +264,29 @@ describe('openingFilter + PAGE_SIZE (#284, karar 91)', () => {
 
   it('shows 48 photos per page (surface brief §2)', () => {
     expect(PAGE_SIZE).toBe(48)
+  })
+})
+
+describe('trashLabel (#286: "N gün sonra silinecek", decision 69: 7 days from the server-written deletedAt)', () => {
+  // Hand-computed from a trash time of 2026-11-30 09:15 UTC; the purge deletes at 2026-12-07 09:15 UTC.
+  const at = '2026-11-30T09:15:00.000Z'
+  const ms = (iso: string) => Date.parse(iso)
+
+  it('counts whole days left, rounded up', () => {
+    expect(trashLabel(at, ms(at))).toBe('7 gün sonra silinecek')
+    expect(trashLabel(at, ms('2026-12-01T09:15:00.000Z'))).toBe('6 gün sonra silinecek')
+    expect(trashLabel(at, ms('2026-12-01T09:15:00.001Z'))).toBe('6 gün sonra silinecek')
+    expect(trashLabel(at, ms('2026-12-06T09:15:00.000Z'))).toBe('1 gün sonra silinecek')
+    expect(trashLabel(at, ms('2026-12-07T09:14:00.000Z'))).toBe('1 gün sonra silinecek')
+  })
+
+  it('says "Bugün silinecek" once the 7 days are over and the purge has not run yet', () => {
+    expect(trashLabel(at, ms('2026-12-07T09:15:00.000Z'))).toBe('Bugün silinecek')
+    expect(trashLabel(at, ms('2026-12-09T00:00:00.000Z'))).toBe('Bugün silinecek')
+  })
+
+  it('a missing or broken deletedAt renders nothing', () => {
+    expect(trashLabel(null, ms(at))).toBe('')
+    expect(trashLabel('x', ms(at))).toBe('')
   })
 })

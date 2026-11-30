@@ -1,6 +1,7 @@
 import type { Where } from 'payload'
 
 import { routing } from '@/i18n/routing'
+import { TRASH_DAYS } from '@/lib/trash/time'
 
 import type { I18nSync } from './i18nSync'
 import type { MediaStatus } from './publish'
@@ -73,8 +74,8 @@ export function reorder<T extends Orderable>(
 /** #284: photos per "Daha fazla göster" page (surface brief §2). */
 export const PAGE_SIZE = 48
 
-/** #284: the Fotoğraflar filter pills. Kategorisiz is a pill of its own, so it cannot combine with a chosen category. */
-export type PhotoFilter = MediaStatus | 'all' | 'uncategorized'
+/** #284: the Fotoğraflar filter pills. Kategorisiz is a pill of its own, so it cannot combine with a chosen category. #286: Çöp kutusu. */
+export type PhotoFilter = MediaStatus | 'all' | 'uncategorized' | 'trash'
 
 /**
  * #284: Fotoğraflar view → Payload `where`. Search looks in the title and the tarif (alt text). `exclude` drops the photos
@@ -83,7 +84,9 @@ export type PhotoFilter = MediaStatus | 'all' | 'uncategorized'
  */
 export function mediaWhere({ filter, category, q, exclude }: { filter: PhotoFilter; category?: number; q?: string; exclude?: readonly number[] }): Where {
   const and: Where[] = []
-  if (filter === 'uncategorized') and.push({ category: { exists: false } })
+  // The request also sends trash=true: Payload leaves trashed photos out of every other read.
+  if (filter === 'trash') and.push({ deletedAt: { exists: true } })
+  else if (filter === 'uncategorized') and.push({ category: { exists: false } })
   // A missing status is the collection default, pending (as mediaBadge reads it).
   else if (filter === 'pending') and.push({ or: [{ status: { equals: 'pending' } }, { status: { exists: false } }] })
   else if (filter !== 'all') and.push({ status: { equals: filter } })
@@ -104,6 +107,16 @@ export function whereParams(where: Where): string {
   }
   add(where, 'where')
   return params.toString()
+}
+
+const DAY_MS = 86_400_000
+
+/** #286: the Çöp kutusu card line. The purge deletes TRASH_DAYS after `deletedAt`; whole days left, rounded up. */
+export function trashLabel(deletedAt: string | null | undefined, nowMs: number): string {
+  const at = deletedAt ? Date.parse(deletedAt) : NaN
+  if (Number.isNaN(at)) return ''
+  const days = Math.ceil((at + TRASH_DAYS * DAY_MS - nowMs) / DAY_MS)
+  return days > 0 ? `${days} gün sonra silinecek` : 'Bugün silinecek'
 }
 
 /** Karar 91: Fotoğraflar opens on "Onay bekleyen" when anything waits, else on "Tümü". */

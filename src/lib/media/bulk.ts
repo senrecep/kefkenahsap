@@ -6,10 +6,11 @@ import { checkPublishable, type MediaStatus } from './publish'
 /** #285: targets per bulk request (karar 89's 50-target cap). The client sends larger selections in chunks of this size. */
 export const BULK_MAX = 50
 
-export type BulkAction = 'approve' | 'approveReady' | 'hide' | 'category'
+/** #286: `trash`/`restore` are Payload's own trash update (decision 96), one photo at a time like the others. */
+export type BulkAction = 'approve' | 'approveReady' | 'hide' | 'category' | 'trash' | 'restore'
 export type BulkRequest = { action: BulkAction; ids: number[]; category?: number }
 
-const ACTIONS: readonly BulkAction[] = ['approve', 'approveReady', 'hide', 'category']
+const ACTIONS: readonly BulkAction[] = ['approve', 'approveReady', 'hide', 'category', 'trash', 'restore']
 // Same rule as positiveId in src/ai/guard.ts, which this client-safe module cannot import (it pulls in the DB layer).
 const toId = (v: unknown) => {
   const n = typeof v === 'number' ? v : typeof v === 'string' && /^[1-9]\d*$/.test(v) ? Number(v) : NaN
