@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
-import { aiModel, DEFAULT_CHAINS, isFakeAi, resolveChain } from './models'
+import { routing } from '@/i18n/routing'
+import { AI_TASKS, aiModel, DEFAULT_CHAINS, isFakeAi, MAX_OUTPUT_TOKENS, resolveChain, translateOutputCap } from './models'
+import { MAX_SOURCE_CHARS } from './translate/run'
 
 describe('resolveChain (env > admin settings > defaults)', () => {
   it('uses the defaults from docs/SPIKE.md', () => {
@@ -37,5 +39,40 @@ describe('isFakeAi: the fake never runs in a deployed image', () => {
   it('SITE_ENV (development or production image) wins over AI_FAKE_PROVIDER', () => {
     expect(isFakeAi({ AI_FAKE_PROVIDER: '1', SITE_ENV: 'production' })).toBe(false)
     expect(isFakeAi({ AI_FAKE_PROVIDER: '1', SITE_ENV: 'development' })).toBe(false)
+  })
+})
+
+describe('MAX_OUTPUT_TOKENS (every task has a cap; a cap that truncates is a billed failure)', () => {
+  it('is set for every task', () => {
+    for (const t of AI_TASKS) expect(MAX_OUTPUT_TOKENS[t]).toBeGreaterThan(0)
+  })
+  it('translate fits the longest allowed source into every other locale (~4 chars/token, ×1.5)', () => {
+    expect(MAX_OUTPUT_TOKENS.translate).toBeGreaterThanOrEqual((MAX_SOURCE_CHARS / 4) * 1.5 * (routing.locales.length - 1))
+  })
+  it('draftGuide leaves room for a long guide (spike: ~4k output tokens)', () => {
+    expect(MAX_OUTPUT_TOKENS.draftGuide).toBeGreaterThanOrEqual(8000)
+  })
+  it('wizardGuide (#295) is a task with Sonnet first (spike ai-infra: ~4k output with tables and FAQ)', () => {
+    expect(AI_TASKS).toContain('wizardGuide')
+    expect(resolveChain('wizardGuide', {}, {})).toEqual(['anthropic/claude-sonnet-5.5', 'google/gemini-3.8-flash'])
+    expect(MAX_OUTPUT_TOKENS.wizardGuide).toBeGreaterThanOrEqual(8000)
+  })
+})
+
+// OpenRouter checks the balance against max_tokens × completion price before the call (402 when short), so a short
+// photo caption must not reserve the full translate cap.
+describe('translateOutputCap (scales with the source; never above the translate cap)', () => {
+  it('a short alt/caption into 1 locale reserves the 2000-token floor plus its own size', () => {
+    // 400 chars → 100 tokens × 1.5 × 1 locale = 150, + 2000 floor
+    expect(translateOutputCap(400, 1)).toBe(2150)
+  })
+  it('grows with the number of target locales', () => {
+    // 400 chars → 100 × 1.5 × 4 = 600, + 2000
+    expect(translateOutputCap(400, 4)).toBe(2600)
+  })
+  it('a long caption is never cut below its size, and never exceeds MAX_OUTPUT_TOKENS.translate', () => {
+    // 20k chars → 5000 × 1.5 × 2 = 15000, + 2000
+    expect(translateOutputCap(20_000, 2)).toBe(17_000)
+    expect(translateOutputCap(1_000_000, 4)).toBe(MAX_OUTPUT_TOKENS.translate)
   })
 })

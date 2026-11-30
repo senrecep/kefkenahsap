@@ -8,12 +8,13 @@ export function monthStart(clock: DateTimeProvider): Date {
 }
 
 /**
- * Monthly AI spend cap (aiSettings.monthlyBudgetUsd); empty = no cap.
- * shortcut: check-then-spend is not atomic — parallel jobs can overshoot by ~one call each; fine at this volume, add a DB lock if usage grows.
+ * Monthly AI spend cap (aiSettings.monthlyBudgetUsd); empty = no cap. `estimateUsd` is the worst case of the call about
+ * to be made: it must fit what is left (reserveBudget runs this under a lock, so parallel calls cannot overshoot).
  */
-export function checkBudget(spentUsd: number, budgetUsd: number | null | undefined): VoidResult {
+export function checkBudget(spentUsd: number, budgetUsd: number | null | undefined, estimateUsd = 0): VoidResult {
   if (budgetUsd == null) return Result.ok()
-  return spentUsd < budgetUsd
+  if (spentUsd >= budgetUsd) return Result.failure(Err.forbidden('AI.BudgetExceeded', `Aylık AI bütçesi doldu (${spentUsd.toFixed(2)}/${budgetUsd} $)`))
+  return spentUsd + estimateUsd <= budgetUsd
     ? Result.ok()
-    : Result.failure(Err.forbidden('AI.BudgetExceeded', `Aylık AI bütçesi doldu (${spentUsd.toFixed(2)}/${budgetUsd} $)`))
+    : Result.failure(Err.forbidden('AI.BudgetInsufficient', `estimate ${estimateUsd.toFixed(4)} > remaining ${(budgetUsd - spentUsd).toFixed(4)}`))
 }
