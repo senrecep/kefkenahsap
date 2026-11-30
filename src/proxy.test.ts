@@ -173,6 +173,8 @@ describe('proxy and trashed/deleted photos', () => {
     vi.stubEnv('NEXT_PUBLIC_SITE_URL', CANON)
     const res = await proxy(req('/korkuluk-ve-cit/11882343_1009808595730406_176508733124819445_o-4/', 'kefkenahsap.com'))
     expect(res.headers.get('location')).toBe(`${CANON}/tr/korkuluk-ve-cit`)
+    const page = await proxy(req('/en/gallery/teras-ahsap-pergola-sundurma', 'kefkenahsap.com'))
+    expect([page.status, page.headers.get('location')]).toEqual([302, `${CANON}/en/pergolas`])
   })
 
   it('development Basic auth gate: the self-fetch passes only with the right token', async () => {

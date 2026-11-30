@@ -62,7 +62,10 @@ export default async function proxy(req: NextRequest) {
   if (canonical) {
     // 308 keeps the method and body of a POST; GET/HEAD get the cacheable 301.
     const status = req.method === 'GET' || req.method === 'HEAD' ? 301 : 308
-    const legacy = resolveLegacy(pathname, req.nextUrl.search, legacyMaps, mediaBase, await tombstonesFor(pathname))
+    const tombs = await tombstonesFor(pathname)
+    const trashed = tombs ? resolveTrashedPhoto(pathname, galleryPaths, tombs) : undefined
+    if (trashed?.kind === 'redirect') return legacyResponse(trashed, canonical, status)
+    const legacy = resolveLegacy(pathname, req.nextUrl.search, legacyMaps, mediaBase, tombs)
     if (legacy.kind === 'gone') return new NextResponse(null, { status: 410 })
     if (legacy.kind === 'redirect') return legacyResponse(legacy, canonical, status)
     // Set pathname/search on the canonical URL rather than resolving request input against it: "//evil.com/x" would become another host.
