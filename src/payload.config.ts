@@ -79,6 +79,7 @@ export default buildConfig({
       views: {
         galeri: { Component: '/components/admin/GaleriView#GaleriView', path: '/galeri' },
         hazirlananlar: { Component: '/components/admin/HazirlananlarView#HazirlananlarView', path: '/hazirlananlar' },
+        'kategori-metni': { Component: '/components/admin/KategoriMetniView#KategoriMetniView', path: '/kategori-metni' },
       },
     },
   },

@@ -35,15 +35,15 @@ test.describe('editor home (#291)', () => {
   })
 
   for (const width of [360, 1440])
-    test(`editor at ${width}: greeting, five cards ≥96px, each opens its screen`, async ({ browser }) => {
+    test(`editor at ${width}: greeting, six cards ≥96px, each opens its screen`, async ({ browser }) => {
       const page = await (await browser.newContext({ viewport: { width, height: 800 } })).newPage()
       await login({ page, user: editor })
 
       const home = page.locator('.editor-home')
       await expect(home.getByRole('heading', { name: 'Merhaba, Ahmet' })).toBeVisible()
-      await expect(home.locator('.editor-home__label')).toHaveText(['Fotoğraf ekle', 'Onay bekleyenler', 'Yeni talepler', 'Hazırlanamayanlar', 'Hazırlananlar'])
-      // No wizard or trash screen is registered yet (Hazırlananlar came with #296), and the assistant box waits for #310.
-      for (const name of ['Yeni yazı', 'Fotoğraflardan proje', 'Kategori metni', 'Çöp kutusu'])
+      await expect(home.locator('.editor-home__label')).toHaveText(['Fotoğraf ekle', 'Onay bekleyenler', 'Yeni talepler', 'Hazırlanamayanlar', 'Kategori metni', 'Hazırlananlar'])
+      // Hazırlananlar came with #296, Kategori metni with #302; the other wizards, the trash and the assistant box (#310) wait.
+      for (const name of ['Yeni yazı', 'Fotoğraflardan proje', 'Çöp kutusu'])
         await expect(home.getByRole('link', { name })).toHaveCount(0)
       await expect(page.getByPlaceholder('Ne yapmak istiyorsunuz?')).toHaveCount(0)
       // The editor sees no budget line below 80% (the test DB spends nothing).
@@ -73,6 +73,10 @@ test.describe('editor home (#291)', () => {
         await expect(pill('Onay bekleyen')).toHaveAttribute('aria-pressed', 'true')
       }
 
+      await open(/^Kategori metni/)
+      await expect(page).toHaveURL(/\/admin\/kategori-metni$/)
+      await expect(page.getByRole('heading', { name: 'Kategori metni', level: 1 })).toBeVisible()
+
       await open(/^Hazırlananlar/)
       await expect(page).toHaveURL(/\/admin\/hazirlananlar$/)
       await expect(page.getByRole('heading', { name: 'Hazırlananlar', level: 1 })).toBeVisible()
@@ -85,6 +89,6 @@ test.describe('editor home (#291)', () => {
 
   test('admin sees the same cards', async ({ page }) => {
     await login({ page, user: admin })
-    await expect(page.locator('.editor-home .editor-home__label')).toHaveText(['Fotoğraf ekle', 'Onay bekleyenler', 'Yeni talepler', 'Hazırlanamayanlar', 'Hazırlananlar'])
+    await expect(page.locator('.editor-home .editor-home__label')).toHaveText(['Fotoğraf ekle', 'Onay bekleyenler', 'Yeni talepler', 'Hazırlanamayanlar', 'Kategori metni', 'Hazırlananlar'])
   })
 })

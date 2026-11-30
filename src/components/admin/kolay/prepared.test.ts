@@ -57,4 +57,20 @@ describe('preparedGroups (#296)', () => {
       '/panel/yeni-yazi?run=4',
     ])
   })
+
+  it('a category text run (#302) returns to the kategori-metni wizard, even while yeni-yazi is not registered', () => {
+    const cat = [
+      run(6, 'ready', 5, { kind: 'draftCategory', input: { topic: 'Deck', categoryId: 3 } }),
+      run(7, 'ready', 6, { kind: 'draftCategory', input: { categoryId: 3 }, resultRef: 'categories:3' }),
+      run(8, 'failed', 7, { kind: 'draftCategory', input: { categoryId: 3 }, error: 'x' }),
+    ]
+    const views = { 'kategori-metni': { path: '/kategori-metni' } }
+    expect(preparedGroups(cat, views, now).flatMap((g) => g.items.map((i) => [i.topic, i.href]))).toEqual([
+      ['Deck', '/admin/kategori-metni?run=6'],
+      ['Kategori metni', '/admin/kategori-metni?run=7'],
+      ['Kategori metni', '/admin/kategori-metni?run=8'],
+    ])
+    // Without its view a saved category text still opens the category form; an unsaved one has nowhere to go.
+    expect(preparedGroups(cat.slice(0, 2), {}, now).flatMap((g) => g.items.map((i) => i.href))).toEqual([null, '/admin/collections/categories/3'])
+  })
 })
