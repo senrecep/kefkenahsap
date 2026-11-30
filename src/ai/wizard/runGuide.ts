@@ -69,6 +69,25 @@ export const failWithCost = (fail: Fail, err: { code: string; description: strin
 
 const lang = routing.defaultLocale
 
+const slugTaken = (e: unknown) => Boolean((e as { data?: { errors?: { path?: string }[] } } | null)?.data?.errors?.some((x) => x.path === 'slug'))
+
+/**
+ * Creates the draft under `base`, or `base-2`, `base-3`… (freeSlug). Two runs on one topic can work side by side (two
+ * agent tool calls in one step, #308): when the other one took the slug between our read and our create, read again.
+ * Trashed records keep their slug (docs/PLAN.md §15.5).
+ */
+export async function createWithFreeSlug<T>(payload: Payload, collection: 'guides' | 'projects', base: string, create: (slug: string) => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    const taken = await payload.find({ collection, locale: lang, where: { slug: { like: base } }, trash: true, depth: 0, pagination: false, select: { slug: true } })
+    const slug = freeSlug(base, new Set(taken.docs.map((d) => d.slug).filter((s): s is string => !!s)))
+    try {
+      return await create(slug)
+    } catch (e) {
+      if (attempt >= 3 || !slugTaken(e)) throw e
+    }
+  }
+}
+
 /** The wizardGuide job (#296): reservation → model → a new guide **draft** → run `ready`. */
 export function runGuideJob(payload: Payload, runId: number, clock: DateTimeProvider): Promise<Result<{ guideId: number } | { skipped: string }>> {
   return wizardJob(payload, runId, async (run, fail): Promise<Result<{ guideId: number }>> => {
@@ -115,13 +134,10 @@ export function runGuideJob(payload: Payload, runId: number, clock: DateTimeProv
     const body = wizardGuideBody(await wizardGuideEditorConfig(payload.config), output.bodyMarkdown, usable)
 
     const base = slugify(output.title)
-    const baseSlug = base.ok ? base.value : `rehber-${runId}`
-    // Trashed guides keep their slug (docs/PLAN.md §15.5); `trash` matters once guides get a trash (#282).
-    const taken = await payload.find({ collection: 'guides', locale: lang, where: { slug: { like: baseSlug } }, trash: true, depth: 0, pagination: false, select: { slug: true } })
-    const slug = freeSlug(baseSlug, new Set(taken.docs.map((d) => d.slug).filter((s): s is string => !!s)))
-
     // draft: true and no `_status` in the data (guideDraftData), so this path cannot publish (karar 22).
-    const guide = await payload.create({ collection: 'guides', locale: lang, draft: true, depth: 0, data: guideDraftData(output, { slug, body }) as never })
+    const guide = await createWithFreeSlug(payload, 'guides', base.ok ? base.value : `rehber-${runId}`, (slug) =>
+      payload.create({ collection: 'guides', locale: lang, draft: true, depth: 0, data: guideDraftData(output, { slug, body }) as never }),
+    )
     await payload.update({ collection: 'ai-runs', id: runId, depth: 0, data: { status: 'ready', resultRef: `guides:${guide.id}`, costUsd, error: null } })
     return Result.success({ guideId: guide.id })
   })

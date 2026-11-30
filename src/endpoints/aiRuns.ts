@@ -9,28 +9,11 @@ import { parseCategoryRunInput } from '@/ai/wizard/category'
 import { parseSaveInput } from '@/ai/wizard/review'
 import { saveCategoryRun, startCategoryRun } from '@/ai/wizard/runCategory'
 import { saveGuideRun, startGuideRun } from '@/ai/wizard/runGuide'
-import { canReadRun, parseGuideRunInput, runErrorMessage } from '@/ai/wizard/runs'
+import { canReadRun, parseGuideRunInput, runErrorMessage, WIZARD_MESSAGES } from '@/ai/wizard/runs'
 import { kickJobs } from '@/jobs/kick'
 
 // One wizard run counts once against the rate limit, however long it takes (ANALYSIS.md question 38b).
 
-const WIZARD_MESSAGES: Record<string, { status: number; message: string }> = {
-  'Wizard.TopicRequired': { status: 400, message: 'Yazının konusunu birkaç kelimeyle yazın.' },
-  'Wizard.TopicTooLong': { status: 400, message: 'Konu en çok 200 karakter olabilir. Ayrıntıları notlara yazın.' },
-  'Wizard.BadRequest': { status: 400, message: 'Seçilen fotoğraflar okunamadı. Sayfayı yenileyip yeniden seçin.' },
-  'Wizard.NarrationRequired': { status: 400, message: 'İşi birkaç cümleyle anlatın.' },
-  'Wizard.NarrationTooLong': { status: 400, message: 'Anlatım en çok 4.000 karakter olabilir. Kısaltıp yeniden deneyin.' },
-  'Wizard.PhotosRequired': { status: 400, message: 'Projeye en az bir fotoğraf seçin.' },
-  'Wizard.CategoryRequired': { status: 400, message: 'Bir kategori seçin.' },
-  'Run.NotReady': { status: 409, message: 'Metin henüz hazır değil. Biraz bekleyin.' },
-  'Run.AlreadySaved': { status: 409, message: 'Bu metin zaten taslak olarak kaydedildi.' },
-  'Run.NotFound': { status: 404, message: 'Bu hazırlık bulunamadı.' },
-  'Run.Forbidden': { status: 403, message: 'Bu hazırlığı yalnızca başlatan kişi görebilir.' },
-  'Run.DraftGone': { status: 404, message: 'Bu yazının taslağı silinmiş. Sihirbazı yeniden başlatın.' },
-  'Run.SaveForbidden': { status: 403, message: 'Bu taslağı kaydetme yetkiniz yok. Yöneticiye haber verin.' },
-  'Run.SaveInvalid': { status: 400, message: 'Taslakta eksik ya da hatalı bir alan var. «Formda aç»a dokunup düzeltin.' },
-  'Run.SaveFailed': { status: 500, message: 'Taslak kaydedilemedi. Biraz sonra yeniden «Taslağı kaydet»e dokunun.' },
-}
 const respond = (err: { code: string; description: string }, log: (o: { code: string; detail: string }) => void) => {
   const m = WIZARD_MESSAGES[err.code]
   if (!m) return aiErrorResponse(Err.failure(err.code, err.description), log)

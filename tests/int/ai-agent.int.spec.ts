@@ -1,4 +1,4 @@
-// #306: POST /api/ai/agent with the fake provider and the six read-only tools. Pins: tools read as the signed-in user
+// #306: POST /api/ai/agent with the fake provider and the six read-only tools (the draft tools, #308, have their own spec). Pins: tools read as the signed-in user
 // and never see the trash (only listTrash does), the 7th step never runs, a full agent cap stops the message (before it
 // starts, or between steps), and no tool writes anything. One ai_usage row per message.
 import { sql } from '@payloadcms/db-postgres'

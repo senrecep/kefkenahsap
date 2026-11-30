@@ -25,7 +25,7 @@ const GROUPS: [PreparedGroup['key'], string, string[]][] = [
 ]
 
 // Each run kind's wizard view and the topic shown when its input has none (#302: category texts).
-const WIZARDS: Record<string, [view: string, fallback: string]> = {
+export const WIZARDS: Record<string, [view: string, fallback: string]> = {
   wizardGuide: ['yeni-yazi', 'Yeni yazı'],
   draftCategory: ['kategori-metni', 'Kategori metni'],
 }

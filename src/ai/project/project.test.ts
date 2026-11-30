@@ -91,6 +91,6 @@ describe('runErrorMessage for a project run (#299)', () => {
       'Bu proje aylık yapay zekâ bütçesinin kalanını aşabilir. Anlatımı kısaltın ya da yöneticiden bütçeyi artırmasını isteyin.',
     )
     expect(runErrorMessage('AI.BudgetExceeded', 'draftProject')).toBe(runErrorMessage('AI.BudgetExceeded'))
-    expect(runErrorMessage('Nope')).toBe('Yazı hazırlanamadı. Sihirbazı yeniden başlatın.')
+    expect(runErrorMessage('Nope')).toBe('Hazırlanamadı. Sihirbazı yeniden başlatın.')
   })
 })
