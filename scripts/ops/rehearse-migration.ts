@@ -49,7 +49,6 @@ console.log('rehearse: bun run migrate')
 const migrate = spawnSync('bun', ['run', 'migrate'], { stdio: 'inherit', env: { ...process.env, DATABASE_URL: url } })
 const after = counts()
 if (flag !== '--keep') pg(['dropdb', '-U', 'kefken', DB])
-if (migrate.status !== 0) die(`migrate failed (exit ${migrate.status}); counts above are before the failure`)
 
 const report = compareRowCounts(before, after)
 if (!report.ok) die(report.errors.map((e) => e.description).join('; '))
@@ -60,5 +59,7 @@ for (const r of rows) {
   const mark = r.status === 'same' ? '' : r.status === 'down' || r.status === 'gone' ? `${r.status.toUpperCase()}  <-- check` : r.status
   console.log(`${r.table.padEnd(width)}  ${String(r.before ?? '-').padStart(8)}  ${String(r.after ?? '-').padStart(8)}  ${mark}`)
 }
+// Print the counts before failing too: a failed migrate is exactly when the operator needs them.
+if (migrate.status !== 0) die(`migrate failed (exit ${migrate.status}); "after" above is the state the failed migrate left`)
 const changed = rows.filter((r) => r.status !== 'same')
 console.log(`\nrehearse: migrate ok; ${rows.length} tables, ${changed.length} changed (${changed.filter((r) => r.status === 'down' || r.status === 'gone').length} lost rows or disappeared)`)
