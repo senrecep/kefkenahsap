@@ -2,7 +2,7 @@
 
 İlk spike (`trash.md`) davranışın çoğunu Payload 3.90.2 kaynağından doğruladı. Bu rapor orada [doğrulanmadı] kalan maddeleri yerel denemeyle kapatır.
 
-**Ortam.** Payload 3.90.2, Next 16.4.0. Worktree'ye özel Postgres veritabanı (`kefken_wt_275`) kullanıldı. Denemeler için `media` ve `guides` koleksiyonlarında geçici olarak `trash: true` açıldı. Merge edilen şema değişmez. Prototip kodu (proxy/resolver değişikliği, endpoint, int testi, seed script'i) `trash-2-prototype.patch` dosyasında; patch tek başına yeterli değil, tekrar üretmek için: (1) `git apply`, (2) `Media.ts` ve `Guides.ts`'e `trash: true` ekleyip `bun run migrate:create trash_spike && bun run migrate`, (3) `create table spike_tombstones (seed_key text primary key, seo_filename text, category_id int)`, (4) seed script'indeki görsel yolunu kendi geçici dizininize çevirip `bun run payload run scripts/spike-275-seed.ts`. `P:` kısaltması `node_modules/payload/dist`, `UI:` kısaltması `node_modules/@payloadcms/ui/dist` demek.
+**Ortam.** Payload 3.90.2, Next 16.4.0. Worktree'ye özel Postgres veritabanı (`kefken_wt_275`) kullanıldı. Denemeler için `media` ve `guides` koleksiyonlarında geçici olarak `trash: true` açıldı. Merge edilen şema değişmez. Prototip kodu (proxy/resolver değişikliği, endpoint, int testi, seed script'i) `trash-2-prototype.patch` dosyasında; patch tek başına yeterli değil, tekrar üretmek için: (1) `git apply`, (2) `Media.ts` ve `Guides.ts`'e `trash: true` ekleyip `bun run migrate:create trash_spike && bun run migrate`, (3) `create table spike_tombstones (seed_key text primary key, seo_filename text, category_id int)`, (4) `bun run payload run scripts/spike-275-seed.ts` (görsel `os.tmpdir()` altına yazılır). `P:` kısaltması `node_modules/payload/dist`, `UI:` kısaltması `node_modules/@payloadcms/ui/dist` demek.
 
 **Deneme yöntemi.** İstekler admin'in gerçekte gönderdiği biçimde kuruldu: `?locale` yok, `?draft` yok.
 - Payload'ın `handleEndpoints` fonksiyonu gerçek bir `Request` ile çağrıldı.
@@ -162,12 +162,15 @@ Next 16'da proxy varsayılan olarak Node.js runtime'ında çalışır ve `runtim
   - Çöpteki fotoğraflar (`trash:true`, `deletedAt exists`) `302` alır.
   - `legacy-tombstones` kayıtları (kalıcı silinenler) `301` alır.
   - Hedef: kategori o dilde yayındaysa ve slug'ı varsa `/<locale>/<slug>`; değilse `/<locale>` + `routing.pathnames['/galeri'][locale]` (karar 88, 91).
+  - **Erişim (zorunlu).** Endpoint herkese açık olmamalı: çöpteki fotoğrafların `seedKey`/`seoFilename` listesini döndürür (editörün bilerek kaldırdığı fotoğraflar) ve her çağrı önbelleksiz üç tarama yapar. `src/proxy.ts:59-60` `/api/*`'yi olduğu gibi geçirir, yani korumayı endpoint kendisi yapar. Mekanizma: env'den okunan paylaşılan bir sır (ör. `INTERNAL_API_TOKEN`). Proxy bunu `x-internal-token` başlığıyla gönderir; endpoint sabit süreli karşılaştırır, başlık yoksa ya da yanlışsa **404** döner. Env boşsa endpoint her zaman 404 verir, proxy fetch etmez (tombstone yok, bugünkü davranış). Prototip endpoint'inde bu kontrol yok; prototip yalnız yerelde koşturuldu.
 - **Proxy önbelleği.** Proxy modül belleğinde `{ at, data }` tutar.
   - TTL 30 sn. Süre dolunca `fetch('http://127.0.0.1:${PORT}/api/media/tombstones', { cache: 'no-store' })` ile yeniler.
   - Hata olursa eski veri kalır (fail open). Bu bugünkü davranıştır: harita → CDN dosyası.
+  - **Zaman aşımı (zorunlu).** Fetch `signal: AbortSignal.timeout(500)` taşır. Uygulama yavaşsa ya da takıldıysa aday istekler self-fetch'i beklemez; zaman aşımı hata sayılır ve fail open çalışır. Prototipte zaman aşımı yok.
+  - **Tek uçuş + stale-while-revalidate (zorunlu).** Yenileme için modül düzeyinde tek bir paylaşılan promise tutulur. TTL dolunca yalnız ilk istek yenilemeyi başlatır; diğerleri beklemeden eski veriyle devam eder. Yalnız önbellek hiç dolmamışken istekler aynı promise'i (en fazla zaman aşımı kadar) bekler. Aksi hâlde yük altında TTL dolduğunda her eşzamanlı istek kendi self-request'ini açar. Prototipte tek uçuş yok.
   - İstek `127.0.0.1`'e gider, çünkü proxy arkasında `req.url` iç host'u taşır (`src/app/og.jpg/route.ts:33` notu).
 - **Kendi endpoint'ine dönen istek.** Bu istek proxy'ye geri girer ve `/api` dalından (`src/proxy.ts:59-60`) geçer.
-  - Dev ortamındaki Basic auth kapısı (`src/proxy.ts:45-55`) bu isteğe de uygulanır. Prod'da kapı yok, ancak dev için endpoint `/api/health` gibi muaf tutulmalı ya da Authorization başlığı iletilmeli.
+  - Dev ortamındaki Basic auth kapısı (`src/proxy.ts:45-55`) bu isteğe de uygulanır. Prod'da kapı yok. Dev için muafiyet koşulsuz olmamalı: yalnız `/api/media/tombstones` yolu **ve** geçerli `x-internal-token` başlığı birlikteyse kapı atlanır. Başlıksız istek kapıya takılır (dev'de 401), kapıyı geçse bile endpoint 404 verir.
 - **Çözümleme sırası.**
   - `resolveLegacy`'ye `tombstones` parametresi eklenir ve fonksiyon saf kalır.
   - Tombstone kontrolü media-map hit'inden **önce** yapılır. Aksi hâlde upload URL'i silinmiş CDN dosyasına 301 olur.
@@ -274,7 +277,7 @@ Hepsi mevcut planlı işlere düşüyor; yeni iş yok (issue'lara yorum olarak d
 | `seed.ts:111`, `archive.ts:57` `find`'larına `trash: true`; çöptekini atla | #277 kp-media-trash |
 | İstemcinin `deletedAt`'i yok sayılır | #277 kp-media-trash (zaten kapsamda) |
 | `legacy-maps.ts` çöpte/tombstone'da fotoğraf varken exit 1 | #279 kp-legacy-tombstone |
-| Tombstone endpoint'inin dev Basic auth muafiyeti; `resolveLegacy` sırası; 302'de `no-store` | #279 kp-legacy-tombstone |
+| Tombstone endpoint'i env sırrı başlığıyla korunur (yoksa 404), dev Basic auth muafiyeti yalnız bu başlıkla; proxy fetch'i 500 ms zaman aşımı + tek uçuş/stale-while-revalidate; `resolveLegacy` sırası; 302'de `no-store` | #279 kp-legacy-tombstone |
 | Diğer koleksiyonların join'leri (References.projects) | #282 kp-trash-content-schema |
 
 ## Plan için açık soru (sahibe)
@@ -283,8 +286,10 @@ Seam seçimi şu issue'ların kapsamını değiştirir:
 - kp-media-trash, kp-legacy-tombstone ve hero koruması: kurallar `beforeChange` yerine seam'de çalışır.
 - Geri yükleme/slug issue'su: Payload RestoreButton yerine seam kullanılır.
 
-Draft'lı koleksiyonlarda Payload'ın kendi Sil/Restore girişleri için iki seçenek var: (a) editörden gizlemek, (b) seam dışı çöp denemesini reddeden guard. Bu rapor yalnız öneri getirir; plan dosyası PR'da değiştirilmedi.
+Draft'lı koleksiyonlarda Payload'ın kendi Sil/Restore girişleri için iki seçenek var: (a) editörden gizlemek, (b) seam dışı çöp denemesini reddeden guard. Bu rapor yalnız öneri getirir; plan kurallarını değiştirmez.
 
 Ayrıca sahibin onayı gereken iki davranış (karar 88 yalnız fotoğraf sayfasını söylüyor):
 - Çöpteyken (dosya CDN'de dururken) eski WP upload ve attachment adresleri de kategoriye **302** mi dönsün, yoksa purge'e kadar dosyaya 301 mi kalsın? Prototip 302 veriyor (öneri: 302; çöpteki fotoğraf görünmesin).
 - Kategori var ama o dilde slug'ı yoksa hedef o dilin galeri sayfası mı olsun? Prototip öyle yapıyor (öneri: evet, karar 91'in "kategori yoksa galeri" kuralının uzantısı).
+
+Bu dört soru `docs/PLAN.md` §13 "Açık noktalar"a da yazıldı (madde 11–14).

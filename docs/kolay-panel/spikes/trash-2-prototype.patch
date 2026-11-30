@@ -156,7 +156,7 @@ index 325e8482..42288e98 100644
      return legacyRedirect(new URL(legacy.location, req.url), legacy.status)
    }
    if (legacy.kind === 'gone') return new NextResponse(null, { status: 410 })
-diff --git a/tmp/claude-1000/-home-senrecep-Documents-projects-senrecep-kefkenahsap/bbd534a8-7787-4357-a7cb-64629dabe896/scratchpad/proto/tombstonesSpike.ts b/src/endpoints/tombstonesSpike.ts
+diff --git a/src/endpoints/tombstonesSpike.ts b/src/endpoints/tombstonesSpike.ts
 new file mode 100644
 index 00000000..68226346
 --- /dev/null
@@ -196,7 +196,7 @@ index 00000000..68226346
 +    return Response.json(out, { headers: { 'Cache-Control': 'private, no-store' } })
 +  },
 +}
-diff --git a/tmp/claude-1000/-home-senrecep-Documents-projects-senrecep-kefkenahsap/bbd534a8-7787-4357-a7cb-64629dabe896/scratchpad/proto/trash-spike.int.spec.ts b/tests/int/trash-spike.int.spec.ts
+diff --git a/tests/int/trash-spike.int.spec.ts b/tests/int/trash-spike.int.spec.ts
 new file mode 100644
 index 00000000..f5221e56
 --- /dev/null
@@ -405,23 +405,26 @@ index 00000000..f5221e56
 +    console.log('LOC restore published: no locale', noLocale.status, JSON.stringify(noLocale.json.errors ?? []), '| locale=tr', withLocale.status, JSON.stringify(withLocale.json.errors ?? []))
 +  })
 +})
-diff --git a/tmp/claude-1000/-home-senrecep-Documents-projects-senrecep-kefkenahsap/bbd534a8-7787-4357-a7cb-64629dabe896/scratchpad/proto/spike-275-seed.ts b/scripts/spike-275-seed.ts
+diff --git a/scripts/spike-275-seed.ts b/scripts/spike-275-seed.ts
 new file mode 100644
-index 00000000..095775c0
+index 00000000..38e56624
 --- /dev/null
 +++ b/scripts/spike-275-seed.ts
-@@ -0,0 +1,31 @@
+@@ -0,0 +1,34 @@
 +// #275 spike only: seed two categories, one trashed photo and two tombstones.
 +import { sql } from '@payloadcms/db-postgres'
 +import { mkdirSync } from 'fs'
++import os from 'os'
++import path from 'path'
 +import { getPayload } from 'payload'
 +import sharp from 'sharp'
 +
 +import config from '@/payload.config'
 +
 +const payload = await getPayload({ config: await config })
-+const IMG = '/tmp/claude-1000/-home-senrecep-Documents-projects-senrecep-kefkenahsap/bbd534a8-7787-4357-a7cb-64629dabe896/scratchpad/spike.webp'
-+mkdirSync('/tmp/claude-1000/-home-senrecep-Documents-projects-senrecep-kefkenahsap/bbd534a8-7787-4357-a7cb-64629dabe896/scratchpad', { recursive: true })
++const DIR = path.join(os.tmpdir(), 'kefken-trash-spike')
++const IMG = path.join(DIR, 'spike.webp')
++mkdirSync(DIR, { recursive: true })
 +await sharp({ create: { width: 64, height: 48, channels: 3, background: { r: 90, g: 80, b: 60 } } }).webp().toFile(IMG)
 +const cat = async (tr: string, en: string) => {
 +  const found = await payload.find({ collection: 'categories', locale: 'tr', where: { slug: { equals: tr } }, depth: 0 })
