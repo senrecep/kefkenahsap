@@ -33,10 +33,33 @@ test.describe('admin Kolay shell', () => {
     await expect(bar.getByRole('link', { name: 'Ana sayfa' })).toHaveAttribute('aria-current', 'page')
     for (const box of await bar.locator('.kp-tabbar__cell').evaluateAll((els) => els.map((e) => e.getBoundingClientRect())))
       expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(56)
-    // The bar never covers the end of the page.
-    const last = await page.evaluate(() => document.scrollingElement!.scrollHeight)
-    await page.mouse.wheel(0, last)
+    // The bar never covers the end of the page: scrolled to the bottom, the content ends above the bar.
+    const clearance = await page.evaluate(() => {
+      window.scrollTo(0, document.scrollingElement!.scrollHeight)
+      const contentEnd = Math.max(...[...document.querySelectorAll('.template-default__wrap *')].map((e) => e.getBoundingClientRect().bottom))
+      return document.querySelector('.kp-tabbar')!.getBoundingClientRect().top - contentEnd
+    })
+    expect(clearance).toBeGreaterThanOrEqual(0)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+
+    // The nav drawer (everything else) is not covered: the bar steps aside while it is open.
+    await page.locator('.app-header__mobile-nav-toggler').click()
+    const logOut = page.locator('.nav__log-out')
+    await expect(logOut).toBeVisible()
+    await expect(bar).toBeHidden()
+    await logOut.scrollIntoViewIfNeeded()
+    // What sits on top of log-out's centre (the drawer slides in, so poll).
+    await expect
+      .poll(() =>
+        logOut.evaluate((el) => {
+          const r = el.getBoundingClientRect()
+          const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
+          return el.contains(hit) ? 'log-out' : (hit?.outerHTML.slice(0, 80) ?? 'nothing')
+        }),
+      )
+      .toBe('log-out')
+    await page.locator('.nav__mobile-close').click()
+    await expect(bar).toBeVisible()
 
     await bar.getByRole('button', { name: 'Ekle' }).click()
     const sheet = page.getByRole('dialog', { name: 'Ne eklemek istiyorsunuz?' })

@@ -30,7 +30,8 @@
   gap: 2px;
   inline-size: 100%;
   min-block-size: var(--kp-tabbar-height);
-  padding: 4px;
+  padding-block: 4px;
+  padding-inline: 0;
   border: 0;
   background: none;
   color: var(--kp-ink-soft);
@@ -39,6 +40,8 @@
   font-weight: 600;
   line-height: 1.2;
   text-align: center;
+  /* One line keeps the bar 64px. Four labels fit at 360px; five do not ("Fotoğraflar" ≈ 95px): see the brief's adaptations. */
+  white-space: nowrap;
   text-decoration: none;
   cursor: pointer;
 }
@@ -150,23 +153,17 @@
 /* Room for the bar: content, Payload's sticky document controls and toasts sit above it. */
 @media (max-width: 1023px) {
   body:has(.kp-tabbar) .template-default {
-    padding-block-end: calc(var(--kp-tabbar-height) + env(safe-area-inset-bottom));
+    padding-block-end: calc(var(--kp-tabbar-height) + 1px + env(safe-area-inset-bottom)); /* + the bar's top hairline */
   }
 
   body:has(.kp-tabbar) [data-sonner-toaster][data-y-position='bottom'] {
     bottom: calc(var(--kp-tabbar-height) + env(safe-area-inset-bottom) + 16px) !important;
   }
 
-  /* Payload's hamburger stays at the top for everything else, named in words (brief §1: "Diğer"). */
-  body:has(.kp-tabbar) .app-header__mobile-nav-toggler {
-    gap: 6px;
-  }
-
-  body:has(.kp-tabbar) .app-header__mobile-nav-toggler::after {
-    content: 'Diğer';
-    font-family: var(--kp-font-heading);
-    font-size: 16px;
-    font-weight: 600;
+  /* Payload's nav drawer (the hamburger, "everything else") covers the whole screen; the bar steps aside so the drawer's
+     last links and log-out stay reachable. */
+  body:has(.template-default--nav-open) .kp-tabbar {
+    display: none;
   }
 }
 
