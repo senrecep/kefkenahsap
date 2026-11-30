@@ -92,21 +92,43 @@ describe('purgeTrash', () => {
     expect(await exists(live.id)).toBe(true)
   })
 
-  it('deletes every trash collection with trash: true and a deletedAt cutoff, media last', async () => {
-    const spy = vi.spyOn(payload, 'delete')
+  it('finds every trash collection with trash: true and a deletedAt cutoff, media last, and deletes each doc by id', async () => {
+    const doc = await photo()
+    await trash(doc.id)
+    const find = vi.spyOn(payload, 'find')
+    const del = vi.spyOn(payload, 'delete')
     try {
       const now = Date.parse('2026-12-08T03:30:00.000Z')
       await runPurgeTrash(payload, at(now))
-      const calls = spy.mock.calls.map(([a]) => a as { collection: string; trash?: boolean; where?: unknown })
-      expect(calls.map((c) => c.collection)).toEqual(purgeOrder(payload.config.collections))
-      expect(calls.at(-1)?.collection).toBe('media')
-      for (const c of calls) {
+      const finds = find.mock.calls.map(([a]) => a as { collection: string; trash?: boolean; where?: unknown })
+      expect(finds.map((c) => c.collection)).toEqual(purgeOrder(payload.config.collections))
+      for (const c of finds) {
         expect(c.trash).toBe(true)
         expect(c.where).toEqual({ deletedAt: { less_than: '2026-12-01T03:30:00.000Z' } })
       }
+      const dels = del.mock.calls.map(([a]) => a as { collection: string; id?: unknown; trash?: boolean })
+      expect(dels).toContainEqual(expect.objectContaining({ collection: 'media', id: doc.id, trash: true }))
+      for (const c of dels) expect(c.id).toBeDefined()
     } finally {
-      spy.mockRestore()
+      find.mockRestore()
+      del.mockRestore()
     }
+  })
+
+  it('a doc that fails to delete stays in the trash; the others still go', async () => {
+    const [bad, good] = [await photo(), await photo()]
+    const t = await trash(bad.id)
+    await trash(good.id)
+    const original = payload.delete.bind(payload)
+    const del = vi.spyOn(payload, 'delete').mockImplementation(((args: { id?: unknown }) =>
+      args.id === bad.id ? Promise.reject(new Error('db down')) : original(args as never)) as never)
+    try {
+      await runPurgeTrash(payload, at(t + 7 * DAY + HOUR))
+    } finally {
+      del.mockRestore()
+    }
+    expect(await exists(bad.id)).toBe(true)
+    expect(await exists(good.id)).toBe(false)
   })
 
   it('removes the files from storage and purges their CDN URLs', async () => {
