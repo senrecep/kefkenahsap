@@ -12,7 +12,8 @@ const admin = { email: `shell-ad-${run}@local.test`, password: `shell-${run}`, n
 test.describe('admin Kolay shell', () => {
   test.beforeAll(async () => {
     const payload = await getPayload({ config })
-    for (const data of [editor, admin]) await payload.create({ collection: 'users', data })
+    // Admin first: on an empty DB the first account becomes an admin whatever its role says.
+    for (const data of [admin, editor]) await payload.create({ collection: 'users', data })
   })
 
   test.afterAll(async () => {
@@ -43,7 +44,8 @@ test.describe('admin Kolay shell', () => {
     await page.keyboard.press('Escape')
     await expect(sheet).toBeHidden()
 
-    await bar.getByRole('link', { name: 'Fotoğraflar' }).click()
+    // Keyboard, not a tap: under `bun dev` Next's dev-tools badge sits over the bar's start cells (not in a build).
+    await bar.getByRole('link', { name: 'Fotoğraflar' }).press('Enter')
     await page.waitForURL('**/admin/galeri')
     await expect(bar.getByRole('link', { name: 'Fotoğraflar' })).toHaveAttribute('aria-current', 'page')
     await context.close()
