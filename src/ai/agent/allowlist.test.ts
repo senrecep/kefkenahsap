@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest'
 
 import { ALWAYS_DROPPED, allowWrite, writeRule } from './allowlist'
 
-// Expected values come from the issue (#307), PLAN §15 line 402 and decisions 34 / 86 / 91, not from the module.
+// Expected values come from the issue (#307), PLAN §15.3 (Agent and AI rules: no year or other project facts from AI)
+// and decisions 34 / 86 / 91, not from the module.
 const OPEN: Record<string, { rule: 'draft' | 'card'; allowed: string[]; denied: string[] }> = {
   projects: {
     rule: 'draft',
-    allowed: ['title', 'story', 'cover', 'gallery', 'categories', 'tags', 'city', 'district', 'year', 'areaValue', 'areaUnit', 'duration', 'woodSpecies', 'finish'],
-    denied: ['slug', 'featured', 'testimonial', 'reference', 'region', 'mapPin', 'aiDraft', 'aiTranslate', 'localeStatus'],
+    allowed: ['title', 'story', 'cover', 'gallery', 'categories', 'tags', 'city', 'district', 'woodSpecies', 'finish'],
+    denied: ['year', 'areaValue', 'areaUnit', 'duration', 'slug', 'featured', 'testimonial', 'reference', 'region', 'mapPin', 'aiDraft', 'aiTranslate', 'localeStatus'],
   },
   guides: {
     rule: 'draft',
@@ -17,8 +18,8 @@ const OPEN: Record<string, { rule: 'draft' | 'card'; allowed: string[]; denied: 
   pages: { rule: 'draft', allowed: ['title', 'body', 'seo'], denied: ['slug', 'localeStatus'] },
   categories: {
     rule: 'draft',
-    allowed: ['name', 'shortDesc', 'body', 'faq', 'cover', 'media', 'seo'],
-    denied: ['slug', 'priceGuide', 'aiDraft'],
+    allowed: ['name', 'shortDesc', 'body', 'faq', 'cover', 'seo'],
+    denied: ['media', 'slug', 'priceGuide', 'aiDraft'],
   },
   media: {
     rule: 'card',

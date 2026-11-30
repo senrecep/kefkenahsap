@@ -14,15 +14,16 @@ export type WriteRule = 'draft' | 'card' | 'never'
 /** Dropped from every write whatever the lists below say: publish state, trash, prices (decision 34), claims. */
 export const ALWAYS_DROPPED = ['_status', 'deletedAt', 'priceGuide', 'testimonial'] as const
 
-// Content fields only. Out on purpose: slug (URLs), featured, approval/consent flags, regions, AI bookkeeping.
+// Content fields only. Out on purpose: slug (URLs), featured, approval/consent flags, regions, AI bookkeeping,
+// project facts (year, area, duration: PLAN §15.3, AI never supplies them) and join fields (virtual, read-only).
 const WRITE = {
   projects: {
     rule: 'draft',
-    fields: ['title', 'story', 'cover', 'gallery', 'categories', 'tags', 'city', 'district', 'year', 'areaValue', 'areaUnit', 'duration', 'woodSpecies', 'finish'] satisfies (keyof Project)[],
+    fields: ['title', 'story', 'cover', 'gallery', 'categories', 'tags', 'city', 'district', 'woodSpecies', 'finish'] satisfies (keyof Project)[],
   },
   guides: { rule: 'draft', fields: ['title', 'excerpt', 'body', 'faq', 'cover', 'relatedCategories', 'seo'] satisfies (keyof Guide)[] },
   pages: { rule: 'draft', fields: ['title', 'body', 'seo'] satisfies (keyof Page)[] },
-  categories: { rule: 'draft', fields: ['name', 'shortDesc', 'body', 'faq', 'cover', 'media', 'seo'] satisfies (keyof Category)[] },
+  categories: { rule: 'draft', fields: ['name', 'shortDesc', 'body', 'faq', 'cover', 'seo'] satisfies (keyof Category)[] },
   media: { rule: 'card', fields: ['title', 'alt', 'caption', 'category', 'tags', 'project'] satisfies (keyof Media)[] },
   tags: { rule: 'card', fields: ['name', 'axis', 'description'] satisfies (keyof Tag)[] },
   references: { rule: 'card', fields: ['name', 'location', 'logo'] satisfies (keyof Reference)[] },
