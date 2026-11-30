@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { routing } from '@/i18n/routing'
-import { AI_TASKS, aiModel, DEFAULT_CHAINS, isFakeAi, MAX_OUTPUT_TOKENS, resolveChain } from './models'
+import { AI_TASKS, aiModel, DEFAULT_CHAINS, isFakeAi, MAX_OUTPUT_TOKENS, resolveChain, translateOutputCap } from './models'
 import { MAX_SOURCE_CHARS } from './translate/run'
 
 describe('resolveChain (env > admin settings > defaults)', () => {
@@ -51,5 +51,23 @@ describe('MAX_OUTPUT_TOKENS (every task has a cap; a cap that truncates is a bil
   })
   it('draftGuide leaves room for a long guide (spike: ~4k output tokens)', () => {
     expect(MAX_OUTPUT_TOKENS.draftGuide).toBeGreaterThanOrEqual(8000)
+  })
+})
+
+// OpenRouter checks the balance against max_tokens × completion price before the call (402 when short), so a short
+// photo caption must not reserve the full translate cap.
+describe('translateOutputCap (scales with the source; never above the translate cap)', () => {
+  it('a short alt/caption into 1 locale reserves the 2000-token floor plus its own size', () => {
+    // 400 chars → 100 tokens × 1.5 × 1 locale = 150, + 2000 floor
+    expect(translateOutputCap(400, 1)).toBe(2150)
+  })
+  it('grows with the number of target locales', () => {
+    // 400 chars → 100 × 1.5 × 4 = 600, + 2000
+    expect(translateOutputCap(400, 4)).toBe(2600)
+  })
+  it('a long caption is never cut below its size, and never exceeds MAX_OUTPUT_TOKENS.translate', () => {
+    // 20k chars → 5000 × 1.5 × 2 = 15000, + 2000
+    expect(translateOutputCap(20_000, 2)).toBe(17_000)
+    expect(translateOutputCap(1_000_000, 4)).toBe(MAX_OUTPUT_TOKENS.translate)
   })
 })

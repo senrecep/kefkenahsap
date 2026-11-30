@@ -7,7 +7,7 @@ import { routing, type Locale } from '@/i18n/routing'
 import { type I18nSync, planSync, rebasePlan, remainingPending, settleSync, SYNC_FIELDS, type SyncField, type SyncPlan, type Texts } from '@/lib/media/i18nSync'
 import { checkBudget } from '../budget'
 import { modelPrices } from '../catalog'
-import { aiModel, MAX_OUTPUT_TOKENS, resolveChain } from '../models'
+import { aiModel, resolveChain, translateOutputCap } from '../models'
 import { glossaryFrom, toSegmentMap, translateInput } from '../prompts/translate'
 import { TRANSLATE_MEDIA_PROMPT_VERSION, translateMediaSchema, translateMediaSystem } from '../prompts/translateMedia'
 import { failureUsage, runStructured } from '../run'
@@ -73,7 +73,7 @@ export async function syncMediaLocales(a: {
     const run = await runStructured({
       chain: resolveChain('translate', { translate: settings.translate }, process.env),
       getModel: aiModel('translate'),
-      maxOutputTokens: MAX_OUTPUT_TOKENS.translate,
+      maxOutputTokens: translateOutputCap(segments.reduce((n, s) => n + s.text.length, 0), locales.length),
       prices: await modelPrices(),
       schema: translateMediaSchema(locales),
       system: translateMediaSystem({ glossary: glossaryFrom(settings.glossary), targets: locales }),

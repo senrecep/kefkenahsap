@@ -60,9 +60,11 @@ describe('OpenRouter model catalog', () => {
 
   it('rejects a response that is not a model list (fallback to free text)', async () => {
     const { catalog } = setup([Result.success({ error: 'nope' })])
-    expect(Result.isFailure(await setup([Result.success({ data: [] })]).catalog.list())).toBe(false)
     const r = await catalog.list()
     expect(Result.isFailure(r) && r.errors[0]?.code).toBe('AI.ModelListInvalid')
+  })
+  it('accepts an empty model list', async () => {
+    expect(Result.isFailure(await setup([Result.success({ data: [] })]).catalog.list())).toBe(false)
   })
 })
 
