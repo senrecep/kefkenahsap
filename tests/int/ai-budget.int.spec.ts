@@ -97,6 +97,21 @@ describe('reserveBudget (#268)', () => {
     await payload.delete({ collection: 'ai-usage', where: { docRef: { equals: docRef } } })
   })
 
+  it('a failed settle write never loses the paid output: the run still succeeds and the row stays reserved for the TTL sweep', async () => {
+    const spy = vi.spyOn(payload, 'update').mockImplementationOnce(() => Promise.reject(new Error('db down')))
+    const error = vi.spyOn(payload.logger, 'error')
+    try {
+      const r = await budgetedRun(payload, { task: 'translate', source: 'job', docRef, budgetUsd: null }, args(model(0.03)))
+      expect(Result.isSuccess(r) && r.value.output).toEqual({ title: 'ok' })
+      expect((await usageRows()).docs).toMatchObject([{ state: 'reserved', costUsd: ESTIMATE }])
+      expect(error).toHaveBeenCalled()
+    } finally {
+      spy.mockRestore()
+      error.mockRestore()
+    }
+    await payload.delete({ collection: 'ai-usage', where: { docRef: { equals: docRef } } })
+  })
+
   it('a reservation left behind by a dead process is settled at its estimate after 15 minutes, not before', async () => {
     const clock = createFakeDateTimeProvider(new Date())
     const res = await reserveBudget(payload, { task: 'tagImage', source: 'job', docRef, estimateUsd: ESTIMATE, budgetUsd: null, clock })

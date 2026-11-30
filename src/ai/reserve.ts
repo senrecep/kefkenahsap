@@ -86,14 +86,18 @@ export async function budgetedRun<S extends z.ZodType>(
   const reserved = await reserveBudget(payload, { ...usage, estimateUsd, budgetUsd, clock })
   if (!reserved.ok) return reserved
   const run = await runStructured(args)
-  await settleUsage(
-    payload,
-    reserved.value.id,
-    estimateUsd,
-    run.ok
-      ? { ok: true, costUsd: run.value.costUsd, model: run.value.model, inputTokens: run.value.inputTokens, outputTokens: run.value.outputTokens }
-      : { ok: false, costUsd: failureUsage(run.errors).costUsd, error: run.errors[0]!.description },
+  const settled = await Result.tryAsync(() =>
+    settleUsage(
+      payload,
+      reserved.value.id,
+      estimateUsd,
+      run.ok
+        ? { ok: true, costUsd: run.value.costUsd, model: run.value.model, inputTokens: run.value.inputTokens, outputTokens: run.value.outputTokens }
+        : { ok: false, costUsd: failureUsage(run.errors).costUsd, error: run.errors[0]!.description },
+    ),
   )
+  // The call is paid for: a failed settle must not lose its output. The row stays counted at its estimate until the TTL sweep.
+  if (!settled.ok) payload.logger.error({ usageId: reserved.value.id, err: settled.errors[0]?.description }, 'ai budget: settle failed')
   return run
 }
 

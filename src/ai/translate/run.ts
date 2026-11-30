@@ -5,7 +5,7 @@ import { Result } from 'tsentials/result'
 import { routing } from '@/i18n/routing'
 import type { AiSetting } from '@/payload-types'
 import { modelPrices } from '../catalog'
-import { aiModel, MAX_OUTPUT_TOKENS, resolveChain } from '../models'
+import { aiModel, resolveChain, translateOutputCap } from '../models'
 import { glossaryFrom, toSegmentMap, TRANSLATE_PROMPT_VERSION, translateInput, translateSchema, translateSystem } from '../prompts/translate'
 import { budgetedRun, usageUser } from '../reserve'
 import { applySegments, collectSegments, isMissing, sourceChars, TRANSLATE_SPECS, type Segment, type TranslatableCollection } from './segments'
@@ -51,14 +51,14 @@ export async function translateDocument(a: {
   const system = translateSystem({ glossary: glossaryFrom(a.settings.glossary), source, targets })
   const prompt = translateInput(segments, source, targets)
   // The reservation is the run's true worst case (estimateRun): every model of the chain at the chain's highest price,
-  // each writing the whole output cap. The settle log shows how far under it a press really comes.
+  // each writing the whole output cap. The cap scales with the source, so a shorter text really reserves less.
   const run = await budgetedRun(
     payload,
     { task: 'translate', source: 'button', docRef: `${collection}:${id}`, userId: usageUser(req), budgetUsd: a.settings.monthlyBudgetUsd },
     {
       chain,
       getModel: aiModel('translate'),
-      maxOutputTokens: MAX_OUTPUT_TOKENS.translate,
+      maxOutputTokens: translateOutputCap(chars, targets.length),
       prices: await modelPrices(),
       schema: translateSchema(targets),
       system,

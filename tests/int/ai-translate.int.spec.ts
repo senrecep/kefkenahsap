@@ -154,6 +154,20 @@ describe('translateDocument refuses before any model call', () => {
     }
   })
 
+  it('a short title reserves for its own size, not the 32k cap: $0.50 left is enough', async () => {
+    const c = await payload.create({ collection: 'categories', locale: 'tr', data: { name: `Kısa ${stamp}` } })
+    cleanup.push({ collection: 'categories', id: c.id })
+    // Fake mode has no prices (flat 15 $/M output), chain of 2. A fixed 32000-token cap would reserve 2 × 32000 × 15e-6
+    // = 0.96 $; a ~20-char name into 4 locales caps output at 2000 + 30 tokens ≈ 0.061 $ for both models.
+    await payload.updateGlobal({ slug: 'aiSettings', data: { monthlyBudgetUsd: (await monthSpentUsd(payload, SystemDateTimeProvider)) + 0.5 } })
+    try {
+      const r = await translateDocument({ payload, req, collection: 'categories', id: c.id, settings: await payload.findGlobal({ slug: 'aiSettings' }) })
+      expect(Result.isSuccess(r)).toBe(true)
+    } finally {
+      await payload.updateGlobal({ slug: 'aiSettings', data: { monthlyBudgetUsd: 1000 } })
+    }
+  })
+
   it('a record the user cannot see → Translate.NotFound', async () => {
     const r = await translateDocument({ payload, req, collection: 'guides', id: 999_999_999, settings: await payload.findGlobal({ slug: 'aiSettings' }) })
     expect(Result.isFailure(r) && r.errors[0]?.code).toBe('Translate.NotFound')
