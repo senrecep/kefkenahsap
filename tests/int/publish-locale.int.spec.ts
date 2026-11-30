@@ -91,7 +91,10 @@ describe('publish one language: auto translation (#303)', () => {
     const g = await payload.create({ collection: 'guides', locale: 'tr', data: { title: `Otomatik ${stamp}`, _status: 'published' } })
     ids.push(g.id)
     const { docs } = await payload.find({ collection: 'payload-jobs', where: { taskSlug: { equals: 'translateDoc' } }, sort: '-createdAt', limit: 500, depth: 0 })
-    const job = docs.find((j) => !j.completedAt && (j.input as { id?: string }).id === String(g.id))
+    const job = docs.find((j) => {
+      const input = j.input as { collection?: string; id?: string }
+      return !j.completedAt && input.collection === 'guides' && input.id === String(g.id)
+    })
     expect(job).toBeDefined()
     await payload.jobs.runByID({ id: job!.id })
     expect((await read(g.id, 'en', true)).title).toBe(`[EN] Otomatik ${stamp}`)

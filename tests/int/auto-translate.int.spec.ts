@@ -46,11 +46,18 @@ async function runQueued(collection: string, id: number) {
 const read = (id: number, locale: string, draft: boolean) =>
   payload.findByID({ collection: 'guides', id, locale: locale as 'tr', fallbackLocale: false, draft, depth: 0 })
 
+const lex = (t: string) => ({
+  root: { type: 'root', format: '', indent: 0, version: 1, direction: null, children: [
+    { type: 'paragraph', format: '', indent: 0, version: 1, direction: null, textFormat: 0, children: [{ mode: 'normal', text: t, type: 'text', style: '', detail: 0, format: 0, version: 1 }] },
+  ] },
+})
+const bodyText = (v: unknown) => JSON.stringify(v).match(/"text":"([^"]*)"/)?.[1]
+
 async function newGuide(extra: Record<string, unknown> = {}) {
   const g = await payload.create({
     collection: 'guides',
     locale: tr,
-    data: { title: `Deck bakımı ${stamp}-${cleanup.length}`, excerpt: 'Yılda bir yağlayın.', faq: [{ q: 'Ne sıklıkla?', a: 'Yılda bir.' }], _status: 'published', ...extra },
+    data: { title: `Deck bakımı ${stamp}-${cleanup.length}`, excerpt: 'Yılda bir yağlayın.', body: lex('Emprenyeli çam yağlanır.') as never, faq: [{ q: 'Ne sıklıkla?', a: 'Yılda bir.' }], _status: 'published', ...extra },
   })
   cleanup.push({ collection: 'guides', id: g.id })
   return g
@@ -67,6 +74,7 @@ describe('translateDoc (#303)', () => {
       expect(draft.title).toBe(tag(l, g.title))
       expect(draft.excerpt).toBe(tag(l, 'Yılda bir yağlayın.'))
       expect(draft.faq?.map(({ q, a }) => [q, a])).toEqual([[tag(l, 'Ne sıklıkla?'), tag(l, 'Yılda bir.')]])
+      expect(bodyText(draft.body)).toBe(tag(l, 'Emprenyeli çam yağlanır.'))
     }
     const pub = await payload.find({ collection: 'guides', locale: en, fallbackLocale: false, draft: false, overrideAccess: false, depth: 0, where: { id: { equals: g.id } } })
     expect(pub.docs[0]?.title ?? null).toBeNull()
@@ -76,6 +84,9 @@ describe('translateDoc (#303)', () => {
   it("the job's own writes never queue another job (context.skipTranslate)", async () => {
     const g = await newGuide()
     await runQueued('guides', g.id)
+    expect(await openJobs('guides', g.id)).toHaveLength(0)
+    // A TR write that carries the flag (the job's failure path, scripts) queues nothing either.
+    await payload.update({ collection: 'guides', id: g.id, locale: tr, draft: true, data: { excerpt: 'Job yazdı.' }, context: { skipTranslate: true } })
     expect(await openJobs('guides', g.id)).toHaveLength(0)
   })
 
@@ -92,18 +103,19 @@ describe('translateDoc (#303)', () => {
     expect(await openJobs('guides', g.id)).toHaveLength(0)
   })
 
-  it('a hand-edited locale is never overwritten; AI fields (FAQ rows too) follow the next TR edit', async () => {
+  it('a hand-edited locale is never overwritten; AI fields (Lexical body and FAQ rows too) follow the next TR edit', async () => {
     const g = await newGuide()
     await runQueued('guides', g.id)
     await payload.update({ collection: 'guides', id: g.id, locale: en, draft: true, data: { title: `Deck care by hand ${stamp}` } })
 
-    await payload.update({ collection: 'guides', id: g.id, locale: tr, draft: true, data: { title: `Yeni başlık ${stamp}`, faq: [{ q: 'Ne zaman?', a: 'İlkbaharda.' }] } })
+    await payload.update({ collection: 'guides', id: g.id, locale: tr, draft: true, data: { title: `Yeni başlık ${stamp}`, body: lex('İroko yağlanmaz.') as never, faq: [{ q: 'Ne zaman?', a: 'İlkbaharda.' }] } })
     await runQueued('guides', g.id)
 
     const doc = await read(g.id, en, true)
     expect(doc.title).toBe(`Deck care by hand ${stamp}`)
     expect(doc.excerpt).toBe(tag(en, 'Yılda bir yağlayın.'))
     expect(doc.faq?.map(({ q, a }) => [q, a])).toEqual([[tag(en, 'Ne zaman?'), tag(en, 'İlkbaharda.')]])
+    expect(bodyText(doc.body)).toBe(tag(en, 'İroko yağlanmaz.'))
     for (const l of targets.slice(1)) expect((await read(g.id, l, true)).title).toBe(tag(l, `Yeni başlık ${stamp}`))
   })
 

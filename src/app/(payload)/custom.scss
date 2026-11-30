@@ -488,6 +488,9 @@ html[data-theme='dark'] .brand-logo {
 }
 
 .translations-pending__link {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 48px; /* admin tap target */
   font-size: 18px;
   font-weight: 600;
   color: #075c2e;
