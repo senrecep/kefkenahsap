@@ -80,7 +80,10 @@ export async function saveCategoryRun(req: PayloadRequest, runId: number): Promi
   const run = await payload.findByID({ collection: 'ai-runs', id: runId, depth: 0, disableErrors: true })
   if (!run) return Result.failure(Err.notFound('Run.NotFound', `run ${runId}`))
   if (!canReadRun(req.user as { id: number; role?: string }, run)) return Result.failure(Err.forbidden('Run.Forbidden', `user ${req.user?.id} saving run ${runId}`))
-  if (run.kind !== 'draftCategory' || run.status !== 'ready' || !run.output) return Result.failure(Err.conflict('Run.NotReady', `run ${runId} is ${run.kind}/${run.status}`))
+  if (run.kind !== 'draftCategory') return Result.failure(Err.notFound('Run.NotFound', `run ${runId} is ${run.kind}, not draftCategory`))
+  if (run.status !== 'ready' || !run.output) return Result.failure(Err.conflict('Run.NotReady', `run ${runId} is ${run.status}`))
+  // A stale tab must not overwrite edits made on the edit screen after the first save.
+  if (run.resultRef) return Result.failure(Err.conflict('Run.AlreadySaved', `run ${runId} saved as ${run.resultRef}`))
   const { categoryId } = run.input as CategoryRunInput
   return Result.tryAsync(
     async () => {

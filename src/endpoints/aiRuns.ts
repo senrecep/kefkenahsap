@@ -19,6 +19,7 @@ const WIZARD_MESSAGES: Record<string, { status: number; message: string }> = {
   'Wizard.BadRequest': { status: 400, message: 'Seçilen fotoğraflar okunamadı. Sayfayı yenileyip yeniden seçin.' },
   'Wizard.CategoryRequired': { status: 400, message: 'Bir kategori seçin.' },
   'Run.NotReady': { status: 409, message: 'Metin henüz hazır değil. Biraz bekleyin.' },
+  'Run.AlreadySaved': { status: 409, message: 'Bu metin zaten taslak olarak kaydedildi.' },
   'Run.SaveFailed': { status: 500, message: 'Taslak kaydedilemedi. Sayfayı yenileyip yeniden deneyin.' },
   'Run.NotFound': { status: 404, message: 'Bu hazırlık bulunamadı.' },
   'Run.Forbidden': { status: 403, message: 'Bu hazırlığı yalnızca başlatan kişi görebilir.' },

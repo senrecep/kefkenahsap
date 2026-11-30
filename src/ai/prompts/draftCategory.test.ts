@@ -28,6 +28,13 @@ describe('DraftCategorySchema (#302, karar 78)', () => {
     expect(DraftCategorySchema.safeParse({ ...valid, bodyMarkdown: md.replace('## Deck bakımı', '##') }).success).toBe(false)
   })
 
+  it('counts the body the category keeps: table rows, images and link URLs do not count (#302)', () => {
+    // 298 words + a 4-word table row + a 1-token image = 303 raw tokens, 298 after cleanCategoryMarkdown.
+    const md = `${words(298)}\n\n| Fiyat | 100 TL | m2 |\n\n![media:5]()`
+    expect(DraftCategorySchema.safeParse({ ...valid, bodyMarkdown: md }).success).toBe(false)
+    expect(DraftCategorySchema.safeParse({ ...valid, bodyMarkdown: md.replace(words(298), words(300)) }).success).toBe(true)
+  })
+
   it('needs a filled FAQ: at least one question, each with an answer', () => {
     expect(DraftCategorySchema.safeParse({ ...valid, faq: [] }).success).toBe(false)
     expect(DraftCategorySchema.safeParse({ ...valid, faq: [{ q: 'Soru?', a: '  ' }] }).success).toBe(false)

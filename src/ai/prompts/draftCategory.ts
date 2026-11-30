@@ -1,5 +1,6 @@
 import { z } from 'zod'
 
+import { cleanCategoryMarkdown } from '@/ai/wizard/category'
 import { TURKISH_RULES } from './turkish'
 
 export const DRAFT_CATEGORY_PROMPT_VERSION = 'draftCategory@1'
@@ -18,7 +19,8 @@ export const DraftCategorySchema = z.object({
     .string()
     .max(12000)
     .refine((md) => {
-      const n = wordCount(md)
+      // Counted on what the category keeps (#302): the job drops table rows, images and link URLs before saving.
+      const n = wordCount(cleanCategoryMarkdown(md))
       return n >= BODY_WORDS.min && n <= BODY_WORDS.max
     }, `Gövde ${BODY_WORDS.min}–${BODY_WORDS.max} kelime olmalı.`),
   faq: z.array(z.object({ q: filled(200), a: filled(1200) })).min(1).max(8),

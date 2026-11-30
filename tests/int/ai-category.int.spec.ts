@@ -112,6 +112,14 @@ describe('category text wizard (#302)', () => {
     const id = await readyRun(c.id)
     expect((await save(other, id)).status).toBe(403)
     expect((await save(admin, id)).status).toBe(200)
+    // A stale tab cannot overwrite edits made after the first save.
+    const again = await save(editor, id)
+    expect(again.status).toBe(409)
+    expect(((await again.json()) as { error: string }).error).toBe('Bu metin zaten taslak olarak kaydedildi.')
+    // A run of another kind is not a category run: "wait" would never help.
+    const guide = await payload.create({ collection: 'ai-runs', depth: 0, data: { kind: 'wizardGuide', status: 'ready', input: { topic: 'x', notes: [], mediaIds: [] }, output: {}, user: editor.id } })
+    runIds.push(guide.id)
+    expect((await save(editor, guide.id)).status).toBe(404)
     const busy = await payload.create({ collection: 'ai-runs', depth: 0, data: { kind: 'draftCategory', status: 'running', input: { categoryId: c.id, notes: [], topic: 'x' }, user: editor.id } })
     runIds.push(busy.id)
     const r = await save(editor, busy.id)
