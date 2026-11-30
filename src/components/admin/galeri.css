@@ -755,3 +755,354 @@
 .galeri__confirm .btn {
   min-block-size: 48px;
 }
+
+/* #286: Sil is the secondary card action (decision 91): red outline after the green Onayla, never the same look. */
+.galeri__btn--danger {
+  border-color: var(--kp-error);
+  background: var(--theme-elevation-0);
+  color: var(--kp-error);
+}
+
+.galeri__btn--danger-fill {
+  border-color: var(--kp-error);
+  background: var(--kp-error);
+  color: #fff;
+}
+
+.galeri__thumb:disabled {
+  cursor: default;
+}
+
+.galeri__trash-left {
+  font-weight: 600;
+  color: var(--kp-ink-soft);
+}
+
+/* Sil / Kalıcı sil dialogs: a native modal <dialog>, in the confirmation-card look (surface brief "Signature"). */
+.galeri-dialog {
+  inline-size: min(560px, calc(100vw - 32px));
+  max-block-size: calc(100dvh - 32px);
+  padding: 24px;
+  border: 1px solid var(--theme-elevation-150);
+  border-radius: var(--kp-radius);
+  background: var(--theme-elevation-0);
+  color: var(--theme-text);
+  box-shadow: var(--kp-float);
+  overflow-y: auto;
+}
+
+.galeri-dialog::backdrop {
+  background: rgb(29 31 28 / 0.5);
+}
+
+.galeri-dialog > * + * {
+  margin-block-start: 16px;
+}
+
+.galeri-dialog p {
+  margin-block-end: 0;
+}
+
+.galeri-dialog__heading {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.25;
+}
+
+.galeri-dialog__label {
+  font-weight: 600;
+}
+
+.galeri-dialog__list {
+  margin-block: 8px 0;
+  padding-inline-start: 24px;
+}
+
+.galeri-dialog__hero {
+  margin-inline: 0;
+  padding: 16px;
+  border: 2px solid var(--kp-pending);
+  border-radius: var(--style-radius-m, 6px);
+  background: var(--kp-pending-wash);
+}
+
+.galeri-dialog__hero legend {
+  padding-inline: 4px;
+  font-weight: 700;
+}
+
+.galeri-dialog__warn {
+  font-weight: 600;
+  color: var(--kp-pending);
+}
+
+.galeri-dialog__picks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 8px;
+  max-block-size: 320px;
+  margin-block-start: 12px;
+  overflow-y: auto;
+}
+
+.galeri-dialog__pick {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  min-block-size: 48px;
+  padding: 6px;
+  border: 2px solid var(--theme-elevation-150);
+  border-radius: var(--style-radius-m, 6px);
+  background: var(--theme-elevation-0);
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.galeri-dialog__pick:has(input:checked) {
+  border-color: var(--galeri-action);
+  box-shadow: 0 0 0 2px var(--galeri-action);
+}
+
+.galeri-dialog__pick:has(input:focus-visible) {
+  outline: 3px solid var(--galeri-action);
+  outline-offset: 2px;
+}
+
+.galeri-dialog__pick input {
+  position: absolute;
+  opacity: 0;
+}
+
+.galeri-dialog__pick img {
+  inline-size: 100%;
+  aspect-ratio: 1;
+  border-radius: var(--style-radius-s, 4px);
+  object-fit: cover;
+}
+
+.galeri-dialog__pick span {
+  overflow-wrap: anywhere;
+}
+
+.galeri-dialog__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.galeri-dialog__buttons .galeri__btn {
+  flex: 1 1 0;
+  min-block-size: 56px;
+}
+
+/* #289: the photo's edit panel. The same native <dialog>, as a bottom sheet on phones and a side sheet from the inline end
+   on desktop (surface brief §2 "Single photo"). */
+.galeri-sheet {
+  inline-size: 100%;
+  max-inline-size: 100%;
+  max-block-size: 90dvh;
+  margin-block: auto 0;
+  margin-inline: 0;
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+  padding-block-end: max(24px, env(safe-area-inset-bottom));
+  --galeri-sheet-from: 0 24px;
+}
+
+@media (min-width: 1024px) {
+  .galeri-sheet {
+    inline-size: 520px;
+    block-size: 100dvh;
+    max-block-size: 100dvh;
+    margin-block: 0;
+    margin-inline: auto 0;
+    border-radius: 0;
+    /* The side sheet slides in from the inline end. */
+    --galeri-sheet-from: 24px 0;
+  }
+
+  .galeri-sheet:dir(rtl) {
+    --galeri-sheet-from: -24px 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .galeri-sheet[open] {
+    animation: galeri-sheet-in 200ms ease-out;
+  }
+}
+
+@keyframes galeri-sheet-in {
+  from {
+    translate: var(--galeri-sheet-from);
+    opacity: 0;
+  }
+}
+
+.galeri-sheet__img {
+  display: block;
+  inline-size: 100%;
+  max-block-size: 320px;
+  border-radius: var(--kp-radius);
+  object-fit: contain;
+  background: var(--kp-mist);
+}
+
+.galeri-sheet__group {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.galeri-sheet__group > legend,
+.galeri-sheet__tags > legend {
+  padding: 0;
+  margin-block-end: 6px;
+  font-weight: 600;
+}
+
+.galeri-sheet__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.galeri-sheet__tags > legend {
+  inline-size: 100%;
+  font-size: 16px;
+  color: var(--kp-ink-soft);
+}
+
+.galeri-sheet__choice {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-block-size: var(--galeri-tap);
+  padding-inline: 14px;
+  border: 2px solid var(--theme-elevation-150);
+  border-radius: var(--kp-radius);
+  cursor: pointer;
+}
+
+.galeri-sheet__choice:has(input:checked) {
+  border-color: var(--galeri-action);
+  background: var(--kp-mist);
+}
+
+.galeri-sheet__choice:has(input:focus-visible) {
+  outline: 3px solid var(--galeri-action);
+  outline-offset: 2px;
+}
+
+/* The transparent native input covers the whole chip, so the tap target is the chip (≥48px), as Payload's checkboxes.
+   The drawn box carries the state with a shape, not colour alone: a tick in a filled box, a dot in a filled circle. */
+.galeri-sheet__choice input {
+  position: absolute;
+  inset: -2px; /* over the chip's 2px border too: the full 48px */
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.galeri-sheet__choice::before {
+  content: '';
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 20px;
+  block-size: 20px;
+  border: 2px solid var(--kp-field-line);
+  border-radius: 4px;
+  font-size: 16px;
+  line-height: 1;
+  color: #fff;
+}
+
+.galeri-sheet__choice:has(input[type='radio'])::before {
+  border-radius: 50%;
+}
+
+.galeri-sheet__choice:has(input:checked)::before {
+  content: '✓';
+  border-color: var(--galeri-action);
+  background: var(--galeri-action);
+}
+
+.galeri-sheet__choice:has(input[type='radio']:checked)::before {
+  content: '';
+  box-shadow: inset 0 0 0 4px #fff;
+}
+
+.galeri-sheet__advanced {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--galeri-tap);
+  font-weight: 600;
+  color: var(--theme-text);
+}
+
+/* The undo toast lives in Payload's toaster (outside .galeri): its "Geri al" is a 48px button (surface brief §3). */
+.galeri-toast__undo {
+  min-block-size: 48px;
+  min-inline-size: 48px;
+  padding-inline: 16px;
+  border: 0;
+  border-radius: var(--style-radius-m, 6px);
+  background: var(--kp-action);
+  color: #fff;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.galeri-toast__undo:focus-visible {
+  outline: 3px solid var(--kp-ink);
+  outline-offset: 2px;
+}
+
+/* #300: inline tag creation in the edit panel: the AI's "+ Oluştur" chips and the "Yeni etiket" card. */
+.galeri-newtag__label {
+  inline-size: 100%;
+  margin: 0;
+  font-size: 16px;
+  color: var(--kp-ink-soft);
+}
+
+.galeri .galeri-newtag__chip,
+.galeri .galeri-newtag__open {
+  flex: 0 0 auto;
+  border-style: dashed;
+}
+
+.galeri .galeri-newtag__open {
+  justify-self: start;
+}
+
+.galeri-newtag {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 2px solid var(--theme-elevation-150);
+  border-radius: var(--kp-radius);
+}
+
+.galeri-newtag__heading {
+  margin: 0;
+  font-weight: 600;
+}
+
+.galeri-newtag__similar {
+  display: grid;
+  gap: 8px;
+}
+
+.galeri-newtag__similar p {
+  margin: 0;
+}

@@ -220,6 +220,6 @@ export const migrations = [
   {
     up: migration_20261130_222754_draft_project.up,
     down: migration_20261130_222754_draft_project.down,
-    name: '20261130_222754_draft_project'
+    name: '20261130_222754_draft_project',
   },
 ];

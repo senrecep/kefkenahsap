@@ -1,5 +1,7 @@
-// #27: `admin.hidden` per role. Editors keep Projeler, Yazılar (#49), Talepler, Giden E-postalar (#254), E-posta Şablonları (#256), Site Bilgileri plus media/categories, which stay routable
-// for the Galeri view (their nav links are hidden by GaleriNavLink instead); admins see all. Access control is untouched.
+// #27: `admin.hidden` per role. Editors keep Projeler, Yazılar (#49), Talepler, Giden E-postalar (#254), E-posta Şablonları (#256), Site Bilgileri plus media/categories; admins see all.
+// Access control is untouched. #289 (decision 68): media is not hidden because the photo pickers in the project and guide forms open
+// its list and create drawers; its own screens (/admin/collections/media/...) send the editor to Fotoğraflar on the server
+// (src/app/(payload)/admin/collections/media, src/lib/admin/mediaRoute.ts). GaleriNavLink only hides the nav links.
 import { describe, expect, it } from 'vitest'
 
 import { hiddenFromEditor } from '@/access'

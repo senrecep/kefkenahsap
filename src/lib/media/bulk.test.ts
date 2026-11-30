@@ -13,6 +13,12 @@ describe('parseBulk (#285: one endpoint, at most 50 targets, karar 89)', () => {
     expect(parseBulk({ action: 'hide', ids: ['7'] })).toEqual(Result.success({ action: 'hide', ids: [7] }))
   })
 
+  it('#286: accepts trash and restore (Payload\'s own trash path, decision 96)', () => {
+    expect(parseBulk({ action: 'trash', ids: [2, 2, 5] })).toEqual(Result.success({ action: 'trash', ids: [2, 5] }))
+    expect(parseBulk({ action: 'restore', ids: ['4'] })).toEqual(Result.success({ action: 'restore', ids: [4] }))
+    expect(codes(parseBulk({ action: 'trash', ids: ids(51) }))).toEqual(['Media.BulkTooMany'])
+  })
+
   it('rejects 51 targets', () => {
     expect(codes(parseBulk({ action: 'approve', ids: ids(51) }))).toEqual(['Media.BulkTooMany'])
   })
