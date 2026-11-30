@@ -1,22 +1,12 @@
 'use client'
 
-import { CheckboxInput } from '@payloadcms/ui'
+import { CheckboxInput, Popup, PopupList } from '@payloadcms/ui'
 import Link from 'next/link'
+import type { Where } from 'payload'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import type { Media } from '@/payload-types'
-import {
-  aiReview,
-  aiStalled,
-  fitWithin,
-  initialFilter,
-  isTruncated,
-  MEDIA_LIMIT,
-  mediaBadge,
-  reorder,
-  type StatusFilter,
-  statusCounts,
-} from '@/lib/media/galeri'
+import { aiReview, aiStalled, fitWithin, mediaBadge, mediaWhere, PAGE_SIZE, type PhotoFilter, reorder, whereParams } from '@/lib/media/galeri'
 import type { I18nSync } from '@/lib/media/i18nSync'
 import type { TagRef } from '@/lib/media/taxonomy'
 import { MediaLocalesSync } from './ai/MediaLocalesSync'
@@ -24,18 +14,25 @@ import { mediaDownloadHref } from './MediaDownload'
 import './galeri.css'
 
 type Option = { id: number; name: string }
-type Item = Pick<Media, 'id' | 'status' | 'title' | 'alt' | 'aiSuggestion' | 'aiFailure' | 'updatedAt' | 'i18nSync' | 'tags' | 'url' | 'filename' | 'sizes' | '_media_media_order'>
+type Item = Pick<
+  Media,
+  'id' | 'status' | 'title' | 'alt' | 'aiSuggestion' | 'aiFailure' | 'updatedAt' | 'i18nSync' | 'tags' | 'url' | 'filename' | 'sizes' | '_media_media_order' | 'category'
+>
 type QueueEntry = { key: string; name: string; state: 'waiting' | 'working' | 'done' | 'error'; message?: string }
+type View = { filter: PhotoFilter; category?: number; q: string }
+type Page = { docs: Item[]; hasNextPage: boolean }
 
 const MAX_EDGE = 2560
 const percent = new Intl.NumberFormat('tr', { style: 'percent' })
 const STORE_KEY = 'galeri.secim'
 const NETWORK_ERROR = 'Bağlantı kurulamadı. İnternetinizi kontrol edip tekrar deneyin.'
-const FILTERS: [StatusFilter, string, string][] = [
-  ['pending', 'Onay bekliyor', 'Onay bekleyen fotoğraf yok.'],
-  ['approved', 'Yayında', 'Yayında fotoğraf yok.'],
+// #284: pill, label, empty-state text. Labels follow the Kolay Panel state table (surface brief).
+const FILTERS: [PhotoFilter, string, string][] = [
+  ['all', 'Tümü', 'Henüz fotoğraf yok.'],
+  ['pending', 'Onay bekleyen', 'Onay bekleyen fotoğraf yok.'],
+  ['approved', 'Sitede', 'Sitede fotoğraf yok.'],
   ['hidden', 'Gizli', 'Gizli fotoğraf yok.'],
-  ['all', 'Tümü', ''],
+  ['uncategorized', 'Kategorisiz', 'Kategorisiz fotoğraf yok.'],
 ]
 
 /** fetch + Payload error unwrapping; throws an Error with a Turkish, user-facing message. */
@@ -49,6 +46,19 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const body = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(body?.errors?.[0]?.message || body?.error || 'İşlem tamamlanamadı. Tekrar deneyin.')
   return body as T
+}
+
+const findMedia = (where: Where, rest: string) => api<Page>(`/api/media?${[whereParams(where), rest, 'depth=0&locale=tr'].filter(Boolean).join('&')}`)
+// Inside one category the grid shows the site order; across categories the newest photos come first.
+const sortOf = (v: View) => (v.category && v.filter !== 'uncategorized' ? '_media_media_order' : '-createdAt')
+const loadCategory = async (id: number) => (await findMedia({ category: { equals: id } }, 'sort=_media_media_order&pagination=false')).docs
+
+/** Per-pill totals under the chosen category and search. `locale` is required: a title/alt search fails without it. */
+async function countAll(v: View): Promise<Record<PhotoFilter, number>> {
+  const totals = await Promise.all(
+    FILTERS.map(([filter]) => api<{ totalDocs: number }>(`/api/media/count?${whereParams(mediaWhere({ ...v, filter }))}&locale=tr`).then((r) => [filter, r.totalDocs] as const)),
+  )
+  return Object.fromEntries(totals) as Record<PhotoFilter, number>
 }
 
 const toBlob = (canvas: HTMLCanvasElement, type: string) =>
@@ -84,41 +94,63 @@ function readStored(): { category?: number; project?: number } {
   }
 }
 
-export function GaleriClient({ aiEnabled, categories, projects, tags }: { aiEnabled: boolean; categories: Option[]; projects: Option[]; tags: TagRef[] }) {
+export function GaleriClient({
+  aiEnabled,
+  categories,
+  initialFilter,
+  projects,
+  tags,
+}: {
+  aiEnabled: boolean
+  categories: Option[]
+  initialFilter: PhotoFilter
+  projects: Option[]
+  tags: TagRef[]
+}) {
   // #216: re-read every minute so a card whose job vanished flips to the failed state without a reload.
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 60_000)
     return () => clearInterval(t)
   }, [])
+  // #284: what the grid shows. The upload target below is separate: new photos always get a category.
+  const [view, setView] = useState<View>({ filter: initialFilter, q: '' })
+  const [query, setQuery] = useState('')
+  const [reloads, setReloads] = useState(0)
+  const [items, setItems] = useState<Item[]>([])
+  const [hasMore, setHasMore] = useState(false)
+  const [counts, setCounts] = useState<Record<PhotoFilter, number> | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [loadError, setLoadError] = useState('')
+  const viewRef = useRef(view)
+  useEffect(() => {
+    viewRef.current = view
+  }, [view])
+
   const [category, setCategory] = useState<number | undefined>(categories[0]?.id)
   const [project, setProject] = useState<number | undefined>()
   // #169: uploads get the site watermark unless the editor opts out for this batch.
   const [skipWatermark, setSkipWatermark] = useState(false)
-  const [items, setItems] = useState<Item[]>([])
-  const [loading, setLoading] = useState(false)
-  const [loadError, setLoadError] = useState('')
   const [queue, setQueue] = useState<QueueEntry[]>([])
   const [editing, setEditing] = useState<number | null>(null)
   const [cardError, setCardError] = useState<Record<number, string>>({})
   const [busy, setBusy] = useState<number | null>(null)
+  // Sırala: the whole category of the photo whose menu opened it (the order is per category, never paged).
+  const [sortCat, setSortCat] = useState<number | null>(null)
+  const [sortItems, setSortItems] = useState<Item[]>([])
+  const sortCatRef = useRef(sortCat)
+  useEffect(() => {
+    sortCatRef.current = sortCat
+  }, [sortCat])
   const [moving, setMoving] = useState(false)
   // Read synchronously: a second tap can land before React re-renders with `moving` set.
   const movingRef = useRef(false)
-  const [filter, setFilter] = useState<StatusFilter>('all')
-  // Photos changed under the current filter stay in view until the filter changes (no card vanishes on "Onayla").
-  const [kept, setKept] = useState<ReadonlySet<number>>(new Set())
-  const [sorting, setSorting] = useState(false)
   const dragFrom = useRef<number | null>(null)
   const thumbs = useRef(new Map<number, HTMLButtonElement>())
   // Files picked while a run is in progress join the same strictly sequential run.
   const pending = useRef<{ file: File; key: string; target: { category: number; project?: number } }[]>([])
   const uploading = useRef(false)
-  // The upload loop outlives re-renders; it reads the current category from a ref.
-  const categoryRef = useRef(category)
-  useEffect(() => {
-    categoryRef.current = category
-  }, [category])
 
   // Restore the last choice after hydration (localStorage is client-only).
   useEffect(() => {
@@ -138,36 +170,48 @@ export function GaleriClient({ aiEnabled, categories, projects, tags }: { aiEnab
     }
   }
 
-  const load = useCallback(async (id: number) => {
-    const qs = `where[category][equals]=${id}&sort=_media_media_order&limit=${MEDIA_LIMIT}&depth=0&locale=tr`
-    const { docs } = await api<{ docs: Item[] }>(`/api/media?${qs}`)
-    return docs
-  }, [])
-
   useEffect(() => {
-    if (!category) return
     let live = true
     setLoading(true)
     setLoadError('')
-    load(category)
-      .then((docs) => {
+    Promise.all([findMedia(mediaWhere(view), `sort=${sortOf(view)}&limit=${PAGE_SIZE}`), countAll(view)])
+      .then(([page, totals]) => {
         if (!live) return
-        setItems(docs)
-        // Chosen once per category load; later edits must not switch the view under the user.
-        setFilter(initialFilter(statusCounts(docs)))
-        setKept(new Set())
-        setSorting(false)
+        setItems(page.docs)
+        setHasMore(page.hasNextPage)
+        setCounts(totals)
       })
       .catch((e: Error) => live && setLoadError(e.message))
       .finally(() => live && setLoading(false))
     return () => {
       live = false
     }
-  }, [category, load])
+  }, [view, reloads])
 
-  function showFilter(next: StatusFilter) {
-    setFilter(next)
-    setKept(new Set())
+  const refreshCounts = useCallback(() => {
+    const v = viewRef.current
+    countAll(v)
+      .then((totals) => viewRef.current === v && setCounts(totals))
+      .catch(() => {
+        // The pill numbers are a hint; the next view change reads them again.
+      })
+  }, [])
+
+  /** "Daha fazla göster": the next page, minus what is already on screen (see mediaWhere `exclude`). */
+  async function showMore() {
+    const v = view
+    setLoadingMore(true)
+    setLoadError('')
+    try {
+      const page = await findMedia(mediaWhere({ ...v, exclude: items.map((m) => m.id) }), `sort=${sortOf(v)}&limit=${PAGE_SIZE}`)
+      if (viewRef.current !== v) return
+      setItems((list) => [...list, ...page.docs.filter((d) => !list.some((m) => m.id === d.id))])
+      setHasMore(page.hasNextPage)
+    } catch (e) {
+      setLoadError((e as Error).message)
+    } finally {
+      setLoadingMore(false)
+    }
   }
 
   const setEntry = (key: string, patch: Partial<QueueEntry>) =>
@@ -194,7 +238,11 @@ export function GaleriClient({ aiEnabled, categories, projects, tags }: { aiEnab
         form.append('_payload', JSON.stringify(target))
         const { doc } = await api<{ doc: Item }>('/api/media?depth=0&locale=tr', { method: 'POST', body: form })
         setEntry(key, { state: 'done' })
-        if (target.category === categoryRef.current) setItems((list) => [...list, doc])
+        // A new photo is pending in its category: show it if the grid's view takes it.
+        const v = viewRef.current
+        if ((v.filter === 'all' || v.filter === 'pending') && !v.q.trim() && (!v.category || v.category === target.category))
+          setItems((list) => (v.category ? [...list, doc] : [doc, ...list]))
+        refreshCounts()
       } catch (e) {
         setEntry(key, { state: 'error', message: (e as Error).message })
       }
@@ -216,8 +264,9 @@ export function GaleriClient({ aiEnabled, categories, projects, tags }: { aiEnab
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data),
       })
+      // The card stays where it is even if it left the filter: no card vanishes on "Onayla".
       setItems((list) => list.map((m) => (m.id === id ? doc : m)))
-      setKept((ids) => new Set(ids).add(id))
+      if (data.status) refreshCounts()
       return true
     } catch (e) {
       setCardError((errs) => ({ ...errs, [id]: (e as Error).message }))
@@ -229,7 +278,7 @@ export function GaleriClient({ aiEnabled, categories, projects, tags }: { aiEnab
     }
   }
 
-  /** #216: "Yeniden dene": queues the AI suggestion again, then shows the card as "AI hazırlıyor…". */
+  /** #216: "Tekrar dene": queues the AI suggestion again, then shows the card as "Yapay zekâ hazırlıyor". */
   async function retryAi(id: number) {
     setBusy(id)
     setCardError((errs) => ({ ...errs, [id]: '' }))
@@ -253,15 +302,35 @@ export function GaleriClient({ aiEnabled, categories, projects, tags }: { aiEnab
     }
   }
 
+  async function startSort(cat: number) {
+    setSortCat(cat)
+    setSortItems([])
+    setEditing(null)
+    setLoadError('')
+    try {
+      const docs = await loadCategory(cat)
+      if (sortCatRef.current === cat) setSortItems(docs)
+    } catch (e) {
+      setLoadError((e as Error).message)
+    }
+  }
+
+  function endSort() {
+    setSortCat(null)
+    // The grid may show the old order.
+    setReloads((n) => n + 1)
+  }
+
   async function move(from: number, to: number) {
-    const r = reorder(items, from, to)
-    if (!r || movingRef.current || !category) return
-    const before = items
-    setItems(r.next)
+    const cat = sortCat
+    const r = reorder(sortItems, from, to)
+    if (!r || movingRef.current || !cat) return
+    const before = sortItems
+    setSortItems(r.next)
     movingRef.current = true
     setMoving(true)
     const fail = (message: string) => {
-      setItems(before)
+      setSortItems(before)
       setCardError((errs) => ({ ...errs, [r.request.id]: `Sıra değiştirilemedi. ${message}` }))
     }
     try {
@@ -279,7 +348,7 @@ export function GaleriClient({ aiEnabled, categories, projects, tags }: { aiEnab
         })
       // A target without an order key makes Payload assign keys ("initial migration") instead of moving.
       if ((await send()).message === 'initial migration') {
-        const fresh = await load(category)
+        const fresh = await loadCategory(cat)
         const again = reorder(fresh, fresh.findIndex((d) => d.id === r.request.id), fresh.findIndex((d) => d.id === r.request.target.id))
         if (!again) return fail('Liste değişmiş; sayfayı yenileyip tekrar deneyin.')
         Object.assign(r.request, again.request)
@@ -295,8 +364,8 @@ export function GaleriClient({ aiEnabled, categories, projects, tags }: { aiEnab
     // A failed refresh keeps the optimistic list (the move itself is saved), and a refresh for a category
     // the user has left since must not replace the one on screen.
     try {
-      const fresh = await load(category)
-      if (categoryRef.current === category) setItems(fresh)
+      const fresh = await loadCategory(cat)
+      if (sortCatRef.current === cat) setSortItems(fresh)
     } catch {
       // Stale keys only; the shown order is the saved one.
     } finally {
@@ -305,28 +374,10 @@ export function GaleriClient({ aiEnabled, categories, projects, tags }: { aiEnab
     }
   }
 
-  if (!categories.length)
-    return (
-      <div className="galeri">
-        <h1 className="galeri__title">Galeri</h1>
-        <p className="galeri__note">
-          Fotoğraf eklemek için önce bir kategori oluşturun.{' '}
-          <Link href="/admin/collections/categories/create">Kategori ekle</Link>
-        </p>
-      </div>
-    )
-
   const activeQueue = queue.filter((e) => e.state !== 'done')
   const doneCount = queue.filter((e) => e.state === 'done').length
-  const counts = statusCounts(items)
-  const truncated = isTruncated(items.length)
-  const visible = items
-    .map((m, i) => ({ m, i }))
-    .filter(({ m }) => filter === 'all' || (m.status ?? 'pending') === filter || kept.has(m.id))
-  // Order is about the whole category: moving within a filtered subset would jump over hidden neighbours.
-  const canMove = filter === 'all'
   const dragProps = (m: Item, i: number) => ({
-    draggable: canMove && !moving && editing !== m.id,
+    draggable: !moving,
     onDragStart: (e: React.DragEvent) => {
       // Firefox only starts a drag when data is set.
       e.dataTransfer.setData('text/plain', String(m.id))
@@ -341,55 +392,70 @@ export function GaleriClient({ aiEnabled, categories, projects, tags }: { aiEnab
     },
   })
   const nameOf = (m: Item) => m.title || m.filename || `Görsel ${m.id}`
+  const filtered = view.filter !== 'all' || !!view.category || !!view.q
+  const emptyText = view.q
+    ? `“${view.q}” için fotoğraf bulunamadı.`
+    : view.category && view.filter === 'all'
+      ? 'Bu kategoride henüz fotoğraf yok.'
+      : FILTERS.find(([key]) => key === view.filter)?.[2]
+  const sortName = categories.find((c) => c.id === sortCat)?.name
 
   return (
     <div className="galeri">
-      {/* Galeri edits Turkish texts only; the content-language switcher would suggest otherwise. */}
+      {/* Fotoğraflar edits Turkish texts only; the content-language switcher would suggest otherwise. */}
       <style>{'.localizer{display:none}'}</style>
-      <h1 className="galeri__title">Galeri</h1>
+      <h1 className="galeri__title">Fotoğraflar</h1>
 
-      <div className="galeri__pickers">
-        <label className="galeri__field">
-          <span>Kategori</span>
-          <select value={category ?? ''} onChange={(e) => choose({ category: Number(e.target.value), project })}>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="galeri__field">
-          <span>Proje (isteğe bağlı)</span>
-          <select value={project ?? ''} onChange={(e) => choose({ category, project: e.target.value ? Number(e.target.value) : undefined })}>
-            <option value="">Proje yok</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
+      {categories.length ? (
+        <>
+          <div className="galeri__pickers">
+            <label className="galeri__field">
+              <span>Yeni fotoğrafların kategorisi</span>
+              <select value={category ?? ''} onChange={(e) => choose({ category: Number(e.target.value), project })}>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="galeri__field">
+              <span>Proje (isteğe bağlı)</span>
+              <select value={project ?? ''} onChange={(e) => choose({ category, project: e.target.value ? Number(e.target.value) : undefined })}>
+                <option value="">Proje yok</option>
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
 
-      {/* Payload's checkbox: same look as the Görseller form, and custom.scss gives it the 48px tap area. */}
-      <div className="galeri__check">
-        <CheckboxInput id="galeri-skip-watermark" checked={skipWatermark} onToggle={(e) => setSkipWatermark(e.target.checked)} label="Filigran ekleme" />
-        <small>İşaretliyken yüklenen fotoğraflara &quot;kefkenahsap.com&quot; yazısı basılmaz.</small>
-      </div>
+          {/* Payload's checkbox: same look as the Görseller form, and custom.scss gives it the 48px tap area. */}
+          <div className="galeri__check">
+            <CheckboxInput id="galeri-skip-watermark" checked={skipWatermark} onToggle={(e) => setSkipWatermark(e.target.checked)} label="Filigran ekleme" />
+            <small>İşaretliyken yüklenen fotoğraflara &quot;kefkenahsap.com&quot; yazısı basılmaz.</small>
+          </div>
 
-      <label className="galeri__add">
-        <input
-          type="file"
-          accept="image/*"
-          multiple
-          onChange={(e) => {
-            void upload(e.target.files)
-            e.target.value = ''
-          }}
-        />
-        <span aria-hidden="true">＋</span> Fotoğraf ekle
-      </label>
+          <label className="galeri__add">
+            <input
+              type="file"
+              accept="image/*"
+              multiple
+              onChange={(e) => {
+                void upload(e.target.files)
+                e.target.value = ''
+              }}
+            />
+            <span aria-hidden="true">＋</span> Fotoğraf ekle
+          </label>
+        </>
+      ) : (
+        <p className="galeri__note">
+          Fotoğraf eklemek için önce bir kategori oluşturun. <Link href="/admin/collections/categories/create">Kategori ekle</Link>
+        </p>
+      )}
 
       {/* Always mounted so screen readers announce updates. */}
       <section className="galeri__queue" aria-live="polite" aria-label="Yükleme durumu">
@@ -397,7 +463,7 @@ export function GaleriClient({ aiEnabled, categories, projects, tags }: { aiEnab
           <>
             {doneCount > 0 && (
               <p className="galeri__queue-ok">
-                {doneCount} fotoğraf yüklendi. <span>Yayına almak için “Onay bekliyor” listesinden onaylayın.</span>
+                {doneCount} fotoğraf yüklendi. <span>Sitede görünmesi için “Onay bekleyen” listesinden onaylayın.</span>
               </p>
             )}
             <ul>
@@ -419,8 +485,8 @@ export function GaleriClient({ aiEnabled, categories, projects, tags }: { aiEnab
                     type="button"
                     className="galeri__btn galeri__btn--primary"
                     onClick={() => {
-                      showFilter('pending')
-                      setSorting(false)
+                      setView((v) => ({ ...v, filter: 'pending' }))
+                      setSortCat(null)
                       setQueue([])
                     }}
                   >
@@ -437,47 +503,24 @@ export function GaleriClient({ aiEnabled, categories, projects, tags }: { aiEnab
       </section>
 
       {loadError && <p className="galeri__error">{loadError}</p>}
-      {loading && <p className="galeri__note">Fotoğraflar yükleniyor…</p>}
-      {isTruncated(items.length) && <p className="galeri__note">Yalnızca ilk {MEDIA_LIMIT} fotoğraf listeleniyor.</p>}
-      {!loading && !loadError && items.length === 0 && <p className="galeri__note">Bu kategoride henüz fotoğraf yok.</p>}
 
-      {items.length > 0 && !sorting && (
-        <div className="galeri__toolbar">
-          <div className="galeri__chips" role="group" aria-label="Duruma göre göster">
-            {FILTERS.map(([key, label]) => (
-              <button key={key} type="button" className="galeri__chip" aria-pressed={filter === key} onClick={() => showFilter(key)}>
-                {label} <span className="galeri__count">{counts[key]}</span>
-              </button>
-            ))}
-          </div>
-          {items.length > 1 && (
-            <button type="button" className="galeri__btn galeri__sort-toggle" onClick={() => setSorting(true)}>
-              Sırala
-            </button>
-          )}
-        </div>
-      )}
-
-      {sorting ? (
+      {sortCat ? (
         <section className="galeri__sorting" aria-labelledby="galeri-sort-title">
           <div className="galeri__toolbar">
             <h2 id="galeri-sort-title" className="galeri__subtitle">
-              Sıralama
+              Sıralama: {sortName}
             </h2>
-            <button type="button" className="galeri__btn galeri__btn--primary galeri__sort-toggle" onClick={() => setSorting(false)}>
+            <button type="button" className="galeri__btn galeri__btn--primary galeri__sort-toggle" onClick={endSort}>
               Bitti
             </button>
           </div>
-          <p className="galeri__note">
-            Fotoğraflar sitede bu sırayla görünür. Her değişiklik hemen kaydedilir.
-            {truncated && ` Liste ilk ${MEDIA_LIMIT} fotoğrafı gösterdiği için “En sona” kapalı.`}
-          </p>
+          <p className="galeri__note">Fotoğraflar kategori sayfasında bu sırayla görünür. Her değişiklik hemen kaydedilir.</p>
           <ol className="galeri__sortlist">
-            {items.map((m, i) => {
+            {sortItems.map((m, i) => {
               const label = nameOf(m)
               const badge = mediaBadge(m, now, aiEnabled)
               const src = m.sizes?.w320?.url || m.url || ''
-              const last = items.length - 1
+              const last = sortItems.length - 1
               return (
                 <li key={m.id} className="galeri__row" data-id={m.id} {...dragProps(m, i)}>
                   {src ? <img src={src} alt="" loading="lazy" decoding="async" /> : <span className="galeri__row-blank" />}
@@ -499,14 +542,7 @@ export function GaleriClient({ aiEnabled, categories, projects, tags }: { aiEnab
                     <button type="button" className="galeri__btn galeri__btn--icon" aria-disabled={i === last || moving} onClick={() => void move(i, i + 1)} aria-label={`${label}: aşağı taşı`}>
                       ↓
                     </button>
-                    <button
-                      type="button"
-                      className="galeri__btn"
-                      // Truncated list: its last row is not the category's last photo.
-                      aria-disabled={i === last || moving || truncated}
-                      onClick={() => !truncated && void move(i, last)}
-                      aria-label={`En sona al: ${label}`}
-                    >
+                    <button type="button" className="galeri__btn" aria-disabled={i === last || moving} onClick={() => void move(i, last)} aria-label={`En sona al: ${label}`}>
                       En sona
                     </button>
                   </div>
@@ -522,21 +558,84 @@ export function GaleriClient({ aiEnabled, categories, projects, tags }: { aiEnab
         </section>
       ) : (
         <>
-          {items.length > 0 && visible.length === 0 && (
+          <form
+            className="galeri__search"
+            role="search"
+            onSubmit={(e) => {
+              e.preventDefault()
+              setView((v) => ({ ...v, q: query.trim() }))
+            }}
+          >
+            <label className="galeri__field">
+              <span>Fotoğraf ara</span>
+              <input type="search" value={query} placeholder="Ara: deck, pergola, Bebek…" onChange={(e) => setQuery(e.target.value)} />
+            </label>
+            <button type="submit" className="galeri__btn">
+              Ara
+            </button>
+          </form>
+
+          <div className="galeri__toolbar">
+            <div className="galeri__chips" role="group" aria-label="Duruma göre göster">
+              {FILTERS.map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  className="galeri__chip"
+                  aria-pressed={view.filter === key}
+                  onClick={() => setView((v) => ({ ...v, filter: key, category: key === 'uncategorized' ? undefined : v.category }))}
+                >
+                  {label} {counts && <span className="galeri__count">{counts[key]}</span>}
+                </button>
+              ))}
+            </div>
+            <label className="galeri__field galeri__filter-category">
+              <span>Kategori</span>
+              <select
+                value={view.category ?? ''}
+                onChange={(e) => {
+                  const next = e.target.value ? Number(e.target.value) : undefined
+                  setView((v) => ({ ...v, category: next, filter: next && v.filter === 'uncategorized' ? 'all' : v.filter }))
+                  // Looking at a category: new photos go there too.
+                  if (next) choose({ category: next, project })
+                }}
+              >
+                <option value="">Tümü</option>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          {loading && <p className="galeri__note">Fotoğraflar yükleniyor…</p>}
+          {!loading && !loadError && items.length === 0 && (
             <div className="galeri__empty">
-              <p className="galeri__note">{FILTERS.find(([key]) => key === filter)?.[2]}</p>
-              <button type="button" className="galeri__btn" onClick={() => showFilter('all')}>
-                Tüm fotoğrafları göster
-              </button>
+              <p className="galeri__note">{emptyText}</p>
+              {filtered && (
+                <button
+                  type="button"
+                  className="galeri__btn"
+                  onClick={() => {
+                    setQuery('')
+                    setView({ filter: 'all', q: '' })
+                  }}
+                >
+                  Tüm fotoğrafları göster
+                </button>
+              )}
             </div>
           )}
           <ol className="galeri__grid">
-            {visible.map(({ m, i }) => {
+            {items.map((m) => {
               const badge = mediaBadge(m, now, aiEnabled)
               const src = m.sizes?.w640?.url || m.url || ''
               const label = nameOf(m)
+              const cat = typeof m.category === 'number' ? m.category : m.category?.id
               return (
-                <li key={m.id} className="galeri__card" data-id={m.id} {...dragProps(m, i)}>
+                <li key={m.id} className="galeri__card" data-id={m.id}>
                   <button
                     type="button"
                     className="galeri__thumb"
@@ -591,10 +690,11 @@ export function GaleriClient({ aiEnabled, categories, projects, tags }: { aiEnab
                     />
                   )}
 
+                  {/* #284: one primary action; the rest sit under "Daha fazla". No Sil here: it comes with #286. */}
                   <div className="galeri__actions">
                     {aiStalled(m, now, aiEnabled) && (
                       <button type="button" className="galeri__btn" disabled={busy === m.id} onClick={() => void retryAi(m.id)}>
-                        {busy === m.id ? 'Sıraya alınıyor…' : 'AI önerisini yeniden dene'}
+                        {busy === m.id ? 'Sıraya alınıyor…' : 'Tekrar dene'}
                       </button>
                     )}
                     {m.status !== 'approved' && (
@@ -607,44 +707,57 @@ export function GaleriClient({ aiEnabled, categories, projects, tags }: { aiEnab
                         Onayla
                       </button>
                     )}
-                    {m.status !== 'hidden' && (
-                      <button type="button" className="galeri__btn" disabled={busy === m.id} onClick={() => void patch(m.id, { status: 'hidden' })}>
-                        Gizle
-                      </button>
-                    )}
-                    <Link className="galeri__btn" href={`/admin/collections/media/${m.id}`}>
-                      Düzenle
-                    </Link>
-                    <a className="galeri__btn" href={mediaDownloadHref(m.id)} download aria-label={`İndir: ${label}`}>
-                      İndir
-                    </a>
-                    {canMove && (
-                      <>
-                        <button
-                          type="button"
-                          className="galeri__btn galeri__btn--icon"
-                          aria-disabled={i === 0 || moving}
-                          onClick={() => void move(i, i - 1)}
-                          aria-label={`${label}: yukarı taşı`}
-                        >
-                          ↑
-                        </button>
-                        <button
-                          type="button"
-                          className="galeri__btn galeri__btn--icon"
-                          aria-disabled={i === items.length - 1 || moving}
-                          onClick={() => void move(i, i + 1)}
-                          aria-label={`${label}: aşağı taşı`}
-                        >
-                          ↓
-                        </button>
-                      </>
-                    )}
+                    <Popup
+                      className="galeri__more"
+                      buttonClassName="galeri__btn"
+                      button="Daha fazla"
+                      horizontalAlign="right"
+                      size="fit-content"
+                      render={({ close }) => (
+                        <PopupList.ButtonGroup className="galeri__menu">
+                          {m.status !== 'hidden' && (
+                            <PopupList.Button
+                              onClick={() => {
+                                close()
+                                void patch(m.id, { status: 'hidden' })
+                              }}
+                            >
+                              Gizle
+                            </PopupList.Button>
+                          )}
+                          <PopupList.Button href={`/admin/collections/media/${m.id}`}>Düzenle</PopupList.Button>
+                          {/* A plain link: PopupList.Button's next/link would route the attachment client-side. */}
+                          <a className="popup-button-list__button" href={mediaDownloadHref(m.id)} download onClick={close}>
+                            İndir
+                          </a>
+                          {cat && (
+                            <PopupList.Button
+                              onClick={() => {
+                                close()
+                                void startSort(cat)
+                              }}
+                            >
+                              Sırala
+                            </PopupList.Button>
+                          )}
+                        </PopupList.ButtonGroup>
+                      )}
+                    />
                   </div>
                 </li>
               )
             })}
           </ol>
+          {hasMore && (
+            <button type="button" className="galeri__btn galeri__more-btn" disabled={loadingMore} onClick={() => void showMore()}>
+              {loadingMore ? 'Yükleniyor…' : 'Daha fazla göster'}
+            </button>
+          )}
+          {counts && items.length > 0 && (
+            <p className="galeri__note galeri__shown">
+              {items.length} / {Math.max(counts[view.filter], items.length)} fotoğraf gösteriliyor
+            </p>
+          )}
         </>
       )}
     </div>
@@ -660,13 +773,13 @@ function AiFacts({ review }: { review: ReturnType<typeof aiReview> }) {
       {review.doubtful && (
         <p className="galeri__ai-flag">
           <strong>Kontrol edin:</strong>{' '}
-          {[low && 'AI bu fotoğraftan emin değil.', review.categoryAgrees === false && 'Fotoğraf bu kategoriye uymuyor olabilir.'].filter(Boolean).join(' ')}
+          {[low && 'Yapay zekâ bu fotoğraftan emin değil.', review.categoryAgrees === false && 'Fotoğraf bu kategoriye uymuyor olabilir.'].filter(Boolean).join(' ')}
         </p>
       )}
       <dl className="galeri__ai-facts">
         {review.confidence !== undefined && (
           <div>
-            <dt>AI güveni:</dt>
+            <dt>Yapay zekâ güveni:</dt>
             <dd>
               {percent.format(review.confidence)}
               {low && ' (düşük)'}

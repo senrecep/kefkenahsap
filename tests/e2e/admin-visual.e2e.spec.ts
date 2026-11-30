@@ -84,10 +84,14 @@ test.describe('admin visual: tap areas grow invisibly', () => {
           }
 
           await p.goto('/admin/galeri')
-          await p.getByLabel('Kategori').selectOption({ label: category })
+          await p.getByRole('combobox', { name: 'Kategori', exact: true }).selectOption({ label: category })
           await expect(p.locator('.galeri__card')).toHaveCount(2)
           await expectClean(p, at('Galeri'))
-          await p.getByRole('button', { name: 'Sırala', exact: true }).click()
+          // #284: the card's "Daha fazla" menu (Payload Popup), then Sırala from it.
+          await p.locator('.galeri__card').first().getByRole('button', { name: 'Daha fazla' }).click()
+          await expect(p.locator('.galeri__menu:visible')).toBeVisible()
+          await expectClean(p, at('Fotoğraflar menu'))
+          await p.locator('.galeri__menu:visible').getByRole('button', { name: 'Sırala' }).click()
           await expect(p.locator('.galeri__row')).toHaveCount(2)
           await expectClean(p, at('Galeri sorting'))
 
