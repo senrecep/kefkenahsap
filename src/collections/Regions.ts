@@ -3,6 +3,7 @@ import type { CollectionConfig } from 'payload'
 import { hiddenFromEditor, isStaff, publishedOrStaff } from '@/access'
 import { editorPublishesDefaultLocaleOnly } from '@/access/publish'
 import { slugFrom, validSlug } from '@/hooks/slug'
+import { i18nSyncField, keepI18nSync, queueTranslateDoc } from '@/hooks/autoTranslate'
 import { revalidateAfterChange, revalidateAfterDelete } from '@/hooks/revalidate'
 
 /**
@@ -29,10 +30,11 @@ export const Regions: CollectionConfig = {
       },
     },
   },
-  hooks: { beforeOperation: [editorPublishesDefaultLocaleOnly], afterChange: [revalidateAfterChange('regions')], afterDelete: [revalidateAfterDelete('regions')] },
+  hooks: { beforeOperation: [editorPublishesDefaultLocaleOnly], beforeChange: [keepI18nSync], afterChange: [revalidateAfterChange('regions'), queueTranslateDoc('regions')], afterDelete: [revalidateAfterDelete('regions')] },
   access: { read: publishedOrStaff, create: isStaff, update: isStaff, delete: isStaff },
   versions: { drafts: true },
   fields: [
+    i18nSyncField,
     { name: 'name', type: 'text', localized: true, required: true, label: 'Bölge adı' },
     {
       name: 'slug',

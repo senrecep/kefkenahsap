@@ -85,6 +85,24 @@ describe('publish one language', () => {
   })
 })
 
+describe('publish one language: auto translation (#303)', () => {
+  it('publishing TR after the translateDoc job leaves its EN draft unpublished', async () => {
+    await payload.updateGlobal({ slug: 'aiSettings', data: { enabled: true } }) // the hook queues only with AI on
+    const g = await payload.create({ collection: 'guides', locale: 'tr', data: { title: `Otomatik ${stamp}`, _status: 'published' } })
+    ids.push(g.id)
+    const { docs } = await payload.find({ collection: 'payload-jobs', where: { taskSlug: { equals: 'translateDoc' } }, sort: '-createdAt', limit: 500, depth: 0 })
+    const job = docs.find((j) => !j.completedAt && (j.input as { id?: string }).id === String(g.id))
+    expect(job).toBeDefined()
+    await payload.jobs.runByID({ id: job!.id })
+    expect((await read(g.id, 'en', true)).title).toBe(`[EN] Otomatik ${stamp}`)
+
+    await payload.update({ collection: 'guides', id: g.id, locale: 'tr', publishSpecificLocale: 'tr', data: { excerpt: 'Yayın', _status: 'published' } })
+
+    expect((await read(g.id, 'en', false)).title ?? null).toBeNull()
+    expect((await read(g.id, 'en', true)).title).toBe(`[EN] Otomatik ${stamp}`)
+  })
+})
+
 describe('publish one language: the edges', () => {
   it('a live EN with a newer EN draft: publishing TR keeps the live EN text, the draft stays a draft', async () => {
     const g = await payload.create({

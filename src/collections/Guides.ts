@@ -4,6 +4,7 @@ import type { Block, CollectionConfig } from 'payload'
 import { isStaff, publishedOrStaff } from '@/access'
 import { editorPublishesDefaultLocaleOnly } from '@/access/publish'
 import { slugFrom, validSlug } from '@/hooks/slug'
+import { i18nSyncField, keepI18nSync, queueTranslateDoc } from '@/hooks/autoTranslate'
 import { revalidateAfterChange, revalidateAfterDelete } from '@/hooks/revalidate'
 import { type Locale, routing } from '@/i18n/routing'
 import { aiDraftField, aiTranslateField, localeStatusField } from './aiFields'
@@ -47,10 +48,11 @@ export const Guides: CollectionConfig = {
       },
     },
   },
-  hooks: { beforeOperation: [editorPublishesDefaultLocaleOnly], afterChange: [revalidateAfterChange('guides')], afterDelete: [revalidateAfterDelete('guides')] },
+  hooks: { beforeOperation: [editorPublishesDefaultLocaleOnly], beforeChange: [keepI18nSync], afterChange: [revalidateAfterChange('guides'), queueTranslateDoc('guides')], afterDelete: [revalidateAfterDelete('guides')] },
   access: { read: publishedOrStaff, create: isStaff, update: isStaff, delete: isStaff },
   versions: { drafts: true },
   fields: [
+    i18nSyncField,
     { name: 'title', type: 'text', localized: true, required: true, label: 'Başlık' },
     localeStatusField,
     aiTranslateField,

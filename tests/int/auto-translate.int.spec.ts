@@ -1,0 +1,162 @@
+// #303 (decision 80): a TR save queues translateDoc, which writes the other locales as DRAFT versions only (fake model).
+// Hand-edited locales are kept, an unchanged TR text costs nothing, the job's own writes never queue another job, the
+// Homepage is never written, and "Çevirisi bekleyenler" counts what the admin still has to publish.
+import { createLocalReq, getPayload, type Payload } from 'payload'
+import { Result } from 'tsentials/result'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+
+import { fakeCalls } from '@/ai/fake'
+import { syncDocLocales } from '@/ai/translate/doc'
+import { pendingTranslations } from '@/ai/translate/pending'
+import { routing } from '@/i18n/routing'
+
+let payload: Payload
+const stamp = Date.now()
+const tr = routing.defaultLocale
+const targets = routing.locales.filter((l) => l !== tr)
+const en = targets[0]!
+const tag = (l: string, t: string) => `[${l.toUpperCase()}] ${t}`
+const cleanup: { collection: 'guides' | 'regions' | 'ai-usage'; id: number }[] = []
+
+beforeAll(async () => {
+  const { default: config } = await import('@/payload.config')
+  payload = await getPayload({ config: await config })
+  await payload.updateGlobal({ slug: 'aiSettings', data: { monthlyBudgetUsd: 1000, translate: [], glossary: [], enabled: true } })
+})
+afterAll(async () => {
+  const usage = await payload.find({ collection: 'ai-usage', where: { docRef: { contains: 'guides:' } }, pagination: false, depth: 0 })
+  for (const c of [...cleanup.reverse(), ...usage.docs.map((d) => ({ collection: 'ai-usage' as const, id: d.id }))])
+    await payload.delete({ collection: c.collection, id: c.id }).catch(() => {})
+  await payload.updateGlobal({ slug: 'aiSettings', data: { monthlyBudgetUsd: 10 } })
+})
+
+/** Unfinished translateDoc jobs of one document. */
+async function openJobs(collection: string, id: number | string) {
+  const { docs } = await payload.find({ collection: 'payload-jobs', where: { taskSlug: { equals: 'translateDoc' } }, sort: '-createdAt', limit: 500, depth: 0 })
+  return docs.filter((j) => {
+    const input = j.input as { collection?: string; id?: string }
+    return !j.completedAt && input.collection === collection && input.id === String(id)
+  })
+}
+async function runQueued(collection: string, id: number) {
+  const jobs = await openJobs(collection, id)
+  expect(jobs).toHaveLength(1)
+  await payload.jobs.runByID({ id: jobs[0]!.id })
+}
+const read = (id: number, locale: string, draft: boolean) =>
+  payload.findByID({ collection: 'guides', id, locale: locale as 'tr', fallbackLocale: false, draft, depth: 0 })
+
+async function newGuide(extra: Record<string, unknown> = {}) {
+  const g = await payload.create({
+    collection: 'guides',
+    locale: tr,
+    data: { title: `Deck bakımı ${stamp}-${cleanup.length}`, excerpt: 'Yılda bir yağlayın.', faq: [{ q: 'Ne sıklıkla?', a: 'Yılda bir.' }], _status: 'published', ...extra },
+  })
+  cleanup.push({ collection: 'guides', id: g.id })
+  return g
+}
+
+describe('translateDoc (#303)', () => {
+  it('a TR save writes every other active locale as a draft; the public read of those locales does not change', async () => {
+    const g = await newGuide()
+    await runQueued('guides', g.id)
+
+    for (const l of targets) {
+      const draft = await read(g.id, l, true)
+      expect(draft._status).toBe('draft')
+      expect(draft.title).toBe(tag(l, g.title))
+      expect(draft.excerpt).toBe(tag(l, 'Yılda bir yağlayın.'))
+      expect(draft.faq?.map(({ q, a }) => [q, a])).toEqual([[tag(l, 'Ne sıklıkla?'), tag(l, 'Yılda bir.')]])
+    }
+    const pub = await payload.find({ collection: 'guides', locale: en, fallbackLocale: false, draft: false, overrideAccess: false, depth: 0, where: { id: { equals: g.id } } })
+    expect(pub.docs[0]?.title ?? null).toBeNull()
+    expect((await read(g.id, tr, false)).title).toBe(g.title)
+  })
+
+  it("the job's own writes never queue another job (context.skipTranslate)", async () => {
+    const g = await newGuide()
+    await runQueued('guides', g.id)
+    expect(await openJobs('guides', g.id)).toHaveLength(0)
+  })
+
+  it('saves outside TR, saves that change no translated field and AI-off saves queue nothing', async () => {
+    const g = await newGuide()
+    await runQueued('guides', g.id)
+    await payload.update({ collection: 'guides', id: g.id, locale: en, draft: true, data: { title: `Deck care by hand ${stamp}` } })
+    await payload.update({ collection: 'guides', id: g.id, locale: tr, draft: true, data: { showAuthor: true } })
+    expect(await openJobs('guides', g.id)).toHaveLength(0)
+
+    await payload.updateGlobal({ slug: 'aiSettings', data: { enabled: false } })
+    await payload.update({ collection: 'guides', id: g.id, locale: tr, draft: true, data: { excerpt: 'AI kapalıyken.' } })
+    await payload.updateGlobal({ slug: 'aiSettings', data: { enabled: true } })
+    expect(await openJobs('guides', g.id)).toHaveLength(0)
+  })
+
+  it('a hand-edited locale is never overwritten; AI fields (FAQ rows too) follow the next TR edit', async () => {
+    const g = await newGuide()
+    await runQueued('guides', g.id)
+    await payload.update({ collection: 'guides', id: g.id, locale: en, draft: true, data: { title: `Deck care by hand ${stamp}` } })
+
+    await payload.update({ collection: 'guides', id: g.id, locale: tr, draft: true, data: { title: `Yeni başlık ${stamp}`, faq: [{ q: 'Ne zaman?', a: 'İlkbaharda.' }] } })
+    await runQueued('guides', g.id)
+
+    const doc = await read(g.id, en, true)
+    expect(doc.title).toBe(`Deck care by hand ${stamp}`)
+    expect(doc.excerpt).toBe(tag(en, 'Yılda bir yağlayın.'))
+    expect(doc.faq?.map(({ q, a }) => [q, a])).toEqual([[tag(en, 'Ne zaman?'), tag(en, 'İlkbaharda.')]])
+    for (const l of targets.slice(1)) expect((await read(g.id, l, true)).title).toBe(tag(l, `Yeni başlık ${stamp}`))
+  })
+
+  it('an unchanged TR text never reaches the model (provenance hash)', async () => {
+    const g = await newGuide()
+    await runQueued('guides', g.id)
+    const calls = fakeCalls.length
+    const r = await syncDocLocales({ payload, req: await createLocalReq({}, payload), collection: 'guides', id: g.id })
+    expect(Result.isSuccess(r) && r.value.locales).toEqual([])
+    expect(fakeCalls.length).toBe(calls)
+  })
+
+  it('a stale admin form (resubmitting the hidden i18nSync it loaded) does not wipe the provenance', async () => {
+    const g = await newGuide()
+    await runQueued('guides', g.id)
+    await payload.update({ collection: 'guides', id: g.id, locale: tr, draft: true, data: { excerpt: 'Yeni giriş.', i18nSync: null } as never })
+    await runQueued('guides', g.id)
+    expect((await read(g.id, en, true)).excerpt).toBe(tag(en, 'Yeni giriş.'))
+  })
+
+  it('regions are translated too (name + body)', async () => {
+    const r = await payload.create({ collection: 'regions', locale: tr, data: { name: `Sarıyer ${stamp}` } })
+    cleanup.push({ collection: 'regions', id: r.id })
+    await runQueued('regions', r.id)
+    const draft = await payload.findByID({ collection: 'regions', id: r.id, locale: en, fallbackLocale: false, draft: true, depth: 0 })
+    expect(draft.name).toBe(tag(en, `Sarıyer ${stamp}`))
+  })
+})
+
+describe('the Homepage is never auto-translated', () => {
+  it('a translateDoc job aimed at it refuses without writing (the Homepage has no translate hook)', async () => {
+    const before = await payload.findGlobal({ slug: 'homepage', locale: 'all', draft: true, depth: 0 })
+    const r = await syncDocLocales({ payload, req: await createLocalReq({}, payload), collection: 'homepage', id: 1 })
+    expect(Result.isFailure(r) && r.errors[0]?.code).toBe('Translate.NotTranslatable')
+    const job = await payload.jobs.queue({ task: 'translateDoc', input: { collection: 'homepage', id: '1' } })
+    await payload.jobs.runByID({ id: job.id })
+    expect(await payload.findGlobal({ slug: 'homepage', locale: 'all', draft: true, depth: 0 })).toEqual(before)
+  })
+})
+
+describe('Çevirisi bekleyenler (#303)', () => {
+  it('lists each document with the locales the AI drafted and nobody published yet', async () => {
+    const g = await newGuide()
+    await runQueued('guides', g.id)
+    const mine = async () => {
+      const r = await pendingTranslations(payload)
+      expect(r.ok).toBe(true)
+      return r.ok ? r.value.filter((p) => p.collection === 'guides' && p.id === g.id) : []
+    }
+    expect(await mine()).toEqual([{ collection: 'guides', id: g.id, title: g.title, locales: targets }])
+
+    // The admin publishes EN as it is: EN no longer waits, the others still do.
+    await payload.update({ collection: 'guides', id: g.id, locale: en, publishSpecificLocale: en, data: { _status: 'published' } })
+    expect((await mine())[0]?.locales).toEqual(targets.slice(1))
+  })
+})

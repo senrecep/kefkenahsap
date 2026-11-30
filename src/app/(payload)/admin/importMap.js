@@ -40,6 +40,7 @@ import { ModelChainField as ModelChainField_d77a712d1bedd37370d3a63d45d5b63e } f
 import { Icon as Icon_81fda60f3e3709e861f40982a767707d } from '../../../components/admin/Brand'
 import { Logo as Logo_81fda60f3e3709e861f40982a767707d } from '../../../components/admin/Brand'
 import { EditorHome as EditorHome_426da62a07fcd76c5a00429d8532f993 } from '../../../components/admin/EditorHome'
+import { TranslationsPending as TranslationsPending_d5ca81d43148d8d103f798be969d9270 } from '../../../components/admin/TranslationsPending'
 import { GaleriNavLink as GaleriNavLink_8811e78826f3066716fd0c6422330b03 } from '../../../components/admin/GaleriNavLink'
 import { GaleriView as GaleriView_fcbc911e12e1a7ce03b1876ece917f94 } from '../../../components/admin/GaleriView'
 import { CollectionCards as CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1 } from '@payloadcms/next/rsc'
@@ -89,6 +90,7 @@ export const importMap = {
   "/components/admin/Brand#Icon": Icon_81fda60f3e3709e861f40982a767707d,
   "/components/admin/Brand#Logo": Logo_81fda60f3e3709e861f40982a767707d,
   "/components/admin/EditorHome#EditorHome": EditorHome_426da62a07fcd76c5a00429d8532f993,
+  "/components/admin/TranslationsPending#TranslationsPending": TranslationsPending_d5ca81d43148d8d103f798be969d9270,
   "/components/admin/GaleriNavLink#GaleriNavLink": GaleriNavLink_8811e78826f3066716fd0c6422330b03,
   "/components/admin/GaleriView#GaleriView": GaleriView_fcbc911e12e1a7ce03b1876ece917f94,
   "@payloadcms/next/rsc#CollectionCards": CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1,

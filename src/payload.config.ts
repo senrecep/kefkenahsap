@@ -25,6 +25,7 @@ import { startJobKick } from './jobs/kick'
 import { releaseStuckJobs } from './jobs/releaseStuck'
 import { releaseStuckReservations } from './ai/reserve'
 import { translateMediaTask } from './jobs/translateMedia'
+import { translateDocTask } from './jobs/translateDoc'
 import { seoRenameTask } from './jobs/seoRename'
 import { AiUsage } from './collections/AiUsage'
 import { AiSettings } from './globals/AiSettings'
@@ -67,7 +68,7 @@ export default buildConfig({
     },
     components: {
       graphics: { Logo: '/components/admin/Brand#Logo', Icon: '/components/admin/Brand#Icon' },
-      beforeDashboard: ['/components/admin/EditorHome#EditorHome'],
+      beforeDashboard: ['/components/admin/EditorHome#EditorHome', '/components/admin/TranslationsPending#TranslationsPending'],
       beforeNavLinks: ['/components/admin/GaleriNavLink#GaleriNavLink'],
       views: {
         galeri: { Component: '/components/admin/GaleriView#GaleriView', path: '/galeri' },
@@ -157,7 +158,7 @@ export default buildConfig({
     if (expired) payload.logger.warn(`ai: closed ${expired} expired budget reservation(s)`)
   },
   jobs: {
-    tasks: [purgeExpiredLeads, tagImageTask, translateMediaTask, seoRenameTask],
+    tasks: [purgeExpiredLeads, tagImageTask, translateMediaTask, translateDocTask, seoRenameTask],
     // #272: no Payload crons. This hook only starts the in-process job kick (src/jobs/kick.ts): handleSchedules, then each
     // queue with its own limit, every 10 s. Payload calls it exactly where it would
     // start its crons (first admin/REST request after a start; not next build, migrations or scripts). Assumes one app replica (docs/RUNBOOK.md).

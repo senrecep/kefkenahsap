@@ -4,6 +4,7 @@ import { isStaff, publishedOrStaff } from '@/access'
 import { editorPublishesDefaultLocaleOnly } from '@/access/publish'
 import { slugFrom, validSlug } from '@/hooks/slug'
 import { RESERVED_CATEGORY_SLUGS } from '@/lib/slug'
+import { i18nSyncField, keepI18nSync, queueTranslateDoc } from '@/hooks/autoTranslate'
 import { revalidateAfterChange, revalidateAfterDelete } from '@/hooks/revalidate'
 import { aiTranslateField, localeStatusField } from './aiFields'
 import { seoField } from './seoField'
@@ -24,11 +25,12 @@ export const Categories: CollectionConfig = {
         `${process.env.NEXT_PUBLIC_SITE_URL}/${locale?.code ?? 'tr'}/${data?.slug ?? ''}?preview=1`,
     },
   },
-  hooks: { beforeOperation: [editorPublishesDefaultLocaleOnly], afterChange: [revalidateAfterChange('categories', 'media')], afterDelete: [revalidateAfterDelete('categories', 'media')] },
+  hooks: { beforeOperation: [editorPublishesDefaultLocaleOnly], beforeChange: [keepI18nSync], afterChange: [revalidateAfterChange('categories', 'media'), queueTranslateDoc('categories')], afterDelete: [revalidateAfterDelete('categories', 'media')] },
   access: { read: publishedOrStaff, create: isStaff, update: isStaff, delete: isStaff },
   orderable: true,
   versions: { drafts: true },
   fields: [
+    i18nSyncField,
     { name: 'name', type: 'text', localized: true, required: true, label: 'Ad' },
     localeStatusField,
     aiTranslateField,
