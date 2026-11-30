@@ -3,7 +3,10 @@ import { Err, ErrorMetadata, type AppError } from 'tsentials/errors'
 import { Result } from 'tsentials/result'
 import type { z } from 'zod'
 
-export type Attempt = { model: string; ok: boolean; error?: string; costUsd: number }
+import { repairJson } from './repair'
+
+/** `repaired`: the answer failed the schema as sent and passed after the JSON repair pass (#270). */
+export type Attempt = { model: string; ok: boolean; repaired?: true; error?: string; costUsd: number }
 export type StructuredRun<T> = {
   output: T
   model: string
@@ -94,6 +97,12 @@ export async function runStructured<S extends z.ZodType>(args: Args<S>): Promise
       // A schema-invalid answer was generated and billed: its usage is on the error. Otherwise estimate the input.
       const usage = NoObjectGeneratedError.isInstance(err) ? err.usage : undefined
       const costUsd = usage ? estimateCost(usage.inputTokens ?? 0, usage.outputTokens ?? 0) : estimateCost(estimateInputTokens(args), 0)
+      // Repair pass: an almost-valid answer is already paid for; fixing it beats paying the next model for the same work.
+      const repaired = NoObjectGeneratedError.isInstance(err) && err.text ? repairJson(err.text, args.schema) : undefined
+      if (repaired && Result.isSuccess(repaired)) {
+        attempts.push({ model: id, ok: true, repaired: true, costUsd })
+        return Result.success({ output: repaired.value, model: id, costUsd: total(attempts), inputTokens: usage?.inputTokens, outputTokens: usage?.outputTokens, attempts })
+      }
       attempts.push({ model: id, ok: false, error: message, costUsd })
       if (APICallError.isInstance(err) && err.statusCode === 402) return failed('AI.PaymentRequired', 'OpenRouter credit exhausted (402)', attempts)
     }

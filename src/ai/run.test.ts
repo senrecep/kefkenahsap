@@ -87,3 +87,31 @@ describe('runStructured', () => {
     expect(Result.isFailure(r) && failureUsage(r.errors).costUsd).toBeCloseTo(100 * 3e-6, 10) // ceil(400/4) tokens
   })
 })
+
+describe('runStructured repair pass (#270)', () => {
+  it("repairs the first model's broken JSON and never calls the second model", async () => {
+    const b = reply('{"title":"b"}')
+    const models: Record<string, MockLanguageModelV4> = { a: reply('```json\n{"title":"Iroko deck",'), b }
+    const r = await runStructured({ ...base, chain: ['a', 'b'], getModel: (id) => models[id]! })
+    expect(Result.isSuccess(r)).toBe(true)
+    if (Result.isSuccess(r)) {
+      expect(r.value.output).toEqual({ title: 'Iroko deck' })
+      expect(r.value.model).toBe('a')
+      // The broken answer is billed like any other: 100 in × $3/M + 20 out × $15/M = 0.0006.
+      expect(r.value.attempts).toEqual([{ model: 'a', ok: true, repaired: true, costUsd: expect.closeTo(0.0006, 10) }])
+      expect(r.value.inputTokens).toBe(100)
+      expect(r.value.outputTokens).toBe(20)
+    }
+    expect(b.doGenerateCalls).toHaveLength(0)
+  })
+
+  it('an unrepairable answer still moves on to the next model', async () => {
+    const models: Record<string, MockLanguageModelV4> = { a: reply('{"title" "x"}'), b: reply('{"title":"ok"}') }
+    const r = await runStructured({ ...base, chain: ['a', 'b'], getModel: (id) => models[id]! })
+    expect(Result.isSuccess(r) && r.value.model).toBe('b')
+    expect(Result.isSuccess(r) && r.value.attempts.map((a) => [a.model, a.ok, a.repaired])).toEqual([
+      ['a', false, undefined],
+      ['b', true, undefined],
+    ])
+  })
+})
