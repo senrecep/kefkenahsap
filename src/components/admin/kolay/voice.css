@@ -1,0 +1,48 @@
+/* #294: mic button (surface brief §6): 56px, paper with a field-line edge; while listening a red ring and a stop icon. */
+.kp-voice {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.kp-voice__button {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  inline-size: 56px;
+  block-size: 56px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--kp-field-line);
+  border-radius: 999px;
+  background: var(--kp-white);
+  color: var(--kp-ink);
+  cursor: pointer;
+  transition: background-color 150ms ease-out, box-shadow 150ms ease-out;
+}
+
+.kp-voice__button:hover {
+  background: var(--kp-mist);
+}
+
+.kp-voice__button[aria-pressed='true'] {
+  border-color: var(--kp-error);
+  background: var(--kp-error-wash);
+  color: var(--kp-error);
+  box-shadow: 0 0 0 3px var(--kp-error);
+}
+
+.kp-voice__status {
+  font-size: 17px;
+  color: var(--kp-ink-soft);
+}
+
+.kp-voice__status--error {
+  color: var(--kp-error);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kp-voice__button {
+    transition: none;
+  }
+}
