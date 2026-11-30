@@ -14,13 +14,17 @@ import { cleanWizardGuide, usablePhotoIds } from './guide'
 import { wizardGuideBody, wizardGuideEditorConfig } from './lexical'
 import { freeSlug, guideDraftData, runErrorMessage, WIZARD_QUEUE, type GuideRunInput } from './runs'
 
+import type { AiRun } from '@/payload-types'
+
+export type WizardKind = AiRun['kind']
+
 /** Creates the `ai-runs` row (queued) and queues its job. The caller kicks the runner (kickJobs). */
-export function startGuideRun(payload: Payload, a: { userId: number; input: GuideRunInput }): Promise<Result<{ id: number }>> {
+export function startWizardRun(payload: Payload, a: { kind: WizardKind; userId: number; input: Record<string, unknown> }): Promise<Result<{ id: number }>> {
   return Result.tryAsync(
     async () => {
-      const run = await payload.create({ collection: 'ai-runs', depth: 0, data: { kind: 'wizardGuide', status: 'queued', input: a.input, user: a.userId } })
+      const run = await payload.create({ collection: 'ai-runs', depth: 0, data: { kind: a.kind, status: 'queued', input: a.input, user: a.userId } })
       // No job means no one ever moves the row on: end it failed here, so Hazırlananlar never shows it as preparing.
-      await payload.jobs.queue({ task: 'wizardGuide', queue: WIZARD_QUEUE, input: { runId: String(run.id) } }).catch(async (e: unknown) => {
+      await payload.jobs.queue({ task: a.kind, queue: WIZARD_QUEUE, input: { runId: String(run.id) } }).catch(async (e: unknown) => {
         await payload.update({ collection: 'ai-runs', id: run.id, depth: 0, data: { status: 'failed', error: runErrorMessage('AI.QueueFailed') } })
         throw e
       })
@@ -30,27 +34,44 @@ export function startGuideRun(payload: Payload, a: { userId: number; input: Guid
   )
 }
 
-const lang = routing.defaultLocale
+export const startGuideRun = (payload: Payload, a: { userId: number; input: GuideRunInput }) => startWizardRun(payload, { kind: 'wizardGuide', ...a })
+
+type Fail = (err: { code: string; description: string }, costUsd?: number) => Promise<Result<never>>
 
 /**
- * The wizardGuide job (#296): reservation → model → a new guide **draft** → run `ready`. Only a `queued` run is worked
- * on and it is marked `running` first, so a job that comes back after a crash (releaseStuckJobs) never pays twice:
- * the stuck sweep has turned its run `failed` by then (releaseStuckRuns). Every refusal ends the run `failed` with
- * Turkish text; the Result is for the log.
+ * A wizard job's frame (#296): only a `queued` run is worked on and it is marked `running` first, so a job that comes
+ * back after a crash (releaseStuckJobs) never pays twice: the stuck sweep has turned its run `failed` by then
+ * (releaseStuckRuns). Every refusal ends the run `failed` with Turkish text; the Result is for the log. A throw (DB
+ * write, converter) still ends the run failed; the job itself must not throw (it would be retried and pay again).
  */
-export async function runGuideJob(payload: Payload, runId: number, clock: DateTimeProvider): Promise<Result<{ guideId: number } | { skipped: string }>> {
+export async function wizardJob<T>(payload: Payload, runId: number, work: (run: AiRun, fail: Fail) => Promise<Result<T>>): Promise<Result<T | { skipped: string }>> {
   const run = await payload.findByID({ collection: 'ai-runs', id: runId, depth: 0, disableErrors: true })
   if (!run) return Result.success({ skipped: 'Run.NotFound' })
   if (run.status !== 'queued') return Result.success({ skipped: `Run.${run.status}` })
-  const userId = (typeof run.user === 'object' ? run.user?.id : run.user) ?? undefined
   await payload.update({ collection: 'ai-runs', id: runId, depth: 0, data: { status: 'running' } })
 
-  const fail = async (err: { code: string; description: string }, costUsd = 0) => {
+  const fail: Fail = async (err, costUsd = 0) => {
     await payload.update({ collection: 'ai-runs', id: runId, depth: 0, data: { status: 'failed', error: runErrorMessage(err.code), costUsd } })
-    return Result.failure<{ guideId: number }>(Err.failure(err.code, err.description))
+    return Result.failure(Err.failure(err.code, err.description))
   }
+  const done = await Result.tryAsync(() => work(run, fail), (e) => Err.unexpected('Run.Failed', String((e as Error)?.message ?? e).slice(0, 300)))
+  if (done.ok) return done.value
+  payload.logger.error({ err: done.errors[0]!.description, runId, kind: run.kind }, 'wizard: run failed')
+  return fail(done.errors[0]!)
+}
 
-  const work = async (): Promise<Result<{ guideId: number }>> => {
+/** The model call failed: the run ends failed with whatever it cost. */
+export const failWithCost = (fail: Fail, err: { code: string; description: string; metadata?: { get(k: string): unknown } }) => {
+  const cost = err.metadata?.get('costUsd')
+  return fail(err, typeof cost === 'number' ? cost : 0)
+}
+
+const lang = routing.defaultLocale
+
+/** The wizardGuide job (#296): reservation → model → a new guide **draft** → run `ready`. */
+export function runGuideJob(payload: Payload, runId: number, clock: DateTimeProvider): Promise<Result<{ guideId: number } | { skipped: string }>> {
+  return wizardJob(payload, runId, async (run, fail): Promise<Result<{ guideId: number }>> => {
+    const userId = (typeof run.user === 'object' ? run.user?.id : run.user) ?? undefined
     const input = run.input as GuideRunInput
     const settings = await payload.findGlobal({ slug: 'aiSettings', depth: 0 })
     // Candidates come from the server (karar 74): the requested photos that are approved and not in the trash.
@@ -87,10 +108,7 @@ export async function runGuideJob(payload: Payload, runId: number, clock: DateTi
         temperature: 0.4,
       },
     )
-    if (!result.ok) {
-      const cost = result.errors[0]!.metadata?.get('costUsd')
-      return fail(result.errors[0]!, typeof cost === 'number' ? cost : 0)
-    }
+    if (!result.ok) return failWithCost(fail, result.errors[0]!)
     const { costUsd } = result.value
     const output = cleanWizardGuide(result.value.output, offered)
     const body = wizardGuideBody(await wizardGuideEditorConfig(payload.config), output.bodyMarkdown, usable)
@@ -105,10 +123,5 @@ export async function runGuideJob(payload: Payload, runId: number, clock: DateTi
     const guide = await payload.create({ collection: 'guides', locale: lang, draft: true, depth: 0, data: guideDraftData(output, { slug, body }) as never })
     await payload.update({ collection: 'ai-runs', id: runId, depth: 0, data: { status: 'ready', resultRef: `guides:${guide.id}`, costUsd, error: null } })
     return Result.success({ guideId: guide.id })
-  }
-  // A throw (DB write, converter) still ends the run failed; the job itself must not throw (it would be retried and pay again).
-  const done = await Result.tryAsync(work, (e) => Err.unexpected('Run.Failed', String((e as Error)?.message ?? e).slice(0, 300)))
-  if (done.ok) return done.value
-  payload.logger.error({ err: done.errors[0]!.description, runId }, 'wizardGuide: run failed')
-  return fail(done.errors[0]!)
+  })
 }

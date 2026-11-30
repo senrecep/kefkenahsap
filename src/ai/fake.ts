@@ -70,6 +70,19 @@ const RESPONDERS: Partial<Record<AiTask, Responder>> = {
       _status: 'published',
     }
   },
+  // #302: ~330 words (inside 300–600 for short notes); the table row and image prove the job cleans the body, and
+  // `priceGuide`/`_status` prove the draft is built field by field.
+  draftCategory: (call) => {
+    const input = JSON.parse(userText(call)) as { name: string; notes: string[]; photos: string[] }
+    const filler = Array.from({ length: 35 }, () => 'Bu cümle kategori için hazırlanan deneme metninin bir parçasıdır.').join(' ')
+    return {
+      shortDesc: `Taslak: ${input.name}`,
+      bodyMarkdown: [`## ${input.name}`, ...input.notes, filler, '| Fiyat | 100 TL |', '![media:999999]()'].join('\n\n'),
+      faq: [{ q: `${input.name} nasıl yapılır?`, a: input.notes[0] ?? 'Notlara göre.' }],
+      priceGuide: { min: 1, max: 2 },
+      _status: 'published',
+    }
+  },
 }
 
 /** Tests only: runs before the fake answers, e.g. a person saving while the model is working (#203). */

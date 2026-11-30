@@ -14,22 +14,29 @@ export type GuideRunInput = { topic: string; notes: string[]; mediaIds: number[]
 const MAX_TOPIC = 200
 export const MAX_WIZARD_PHOTOS = 24
 
-/** POST /api/ai/runs body for a guide: a topic, optional notes (one per line, dictation is fine) and optional photo ids. */
-export function parseGuideRunInput(body: unknown): Result<GuideRunInput> {
-  const b = (body ?? {}) as { topic?: unknown; notes?: unknown; mediaIds?: unknown }
-  const topic = typeof b.topic === 'string' ? b.topic.trim() : ''
-  if (!topic) return Result.failure(Err.validation('Wizard.TopicRequired', 'topic is empty'))
-  if (topic.length > MAX_TOPIC) return Result.failure(Err.validation('Wizard.TopicTooLong', `topic over ${MAX_TOPIC}`))
-  const raw = typeof b.notes === 'string' ? b.notes : ''
+/** Optional wizard notes, one per line (dictation is fine); list markers are dropped. */
+export function wizardNotes(value: unknown): Result<string[]> {
+  const raw = typeof value === 'string' ? value : ''
   if (raw.length > MAX_NOTES_CHARS) return Result.failure(Err.validation('Draft.NotesTooLong', `notes over ${MAX_NOTES_CHARS}`))
   const notes = raw
     .split('\n')
     .map((l) => l.replace(/^\s*[-*•]\s*/, '').trim())
     .filter(Boolean)
   if (notes.length > MAX_NOTES) return Result.failure(Err.validation('Draft.NotesTooLong', `notes over ${MAX_NOTES} lines`))
+  return Result.success(notes)
+}
+
+/** POST /api/ai/runs body for a guide: a topic, optional notes (one per line, dictation is fine) and optional photo ids. */
+export function parseGuideRunInput(body: unknown): Result<GuideRunInput> {
+  const b = (body ?? {}) as { topic?: unknown; notes?: unknown; mediaIds?: unknown }
+  const topic = typeof b.topic === 'string' ? b.topic.trim() : ''
+  if (!topic) return Result.failure(Err.validation('Wizard.TopicRequired', 'topic is empty'))
+  if (topic.length > MAX_TOPIC) return Result.failure(Err.validation('Wizard.TopicTooLong', `topic over ${MAX_TOPIC}`))
+  const notes = wizardNotes(b.notes)
+  if (!notes.ok) return Result.failure(notes.errors[0]!)
   const ids = b.mediaIds === undefined ? [] : Array.isArray(b.mediaIds) ? b.mediaIds.map(positiveId) : [undefined]
   if (ids.length > MAX_WIZARD_PHOTOS || ids.some((id) => id === undefined)) return Result.failure(Err.validation('Wizard.BadRequest', 'bad mediaIds'))
-  return Result.success({ topic, notes, mediaIds: ids as number[] })
+  return Result.success({ topic, notes: notes.value, mediaIds: ids as number[] })
 }
 
 /** `base`, or `base-2`, `base-3`… whichever is not taken yet (docs/PLAN.md §15.5: a taken slug must not fail the draft). */
