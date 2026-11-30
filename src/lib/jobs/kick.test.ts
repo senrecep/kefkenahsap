@@ -54,4 +54,14 @@ describe('createKicker', () => {
     expect(onError).toHaveBeenCalledTimes(1)
     expect(round).toHaveBeenCalledTimes(2)
   })
+
+  it('keeps working when the error reporter itself throws', async () => {
+    const round = vi.fn().mockRejectedValueOnce(new Error('db down')).mockResolvedValue(undefined)
+    const kick = createKicker(round, () => {
+      throw new Error('logger broke')
+    })
+    await kick()
+    await kick()
+    expect(round).toHaveBeenCalledTimes(2)
+  })
 })

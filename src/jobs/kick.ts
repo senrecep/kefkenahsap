@@ -24,7 +24,9 @@ export const KICK_INTERVAL_MS = 10_000
 export async function runJobRound(payload: Payload): Promise<void> {
   // A failed schedule pass must not stop the queued jobs from running.
   await payload.jobs.handleSchedules({ allQueues: true }).catch((err: unknown) => payload.logger.error({ err }, 'jobs: handleSchedules failed'))
-  for (const { queue, limit } of JOB_QUEUES) await payload.jobs.run({ queue, limit })
+  // Each queue on its own: one queue's failing run must not starve the other.
+  for (const { queue, limit } of JOB_QUEUES)
+    await payload.jobs.run({ queue, limit }).catch((err: unknown) => payload.logger.error({ err, queue }, 'jobs: run failed'))
 }
 
 /** The serial, coalescing kick for this payload, gated by `jobs.shouldAutoRun` (false under Vitest, #192). */
@@ -42,8 +44,8 @@ let kick: (() => Promise<void>) | undefined
 
 /**
  * Starts this process's job runner: a round now and every KICK_INTERVAL_MS. The only caller of `jobs.run` in the app,
- * so rounds never overlap. Called from `jobs.autoRun`, i.e. only where Payload itself would start its crons (a Next
- * server, never `next build`, migrations or scripts). Assumes one app replica (docs/PLAN.md §3.3, docs/RUNBOOK.md).
+ * so rounds never overlap. Called from `jobs.autoRun`, i.e. only where Payload itself would start its crons: the first
+ * admin/REST request after a start (`initReq` passes `cron: true`); never `next build`, migrations or scripts. Assumes one app replica (docs/PLAN.md §3.3, docs/RUNBOOK.md).
  */
 export function startJobKick(payload: Payload): void {
   if (kick) return

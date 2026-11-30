@@ -10,7 +10,8 @@ export function createKicker(round: () => Promise<void>, onError: (err: unknown)
     if (queued) return queued
     const next = tail.then(() => {
       queued = null
-      return round().catch(onError)
+      // A throwing onError must not leave the chain rejected (every later round would be skipped).
+      return round().catch(onError).catch(() => {})
     })
     queued = tail = next
     return next
