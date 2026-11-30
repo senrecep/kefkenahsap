@@ -29,6 +29,8 @@ import { applyWatermark, isStampable } from '@/lib/media/watermark'
 import { trashTimestamp } from '@/lib/trash/time'
 import { revalidateAfterChangeIf, revalidateAfterDelete } from '@/hooks/revalidate'
 import { mediaDownloadEndpoint } from '@/endpoints/mediaDownload'
+import { tombstonesEndpoint } from '@/endpoints/tombstones'
+import { tombstoneOnDelete, tombstoneOnTrash } from '@/hooks/legacyTombstone'
 
 // WebP only: sources are already WebP; AVIF would double storage and encode time (PLAN §3.3).
 // 480: 2-column phone grids render ~184 CSS px, which at DPR 1.75–2.6 needs 322–480 px; without it they fetched 640 (#116).
@@ -331,14 +333,15 @@ export const Media: CollectionConfig = {
     pagination: { defaultLimit: 50 },
   },
   defaultSort: '-createdAt',
-  endpoints: [mediaDownloadEndpoint],
+  endpoints: [tombstonesEndpoint, mediaDownloadEndpoint],
   // Payload asks delete access with the trash PATCH's data: staff may trash, only the admin deletes for good (decision 86).
   access: { read: approvedOrStaff, create: isStaff, update: isStaff, delete: (args) => (args.data?.deletedAt ? isStaff(args) : isAdmin(args)) },
   hooks: {
     beforeOperation: [stampUpload],
     afterOperation: [sendCdnPurge],
-    beforeChange: [serverTrashTime, truthfulWatermark, placeholder, publishGate, attachSuggestedTags, trackTranslations],
+    beforeChange: [serverTrashTime, tombstoneOnTrash, truthfulWatermark, placeholder, publishGate, attachSuggestedTags, trackTranslations],
     afterChange: [cacheNewFiles, purgeReplacedFile, revalidateAfterChangeIf(changeIsPublic, 'media', 'categories', 'projects'), queueAiSuggestion, queueTranslation, queueSeoRename],
+    beforeDelete: [tombstoneOnDelete],
     afterDelete: [revalidateAfterDelete('media', 'categories', 'projects'), purgeDeletedFile],
   },
   fields: [

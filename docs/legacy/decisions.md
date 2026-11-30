@@ -65,7 +65,7 @@
 5. Eski URL'ler 301 ile yeni içeriğe yönlendirilecek (sayfalar + wp-content/uploads görselleri + attachment sayfaları).
 54. Tasarım: impeccable round → kullanıcı "Kategori standardı"nı seçti (beyaz zemin, yeşil aksiyon, tam genişlik foto, hizmet gridi), tam ustalıkla. Referanslar: Millboard, Archadeck, Oakwrights. Hero'da doğrulanmamış "30 yıl" yok.
 55. Kanonik host www.kefkenahsap.com; apex → www 301.
-56. Webiste setinde eşleşmeyen ~600 eski WP medyası → 410. Eşleşen ~550 → 301 (14.468 boyut varyantı URL'si tek handler ile).
+56. Webiste setinde eşleşmeyen ~600 eski WP medyası → 410. Eşleşen ~550 → 301 (14.468 boyut varyantı URL'si tek handler ile). *Not (#279, karar 71/88/94/95):* eşleşen bir fotoğraf çöpteyse eski upload/attachment adresi kategori sayfasına 302, kalıcı silinmişse 301 (tombstone, `src/proxy.ts`); kategori yoksa, çöpteyse ya da o dilde slug'ı yoksa hedef o dilin galerisi.
 57. Rehber: lansmanda 3-4 temel rehber, kalanı F2.
 58. 568 görselin metadatası lokalde Claude ile üretilip gözden geçirilir, seed'e approved olarak girer; runtime AI yalnızca yeni yüklemeler.
 59. Critic düzeltmeleri plana işlendi: WebP-only, medya doğrudan CDN (disablePayloadAccessControl), lead foto private bucket, dil-yayında sinyali = slug+title dolu, untranslated = sadece noindex, tek robots grubu, jobs.autoRun, purge_everything, KVKK yurt dışı aktarım.
