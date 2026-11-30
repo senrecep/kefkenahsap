@@ -41,14 +41,15 @@ export function siteConverters(locale: string, extra?: JSXConvertersFunction): J
         return <Picture media={media as MediaLike} sizes={SIZES} className="my-6" imgClassName="object-contain" />
       },
       link: (args) => {
-        const fields = args.node.fields as { linkType?: string; doc?: { relationTo: string; value: unknown } | null }
+        const fields = args.node.fields as { linkType?: string; newTab?: boolean; doc?: { relationTo: string; value: unknown } | null }
         const children = args.nodesToJSX({ nodes: args.node.children })
         if (fields.linkType !== 'internal') {
           const fallback = defaultConverters.link
           return typeof fallback === 'function' ? fallback(args) : children
         }
         const href = fields.doc && docHref(locale, fields.doc.relationTo, fields.doc.value)
-        return href ? <a href={href}>{children}</a> : <span>{children}</span>
+        if (!href) return <span>{children}</span>
+        return fields.newTab ? <a href={href} target="_blank" rel="noopener noreferrer">{children}</a> : <a href={href}>{children}</a>
       },
       relationship: ({ node }) => {
         const { relationTo, value } = node as unknown as { relationTo: string; value: unknown }

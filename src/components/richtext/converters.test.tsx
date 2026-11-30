@@ -27,8 +27,8 @@ const doc = (...children: object[]) => ({ root: { type: 'root', version: 1, dire
 const text = (t: string) => ({ type: 'text', version: 1, text: t, format: 0, detail: 0, mode: 'normal', style: '' })
 const para = (...children: object[]) => ({ type: 'paragraph', version: 1, direction: null, format: '', indent: 0, children })
 const upload = (value: unknown) => ({ type: 'upload', version: 3, id: 'a1', relationTo: 'media', value, fields: {}, format: '' })
-const internalLink = (relationTo: string, value: unknown) =>
-  para({ type: 'link', version: 3, id: 'l1', direction: null, format: '', indent: 0, fields: { linkType: 'internal', newTab: false, doc: { relationTo, value } }, children: [text('bu işe bakın')] })
+const internalLink = (relationTo: string, value: unknown, newTab = false) =>
+  para({ type: 'link', version: 3, id: 'l1', direction: null, format: '', indent: 0, fields: { linkType: 'internal', newTab, doc: { relationTo, value } }, children: [text('bu işe bakın')] })
 const relationship = (relationTo: string, value: unknown) => ({ type: 'relationship', version: 2, format: '', relationTo, value })
 
 const html = (data: SerializedEditorState, locale = 'tr') => renderToStaticMarkup(<RichText data={data} converters={siteConverters(locale)} />)
@@ -59,6 +59,9 @@ describe('internal link', () => {
   it('links a live project to its localized path', () => {
     expect(html(doc(internalLink('projects', { id: 3, slug: 'kadikoy-teras', _status: 'published' })), 'en')).toContain('<a href="/en/projects/kadikoy-teras">bu işe bakın</a>')
     expect(html(doc(internalLink('categories', { id: 1, slug: 'deck' })))).toContain('<a href="/tr/deck">')
+  })
+  it('opens in a new tab when the editor asked for it', () => {
+    expect(html(doc(internalLink('projects', { id: 3, slug: 'kadikoy-teras' }, true)))).toContain('<a href="/tr/projeler/kadikoy-teras" target="_blank" rel="noopener noreferrer">')
   })
   it('leaves plain text when the target is missing, in the trash, unpublished or has no slug', () => {
     for (const value of [null, 3, { id: 3, slug: 'x', deletedAt: '2026-11-29T10:00:00.000Z' }, { id: 3, slug: 'x', _status: 'draft' }, { id: 3, slug: null }]) {
@@ -102,6 +105,11 @@ describe('render points', () => {
   it.each(users.map((f) => [relative(root, f), f]))('%s uses the shared converters', (_name, file) => {
     const src = readFileSync(file, 'utf8')
     expect(src).toContain("from '@/components/richtext/converters'")
-    for (const tag of src.match(/<RichText\b[^>]*>/g) ?? []) expect(tag).toContain('converters=')
+    for (const tag of src.match(/<RichText\b[^>]*>/g) ?? []) {
+      // The prop is either siteConverters(...) inline or a local assigned from siteConverters(...).
+      const value = tag.match(/converters=\{\s*([A-Za-z_$][\w$]*)/)?.[1]
+      expect(value, tag).toBeDefined()
+      if (value !== 'siteConverters') expect(src, `${value} must come from siteConverters`).toMatch(new RegExp(`\\b${value}\\s*=\\s*siteConverters\\(`))
+    }
   })
 })
