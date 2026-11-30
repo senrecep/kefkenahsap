@@ -172,8 +172,10 @@ describe('POST /api/ai/agent (#306)', () => {
     expect(stream).not.toContain('"type":"error"')
     expect(fakeAgent.calls).toBe(2)
     // Step 2 was sent the results of all six tools.
-    const toolParts = JSON.stringify(fakeAgent.prompts.at(-1)).match(/"toolName":"(\w+)"/g) ?? []
-    expect(new Set(toolParts).size).toBeGreaterThanOrEqual(6)
+    const sent = JSON.stringify(fakeAgent.prompts.at(-1))
+    expect(new Set(sent.match(/"toolName":"(\w+)"/g)).size).toBe(6)
+    // All six succeeded side by side on the shared request (a failed read would answer {"hata": ...}).
+    expect(sent).not.toContain('hata')
     expect(await snapshot()).toEqual(before)
     const rows = await usageRows(conv('all'))
     expect(rows).toHaveLength(1)

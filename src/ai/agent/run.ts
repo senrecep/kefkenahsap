@@ -63,6 +63,8 @@ export async function runAgent(a: Args) {
     tools: agentTools(req),
     maxOutputTokens,
     maxRetries: 1,
+    // A closed tab aborts the run (onAbort settles) instead of leaving the row reserved until the TTL sweep.
+    abortSignal: req.signal,
     stopWhen: [
       stepCountIs(AGENT_MAX_STEPS),
       async ({ steps }) => {
