@@ -41,6 +41,8 @@ describe('restore a version as a draft (#298)', () => {
 
       const res = await restore(collection, v1!.id, { draft: 'false' })
       expect(res.status).toBe(200)
+      // The admin toasts `message`: it must say the restore is a draft, or the editor thinks nothing happened.
+      expect(((await res.json()) as { message: string }).message).toBe("Sürüm taslak olarak geri yüklendi; yayınlamak için Yayınla'ya basın.")
 
       const published = await payload.find({ collection, where: { id: { equals: doc.id } }, locale: 'tr', draft: false, overrideAccess: false })
       expect(published.docs[0]?.title).toBe(`Yeni başlık ${stamp}`)
