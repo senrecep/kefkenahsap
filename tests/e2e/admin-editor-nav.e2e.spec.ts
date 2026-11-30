@@ -100,13 +100,30 @@ test.describe('editor menu and advanced fields (#293)', () => {
     for (const id of ['areaValue', 'duration', 'mapPin__lat']) await expect(page.locator(`#field-${id}`), id).toBeVisible()
   })
 
-  test('guide form: no SEO tab, slug or author box for the editor', async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 })
-    await login({ page, user: editor })
-    await page.goto('/admin/collections/guides/create')
-    // Payload keeps a failed tab's button in the DOM with `hidden`.
-    await expect(page.locator('.tabs-field__tab-button:visible')).toHaveText(['Metin', 'Görseller'])
-    await expect(page.locator('#field-slug')).toHaveCount(0)
-    await expect(page.locator('#field-showAuthor')).toHaveCount(0)
+  test('guide form: no SEO tab, slug or author box for the editor; a draft save and a publish keep them', async ({ page }) => {
+    const payload = await getPayload({ config })
+    const seo = { tr: { title: `SEO başlık ${run}`, description: 'Google açıklaması' }, en: { title: `SEO title ${run}`, description: 'Google description' } }
+    const guide = await payload.create({ collection: 'guides', locale: 'tr', data: { title: `Rehber ${run}`, slug: `rehber-${run}`, showAuthor: true, seo: seo.tr, _status: 'published' } })
+    try {
+      await payload.update({ collection: 'guides', id: guide.id, locale: 'en', data: { title: `Guide ${run}`, slug: `guide-${run}`, seo: seo.en, _status: 'published' } })
+      await page.setViewportSize({ width: 1440, height: 900 })
+      await login({ page, user: editor })
+      await page.goto(`/admin/collections/guides/${guide.id}`)
+      // Payload keeps a failed tab's button in the DOM with `hidden`.
+      await expect(page.locator('.tabs-field__tab-button:visible')).toHaveText(['Metin', 'Görseller'])
+      await expect(page.locator('#field-slug')).toHaveCount(0)
+      await expect(page.locator('#field-showAuthor')).toHaveCount(0)
+
+      await page.locator('#field-excerpt').fill('Kısa cevap.')
+      await page.locator('#action-save-draft').click()
+      await expect(page.locator('.payload-toast-container')).toContainText(/başarı|kaydedildi/i)
+      await page.getByRole('button', { name: 'Yayınla: TR' }).click()
+
+      const published = async () => payload.findByID({ collection: 'guides', id: guide.id, locale: 'all', draft: false, depth: 0 })
+      await expect.poll(async () => (await published()).excerpt).toMatchObject({ tr: 'Kısa cevap.' })
+      expect(await published()).toMatchObject({ slug: { tr: `rehber-${run}`, en: `guide-${run}` }, showAuthor: true, seo: { title: { tr: seo.tr.title, en: seo.en.title }, description: { tr: seo.tr.description, en: seo.en.description } } })
+    } finally {
+      await payload.delete({ collection: 'guides', id: guide.id })
+    }
   })
 })
