@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Where } from 'payload'
 
-import { aiReview, aiStalled, FILTER_PARAM, filterFromParam, fitWithin, localesStatus, mediaBadge, mediaWhere, openingFilter, PAGE_SIZE, reorder, whereParams } from './galeri'
+import { aiReview, aiStalled, FILTER_PARAM, filterFromParam, fitWithin, localesStatus, mediaBadge, mediaWhere, openingFilter, PAGE_SIZE, reorder, trashLabel, whereParams, whereUsedLines } from './galeri'
 import type { TagRef } from './taxonomy'
 
 describe('fitWithin (client downscale to a 2560px long edge, PLAN §4)', () => {
@@ -226,6 +226,13 @@ describe('mediaWhere (#284: Fotoğraflar filters → Payload where)', () => {
     expect(mediaWhere({ filter: 'all', q: '   ' })).toEqual({})
   })
 
+  it('#286: Çöp kutusu is deletedAt exists:true (the request also sends trash=true), with category and search', () => {
+    expect(mediaWhere({ filter: 'trash' })).toEqual({ and: [{ deletedAt: { exists: true } }] })
+    expect(mediaWhere({ filter: 'trash', category: 7, q: 'deck' })).toEqual({
+      and: [{ deletedAt: { exists: true } }, { category: { equals: 7 } }, { or: [{ title: { like: 'deck' } }, { alt: { like: 'deck' } }] }],
+    })
+  })
+
   it('"Daha fazla göster" leaves out the photos already on screen', () => {
     expect(mediaWhere({ filter: 'all', exclude: [3, 9] })).toEqual({ and: [{ id: { not_in: '3,9' } }] })
     expect(mediaWhere({ filter: 'all', exclude: [] })).toEqual({})
@@ -274,5 +281,66 @@ describe('filterFromParam (#291: ?durum= deep link into Fotoğraflar)', () => {
 
   it('names each filter back with its param', () => {
     expect(FILTER_PARAM.pending).toBe('onay-bekleyen')
+  })
+})
+
+describe('trashLabel (#286: "N gün sonra silinecek", decision 69: 7 days from the server-written deletedAt)', () => {
+  // Hand-computed from a trash time of 2026-11-30 09:15 UTC; the purge deletes at 2026-12-07 09:15 UTC.
+  const at = '2026-11-30T09:15:00.000Z'
+  const ms = (iso: string) => Date.parse(iso)
+
+  it('counts whole days left, rounded up', () => {
+    expect(trashLabel(at, ms(at))).toBe('7 gün sonra silinecek')
+    expect(trashLabel(at, ms('2026-12-01T09:15:00.000Z'))).toBe('6 gün sonra silinecek')
+    expect(trashLabel(at, ms('2026-12-01T09:15:00.001Z'))).toBe('6 gün sonra silinecek')
+    expect(trashLabel(at, ms('2026-12-06T09:15:00.000Z'))).toBe('1 gün sonra silinecek')
+    expect(trashLabel(at, ms('2026-12-07T09:14:00.000Z'))).toBe('1 gün sonra silinecek')
+  })
+
+  it('never more than 7: a page clock a little behind the server (it ticks once a minute) still says 7', () => {
+    expect(trashLabel(at, ms('2026-11-30T09:14:30.000Z'))).toBe('7 gün sonra silinecek')
+  })
+
+  it('says "Bugün silinecek" once the 7 days are over and the purge has not run yet', () => {
+    expect(trashLabel(at, ms('2026-12-07T09:15:00.000Z'))).toBe('Bugün silinecek')
+    expect(trashLabel(at, ms('2026-12-09T00:00:00.000Z'))).toBe('Bugün silinecek')
+  })
+
+  it('a missing or broken deletedAt renders nothing', () => {
+    expect(trashLabel(null, ms(at))).toBe('')
+    expect(trashLabel('x', ms(at))).toBe('')
+  })
+})
+
+describe('whereUsedLines (#286: "Bu fotoğraf şu sayfalarda kullanılıyor" rows from GET /api/media/:id/where-used)', () => {
+  it('one line per page, in Turkish; its own category gallery is a line of its own; globals have no title', () => {
+    const uses = [
+      { collection: 'categories', id: 3, title: 'Deck', field: 'cover' },
+      { collection: 'categories', id: 3, title: 'Deck', field: 'seo.ogImage' },
+      { collection: 'categories', id: 3, title: 'Deck', field: 'media.category' },
+      { collection: 'projects', id: 5, title: 'Bebek terası', field: 'gallery' },
+      { collection: 'guides', id: 8, title: 'Iroko mu çam mı?', field: 'body' },
+      { collection: 'pages', id: 2, title: 'Hakkımızda', field: 'body' },
+      { collection: 'regions', id: 4, title: 'Sarıyer', field: 'body' },
+      { collection: 'references', id: 6, title: 'Otel', field: 'logo' },
+      { collection: 'homepage', id: 'homepage', title: 'Ana Sayfa', field: 'layout.slides' },
+      { collection: 'homepage', id: 'homepage', title: 'Ana Sayfa', field: 'layout.image' },
+      { collection: 'siteSettings', id: 'siteSettings', title: 'Site Bilgileri', field: 'defaultOgImage' },
+    ]
+    expect(whereUsedLines(uses)).toEqual([
+      'Kategori: Deck',
+      'Kategori galerisi: Deck',
+      'Proje: Bebek terası',
+      'Rehber yazısı: Iroko mu çam mı?',
+      'Sayfa: Hakkımızda',
+      'Bölge: Sarıyer',
+      'Referans: Otel',
+      'Ana sayfa',
+      'Site bilgileri (paylaşım görseli)',
+    ])
+  })
+
+  it('an untitled document still gets a line', () => {
+    expect(whereUsedLines([{ collection: 'projects', id: 9, title: '', field: 'cover' }])).toEqual(['Proje: #9'])
   })
 })

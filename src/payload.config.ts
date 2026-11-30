@@ -23,6 +23,7 @@ import { purgeExpiredLeads } from './jobs/purgeExpiredLeads'
 import { purgeTrash } from './jobs/purgeTrash'
 import { tagImageTask } from './jobs/tagImage'
 import { releaseStuckMediaJobs } from './jobs/releaseStuck'
+import { releaseStuckReservations } from './ai/reserve'
 import { translateMediaTask } from './jobs/translateMedia'
 import { seoRenameTask } from './jobs/seoRename'
 import { SEO_RENAME_QUEUE } from './lib/media/seoName'
@@ -168,6 +169,12 @@ export default buildConfig({
       return 0
     })
     if (released) payload.logger.warn(`jobs: released ${released} stuck photo job(s)`)
+    // #268: AI budget reservations of a process that died mid-call are closed at their estimate.
+    const expired = await releaseStuckReservations(payload, SystemDateTimeProvider).catch((err: unknown) => {
+      payload.logger.warn({ err }, 'ai: could not close expired budget reservations')
+      return 0
+    })
+    if (expired) payload.logger.warn(`ai: closed ${expired} expired budget reservation(s)`)
   },
   jobs: {
     tasks: [purgeExpiredLeads, purgeTrash, tagImageTask, translateMediaTask, seoRenameTask],

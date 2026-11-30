@@ -33,11 +33,51 @@ Production Dokploy holds the compose as a raw copy (image `kefkenahsap-app:${SIT
 
 ## Deploys
 
-PRs to `main` run CI (`test` = typecheck, lint, generated files, unit + integration; `e2e` in 2 shards). A push to `main` (the merge) runs only the `deploy` job: it builds the image, pushes it to GHCR and calls Dokploy `compose.deploy` with the `production` environment's `DOKPLOY_API_KEY` secret and `DOKPLOY_COMPOSE_ID` variable. Deploys queue and never overlap. The dev environment and the `development` branch are retired (2026-10-19).
+PRs to `main` run CI (`test` = typecheck, lint, generated files, unit + integration; `e2e` in 2 shards). A push to `main` (the merge) runs only the `deploy` job: it builds the image, takes a DB dump when the deploy carries a migration (below), pushes it to GHCR and calls Dokploy `compose.deploy` with the `production` environment's `DOKPLOY_API_KEY` secret and `DOKPLOY_COMPOSE_ID` variable. Deploys queue and never overlap. The dev environment and the `development` branch are retired (2026-10-19).
 
 **Recommended branch protection on `main` (owner, Settings → Branches):** require status checks `test`, `e2e (1)`, `e2e (2)`, and enable "Require branches to be up to date before merging" (the merge itself does not re-run tests, so a stale branch would deploy untested). Optionally require a PR review.
 
 Lighthouse CI runs weekly (Mondays) and on demand against production: `.github/workflows/lighthouse.yml`, report in the run's artifacts.
+
+### Pre-deploy dump (decision 91, #263)
+
+Migrations run when the app boots (`prodMigrations`), so a merge that adds one changes the prod schema with no human in between. The `deploy` job therefore takes a DB dump first, **only when the deploy carries a change under `src/migrations/`**, and stops when the dump fails.
+
+- Which deploys: `scripts/ops/predeploy-dump-needed.sh` diffs `src/migrations/` between the revision of the current GHCR `:production` image (label `org.opencontainers.image.revision`) and the merged commit. A deploy stopped by the gate leaves `:production` on the old image, so the next deploy still sees that migration. Unknown revision = dump. The step log says `skipped, no change under src/migrations/ since <sha>` or `needed, migrations changed since <sha>:` plus the files.
+- How: Dokploy `POST /api/schedule.runManually` with the existing `DOKPLOY_API_KEY`. Dokploy runs the schedule's command with `docker exec` in `kefken-backup`, waits for it and answers 500 when it exits non-zero (checked in Dokploy's source, `schedule.runManually` → `runCommand`, 2026-11-30; not yet proven on our Dokploy). No SSH key from CI to the server.
+- Order in the job: build → push `:<sha>` → dump → push `:production` → `compose.deploy`. `:production` is pushed only after the dump, because compose pulls it (`pull_policy: always`) and migrates on boot.
+- Result: `/var/lib/kefken-backups/production/pre-deploy-YYYYmmdd-HHMMSS.dump` (temp name + `pg_restore -l` check like the nightly dump). It stays local, is not uploaded to R2, and is deleted after 30 days (nightly run and the next pre-deploy dump; personal data, PLAN §3.2).
+- Failure: the job ends red with `Pre-deploy dump failed; deploy stopped`; the site keeps running the old image. Dokploy → production → `app` → Schedules → "pre-deploy dump" → logs has the `pg_dump` error. Fix it, then re-run the failed job (Actions → Re-run jobs) only while it is still the newest commit on `main`: a re-run builds its original commit, so re-running an older job after a later deploy rolls the code back onto the newer schema. Otherwise merge (or re-run) the newest one. `DOKPLOY_PREDEPLOY_SCHEDULE_ID` unset counts as a failure for a migration deploy.
+- `compose.deploy` or the Dokploy rollout fails after the dump: `:production` already points at the new revision, so the next deploy diffs from it and does **not** dump again, though the migration only runs during that rollout. Re-run the job promptly (same rule: newest commit only), or check the pre-deploy dump is recent before the next deploy and take one by hand (Dokploy → Schedules → "pre-deploy dump" → Run) if it is not.
+
+**One-time setup (owner):**
+1. Dokploy → project `kefkenahsap` / `production` → compose `app` → Schedules → Create: name `pre-deploy dump`, type Compose, service `kefken-backup`, shell `sh`, any cron expression with the schedule **disabled** (it only runs when CI asks), command = the whole content of `scripts/ops/predeploy-dump.sh`. When that file changes, paste it again.
+2. Run it once from the Dokploy UI and check its log ends with `wrote /backups/pre-deploy-….dump (…)`.
+3. Copy the schedule id (Dokploy API `schedule.list`, or the URL) into the repo variable `DOKPLOY_PREDEPLOY_SCHEDULE_ID` (Settings → Environments → production → Variables).
+4. Prove the API route with the key CI uses (also proves our Dokploy version has it): `curl -sS --fail-with-body -X POST "$DOKPLOY_URL/api/schedule.runManually" -H "x-api-key: $DOKPLOY_API_KEY" -H 'Content-Type: application/json' -d '{"scheduleId":"<id>"}'` → 2xx, and the schedule log ends with `wrote …`.
+5. Update the raw compose in Dokploy from `docker-compose.dokploy.yml` (the nightly run now also prunes `pre-deploy-*.dump` after 30 days) and redeploy.
+6. Prove the stop once: temporarily change the schedule command to `exit 1`, merge a new PR with a migration (re-run a deploy job only if it is the newest commit on `main`; an older one would push old code over the newer schema), see the job stop before `Push the environment tag`, put the command back, re-run the job. Paste both logs into #263.
+
+### Migration rehearsal
+
+A migration that changes data (backfill, move, delete) is rehearsed on a copy of the latest prod dump before its PR merges; the row-count output goes into the PR (PR template).
+
+```bash
+docker exec <project>-kefken-backup-1 rclone cat r2:kefkenahsap-backups/production/<newest kefken-*.dump> > /tmp/prod.dump   # on the server
+scp senrecep:/tmp/prod.dump ~/kefken-prod.dump && ssh senrecep rm /tmp/prod.dump    # personal data: never into the repo
+docker compose --profile local up -d postgres
+bun scripts/ops/rehearse-migration.ts ~/kefken-prod.dump    # restore into kefken_restore_test, bun run migrate, counts before/after
+rm ~/kefken-prod.dump
+```
+
+It refuses any target but the scratch DB `kefken_restore_test` (`REHEARSE_DATABASE_URL`, container `PG_CONTAINER`, defaults: local compose) and drops it at the end (`--keep` keeps it). Tables marked `DOWN` or `GONE` lost rows: explain each in the PR or fix the migration.
+
+### Rollback after a migration deploy
+
+Migrations are additive (PLAN §15.3), so the old image usually runs on the new schema.
+1. **Code only** (data fine, the new release misbehaves): `docker pull ghcr.io/senrecep/kefkenahsap-app:<previous sha>`, re-tag it as `:production`, push, and redeploy in Dokploy (CI runner section). The previous sha is the "deployed revision" line in the failed deploy's log. The schema stays migrated; the old code ignores the new columns.
+2. **Data damaged** (the migration broke or lost rows): roll the image back as in 1, then restore the pre-deploy dump written by that deploy (`F=$(ls -1t /var/lib/kefken-backups/production/pre-deploy-*.dump | head -1)`) with the Restore steps under Backups (rehearse into the scratch DB first). Writes made between the dump and the restore are lost: check `leads` in the live DB first and re-enter them by hand.
+3. Fix forward in a new PR (a new migration); never edit a migration that already ran in prod. Don't use `payload migrate:down` in prod: the generated down steps are not tested (the `email_templates` one fails on a missing constraint, found while building #263).
 
 ### Development environment (retired 2026-10-19; kept as history)
 
@@ -295,18 +335,30 @@ The privacy notice promises that notification e-mails and WhatsApp messages are 
 - Monitors (Add New Monitor):
   1. Type **HTTP(s) - Keyword**, name `kefkenahsap development`, URL `https://development.kefkenahsap.com/api/health`, keyword `"ok":true`, interval 60 s, retries 2, accepted status codes `200-299`; attach the existing notification channel.
   2. At launch: the same for `https://www.kefkenahsap.com/api/health` (`kefkenahsap production`; the apex 301s to www).
+  3. Backup heartbeat (#262), one per environment: type **Push**, name `kefkenahsap <env> backup`, heartbeat interval **90000 s (25 h)**, retries 0; attach the existing notification channel. Copy the push URL Kuma shows into the Dokploy env as `BACKUP_HEARTBEAT_URL` (the `?status=…` part may stay, the service drops it), update the raw compose, redeploy. See Backups → Alarm.
 
 ## Backups
 
 - Service `kefken-backup` (compose profile `backup`; dev runs `COMPOSE_PROFILES=observability,backup`) runs `pg_dump -Fc` of DB `kefken` daily at `BACKUP_AT` (HHMM, **UTC**; default `0100` = 04:00 Istanbul).
 - Location: host `/var/lib/kefken-backups/<SITE_ENV>/kefken-YYYYmmdd-HHMMSS.dump` (dir 700, files 600, root). Dumps hold personal data (leads): never put them in a public bucket. **A local file exists only while its off-site copy is missing** (see Off-site copy): normally the directory is empty and the backups live in R2.
-- Age pruning (the cap for failed uploads): at the start of every run, `find` deletes `kefken-*.dump`, `lead-photos-*.tar.gz` and old `media-originals-*.tar.gz` older than 14 days (`-mtime +13`) in `/backups`; `pre-*` manual dumps never match. A dump is written as `*.part` and must pass `pg_restore -l` before it is renamed, so a failed or corrupt dump is never kept (stale `*.part` files are removed at start). Existing dev leftovers in `/var/lib/kefken-backups/development` (old dumps, `media-originals` archives, mostly from 2026-10-14..17) need no manual cleanup: the age rule removes them as they pass 14 days, and they are already in R2 where the upload succeeded.
+- Age pruning (the cap for failed uploads): at the start of every run, `find` deletes `kefken-*.dump`, `lead-photos-*.tar.gz` and old `media-originals-*.tar.gz` older than 14 days (`-mtime +13`) in `/backups`, and CI `pre-deploy-*.dump` files older than 30 days (#263); other `pre-*` manual dumps never match. A dump is written as `*.part` and must pass `pg_restore -l` before it is renamed, so a failed or corrupt dump is never kept (stale `*.part` files are removed at start). Existing dev leftovers in `/var/lib/kefken-backups/development` (old dumps, `media-originals` archives, mostly from 2026-10-14..17) need no manual cleanup: the age rule removes them as they pass 14 days, and they are already in R2 where the upload succeeded.
 - Run one now: `docker exec <project>-kefken-backup-1 touch /backups/.run-now` (picked up within ~20 s). `docker logs <project>-kefken-backup-1` shows `wrote …` and the R2 result.
 - Off-site copy: after each dump, rclone (pinned `rclone/rclone:1.75.1` binary, baked into the service image at deploy) copies it to `r2:$BACKUP_S3_BUCKET/<SITE_ENV>/` with its **own** key `BACKUP_S3_ACCESS_KEY_ID` / `BACKUP_S3_SECRET_ACCESS_KEY`, never the app's `S3_*` media key. Only the exact bucket name `kefkenahsap-backups` is accepted; anything else is refused. The local file is **deleted only after the upload succeeded**; right after a success, older local leftovers of the same kind are retried (the first failure stops the retry). A failed upload (access denied, network, unset `BACKUP_S3_*`, wrong bucket) keeps it and is logged as `R2 upload failed: …; local copy kept` (or `skipped`); the rotation then caps the disk.
-- Backup token: a dedicated R2 API token, **Object Read & Write scoped to `kefkenahsap-backups` only** (R2 has no write-only permission; no admin scope, no other buckets), in the Dokploy env as `BACKUP_S3_ACCESS_KEY_ID` / `BACKUP_S3_SECRET_ACCESS_KEY`. Never widen the app's media token instead. **Development:** set, uploads verified 2026-10-17. **Production:** pending, set it at launch and redeploy. Without it the log says `R2 upload skipped: BACKUP_S3_ACCESS_KEY_ID not set (dedicated backup token pending); local copy kept`. The bucket has the lifecycle rule `kvkk-30-day-backups` (objects deleted after 30 days, PLAN §3.2).
+- Backup token: a dedicated R2 API token, **Object Read & Write scoped to `kefkenahsap-backups` only** (R2 has no write-only permission; no admin scope, no other buckets), in the Dokploy env as `BACKUP_S3_ACCESS_KEY_ID` / `BACKUP_S3_SECRET_ACCESS_KEY`. Never widen the app's media token instead. **Development:** set, uploads verified 2026-10-17. **Production:** set: nightly dumps are in `kefkenahsap-backups/production` (owner's R2 screenshot, decision 84); the 16–19 Nov 2026 gap and the identical 7.77 MB size are still under audit (#262, below). Without it the log says `R2 upload skipped: BACKUP_S3_ACCESS_KEY_ID not set (dedicated backup token pending); local copy kept`. The bucket has the lifecycle rule `kvkk-30-day-backups` (objects deleted after 30 days, PLAN §3.2).
 - Private file volume: in the same run, `lead-photos` (customer photos, personal data) is mounted read-only and archived to `/backups/lead-photos-YYYYmmdd-HHMMSS.tar.gz` (same `*.part` + `tar -tz` check), then copied off-site and deleted locally with the same step. Restore (app stopped): `docker exec <project>-kefken-backup-1 rclone cat r2:kefkenahsap-backups/<SITE_ENV>/lead-photos-<stamp>.tar.gz > /tmp/lead-photos.tar.gz && tar -xzf /tmp/lead-photos.tar.gz -C /var/lib/docker/volumes/<project>_lead-photos/_data --strip-components=1` (run as root; the `r2` remote exists only inside the backup container; use the local file in `/var/lib/kefken-backups/<SITE_ENV>/` instead if it is still there). Photo archives and DB dumps both live 30 days in R2, so when restoring an older dump, take the photo archive of the same date.
 - Clean originals of watermarked uploads are no longer kept (#204): nothing ever read them. The old dev `media-originals` volume (11 files) is unused now. Its last archive is in R2 `kefkenahsap-backups/development/` until the 30-day lifecycle removes it. The volume itself can be removed by hand later (`docker volume rm <project>_media-originals` once the app no longer mounts it); no script deletes it.
-- Not covered: the `umami` / `glitchtip` DBs.
+- Alarm (#262): with `BACKUP_HEARTBEAT_URL` set, every run (the nightly one and `.run-now`) ends with one GET to that Uptime Kuma Push URL: `status=up&msg=OK` only when the dump **and** the lead-photos archive were written and uploaded, otherwise `status=down` with `msg=pg_dump-failed`, `r2-upload-failed` (also when `BACKUP_S3_*` is unset) or `lead-photos-failed`. A failed upload of older leftovers does not flip it. Kuma alarms on a `down` push at once, and when no push arrives within its 25 h interval (container stopped, loop stuck, `BACKUP_AT` wrong), so a skipped night alarms about an hour after the next run was due. The URL holds a secret token: it is never logged, and a failed push only logs `heartbeat push failed` and never fails the backup. Empty = no pushes (local dev).
+- Not covered: the `umami` / `glitchtip` DBs, and media: photos live only in the public `kefkenahsap` bucket. Their protection is R2 object versioning on that bucket (owner decision, karar 91: on, old versions kept 30 days, for recovery after `purgeTrash`); its current state is checked by the owner (#262).
+
+### Audit 2026-11 (#262, owner, production read-only)
+
+Write findings here with evidence; don't guess a cause.
+
+- [ ] 16–19 Nov gap: `docker logs --since 2026-11-15 --until 2026-11-20 <project>-kefken-backup-1`, `docker inspect -f '{{.RestartCount}} {{.State.StartedAt}}' <project>-kefken-backup-1`, Dokploy deploy history for those days, and the `BACKUP_AT` value in the prod env. Cause: _pending_.
+- [ ] Identical 7.77 MB dumps: `pg_restore -l` of the oldest and newest dump in R2, diffed (TOC only, no data). Explanation: _pending_.
+- [ ] Restore the newest dump into a scratch DB (Restore below) and compare `select count(*)` of `media`, `leads`, `projects` with prod. Counts only, no personal data.
+- [ ] R2 versioning on the `kefkenahsap` media bucket: state _pending_; enable it with 30-day old-version expiry if off (karar 91).
+- [ ] Alarm proven once: create the Push monitor (Uptime Kuma 3), set `BACKUP_HEARTBEAT_URL`, redeploy, `touch /backups/.run-now` → monitor goes up; then temporarily set the interval to 120 s, wait for the down notification, set it back to 90000 s and run `.run-now` again.
 
 ### Restore
 

@@ -37,6 +37,7 @@ export async function GaleriView({ initPageResult, params, searchParams }: Admin
     >
       <GaleriClient
         aiEnabled={aiAvailable(aiSettings.enabled)}
+        isAdmin={user.role === 'admin'}
         // #291: a ?durum= link (editor home cards) picks the pill; otherwise karar 91's opening rule.
         initialFilter={filterFromParam(searchParams?.durum) ?? openingFilter(pending.totalDocs)}
         categories={categories.docs.map((c) => ({ id: c.id, name: c.name || `#${c.id}` }))}

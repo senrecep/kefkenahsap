@@ -176,6 +176,8 @@ services:
       BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-}
       # A dedicated R2 token scoped to that bucket only, never the app's media key.
       BACKUP_S3_ACCESS_KEY_ID: ${BACKUP_S3_ACCESS_KEY_ID:-}
+      # Optional Uptime Kuma Push URL (holds a secret token; never logged). Each run pushes up or down; no push in 25 h = alarm.
+      BACKUP_HEARTBEAT_URL: ${BACKUP_HEARTBEAT_URL:-}
       RCLONE_CONFIG_R2_TYPE: s3
       RCLONE_CONFIG_R2_PROVIDER: Cloudflare
       RCLONE_CONFIG_R2_ENDPOINT: ${S3_ENDPOINT:?}
@@ -207,32 +209,41 @@ services:
         # Off-site copy first; the local file goes only once it is safely in R2.
         # After a success, older leftovers of the same kind (earlier failed uploads) are retried; the first failure stops it.
         offsite() {
-          upload "$$1" || return 0
+          upload "$$1" || { failed="$${failed:-$$2}"; return 0; }
           rm -f "$$1"
           b=$${1##*/}; kind=$${b%%-[0-9]*}; ext=$${b#*.}
           for o in /backups/$$kind-[0-9]*.$$ext; do [ -f "$$o" ] || continue; upload "$$o" && rm -f "$$o" || break; done
         }
+        # Uptime Kuma Push: query string pasted from Kuma is dropped; a failed push never fails the backup.
+        heartbeat() {
+          [ -n "$$BACKUP_HEARTBEAT_URL" ] || return 0
+          wget -q -T 15 -O /dev/null "$${BACKUP_HEARTBEAT_URL%%\?*}?status=$$1&msg=$$2" 2>/dev/null || log "heartbeat push failed"
+        }
         run() {
+          failed=
           # Age-based cap for files whose upload failed; pre-* manual dumps never match.
           find /backups -maxdepth 1 \( -name 'kefken-*.dump' -o -name 'lead-photos-*.tar.gz' -o -name 'media-originals-*.tar.gz' \) -mtime +13 -delete
+          # CI pre-deploy dumps (#263) hold personal data: 30 days, like the R2 copies, even when no migration ships for months.
+          find /backups -maxdepth 1 -name 'pre-deploy-*.dump' -mtime +29 -delete
           f=/backups/kefken-$$(date -u +%Y%m%d-%H%M%S).dump
           # Temp name + readable-archive check first: a failed or corrupt dump never replaces or rotates out a good one.
           if pg_dump -h kefken-postgres -U kefken -d kefken -Fc -f "$$f.part" && pg_restore -l "$$f.part" >/dev/null && mv "$$f.part" "$$f"; then
             log "wrote $$f ($$(du -h "$$f" | cut -f1))"
-            offsite "$$f"
+            offsite "$$f" r2-upload-failed
           else
-            rm -f "$$f.part"; log "pg_dump FAILED"
+            rm -f "$$f.part"; log "pg_dump FAILED"; failed=pg_dump-failed
           fi
           for v in lead-photos; do
             a=/backups/$$v-$$(date -u +%Y%m%d-%H%M%S).tar.gz
             # Same temp-name rule as the dump: only a complete, readable archive replaces or rotates out a good one.
             if tar -czf "$$a.part" -C /data "$$v" && tar -tzf "$$a.part" >/dev/null && mv "$$a.part" "$$a"; then
               log "wrote $$a ($$(du -h "$$a" | cut -f1))"
-              offsite "$$a"
+              offsite "$$a" r2-upload-failed
             else
-              rm -f "$$a.part"; log "$$v archive FAILED"
+              rm -f "$$a.part"; log "$$v archive FAILED"; failed="$${failed:-$$v-failed}"
             fi
           done
+          if [ -n "$$failed" ]; then heartbeat down "$$failed"; else heartbeat up OK; fi
         }
         log "scheduled daily at $$BACKUP_AT UTC"
         while :; do

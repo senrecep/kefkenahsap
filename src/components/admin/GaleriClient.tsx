@@ -1,30 +1,35 @@
 'use client'
 
-import { CheckboxInput, Popup, PopupList } from '@payloadcms/ui'
+import { CheckboxInput, ConfirmationModal, Popup, PopupList, toast, useModal } from '@payloadcms/ui'
 import Link from 'next/link'
 import type { Where } from 'payload'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import type { Media } from '@/payload-types'
-import { aiReview, aiStalled, fitWithin, mediaBadge, mediaWhere, PAGE_SIZE, type PhotoFilter, reorder, whereParams } from '@/lib/media/galeri'
+import { BULK_MAX, checkApprovable, type BulkAction } from '@/lib/media/bulk'
+import { aiReview, aiStalled, fitWithin, mediaBadge, mediaWhere, PAGE_SIZE, type PhotoFilter, reorder, trashLabel, whereParams } from '@/lib/media/galeri'
 import type { I18nSync } from '@/lib/media/i18nSync'
 import type { TagRef } from '@/lib/media/taxonomy'
 import { MediaLocalesSync } from './ai/MediaLocalesSync'
 import { mediaDownloadHref } from './MediaDownload'
+import { DeleteDialog, PurgeDialog, type TrashPhoto } from './PhotoTrashDialogs'
 import './galeri.css'
 
 type Option = { id: number; name: string }
 type Item = Pick<
   Media,
-  'id' | 'status' | 'title' | 'alt' | 'aiSuggestion' | 'aiFailure' | 'updatedAt' | 'i18nSync' | 'tags' | 'url' | 'filename' | 'sizes' | '_media_media_order' | 'category'
+  'id' | 'status' | 'title' | 'alt' | 'aiSuggestion' | 'aiFailure' | 'updatedAt' | 'i18nSync' | 'tags' | 'url' | 'filename' | 'sizes' | '_media_media_order' | 'category' | 'deletedAt'
 >
 type QueueEntry = { key: string; name: string; state: 'waiting' | 'working' | 'done' | 'error'; message?: string }
 type View = { filter: PhotoFilter; category?: number; q: string }
 type Page = { docs: Item[]; hasNextPage: boolean }
+type BulkReport = { done: number[]; skipped: { id: number; code: string; reason: string }[]; failed: { id: number; message: string }[] }
+type ReadyList = { ready: Item[]; skipped: { item: Item; reason: string }[] }
 
 const MAX_EDGE = 2560
 const percent = new Intl.NumberFormat('tr', { style: 'percent' })
 const STORE_KEY = 'galeri.secim'
+const APPROVE_ALL_MODAL = 'galeri-approve-all'
 const NETWORK_ERROR = 'Bağlantı kurulamadı. İnternetinizi kontrol edip tekrar deneyin.'
 // #284: pill, label, empty-state text. Labels follow the Kolay Panel state table (surface brief).
 const FILTERS: [PhotoFilter, string, string][] = [
@@ -33,7 +38,10 @@ const FILTERS: [PhotoFilter, string, string][] = [
   ['approved', 'Sitede', 'Sitede fotoğraf yok.'],
   ['hidden', 'Gizli', 'Gizli fotoğraf yok.'],
   ['uncategorized', 'Kategorisiz', 'Kategorisiz fotoğraf yok.'],
+  ['trash', 'Çöp kutusu', 'Çöp kutusu boş. Sildiğiniz fotoğraflar burada 7 gün durur.'],
 ]
+// #286: "Geri al" stays well past the 10 s an older user needs to find it, and until closed (Payload's default is 4 s).
+const UNDO_MS = 30_000
 
 /** fetch + Payload error unwrapping; throws an Error with a Turkish, user-facing message. */
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
@@ -44,19 +52,27 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
     throw new Error(NETWORK_ERROR)
   }
   const body = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(body?.errors?.[0]?.message || body?.error || 'İşlem tamamlanamadı. Tekrar deneyin.')
+  // Payload errors, then our endpoints' `{ message }` (replace-hero's 409 on a pending homepage draft).
+  if (!res.ok) throw new Error(body?.errors?.[0]?.message || body?.error || body?.message || 'İşlem tamamlanamadı. Tekrar deneyin.')
   return body as T
 }
 
-const findMedia = (where: Where, rest: string) => api<Page>(`/api/media?${[whereParams(where), rest, 'depth=0&locale=tr'].filter(Boolean).join('&')}`)
-// Inside one category the grid shows the site order; across categories the newest photos come first.
-const sortOf = (v: View) => (v.category && v.filter !== 'uncategorized' ? '_media_media_order' : '-createdAt')
+// #286: Payload leaves trashed photos out of every read unless trash=true (Çöp kutusu).
+const trashParam = (filter: PhotoFilter) => (filter === 'trash' ? 'trash=true' : '')
+const findMedia = (where: Where, rest: string, filter?: PhotoFilter) =>
+  api<Page>(`/api/media?${[whereParams(where), rest, filter && trashParam(filter), 'depth=0&locale=tr'].filter(Boolean).join('&')}`)
+// Inside one category the grid shows the site order; across categories the newest photos come first; the trash, the latest trashed.
+const sortOf = (v: View) => (v.filter === 'trash' ? '-deletedAt' : v.category && v.filter !== 'uncategorized' ? '_media_media_order' : '-createdAt')
 const loadCategory = async (id: number) => (await findMedia({ category: { equals: id } }, 'sort=_media_media_order&pagination=false')).docs
 
 /** Per-pill totals under the chosen category and search. `locale` is required: a title/alt search fails without it. */
 async function countAll(v: View): Promise<Record<PhotoFilter, number>> {
   const totals = await Promise.all(
-    FILTERS.map(([filter]) => api<{ totalDocs: number }>(`/api/media/count?${whereParams(mediaWhere({ ...v, filter }))}&locale=tr`).then((r) => [filter, r.totalDocs] as const)),
+    FILTERS.map(([filter]) =>
+      api<{ totalDocs: number }>(`/api/media/count?${[whereParams(mediaWhere({ ...v, filter })), trashParam(filter), 'locale=tr'].filter(Boolean).join('&')}`).then(
+        (r) => [filter, r.totalDocs] as const,
+      ),
+    ),
   )
   return Object.fromEntries(totals) as Record<PhotoFilter, number>
 }
@@ -98,11 +114,13 @@ export function GaleriClient({
   aiEnabled,
   categories,
   initialFilter,
+  isAdmin,
   projects,
   tags,
 }: {
   aiEnabled: boolean
   categories: Option[]
+  isAdmin: boolean
   initialFilter: PhotoFilter
   projects: Option[]
   tags: TagRef[]
@@ -136,6 +154,18 @@ export function GaleriClient({
   const [editing, setEditing] = useState<number | null>(null)
   const [cardError, setCardError] = useState<Record<number, string>>({})
   const [busy, setBusy] = useState<number | null>(null)
+  // #285: select mode is entered with the visible "Seç" button only (no long press, PLAN §15).
+  const [selecting, setSelecting] = useState(false)
+  const [selected, setSelected] = useState<number[]>([])
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const [bulkNote, setBulkNote] = useState<{ text: string; problems: string[] } | null>(null)
+  const [moveOpen, setMoveOpen] = useState(false)
+  const [moveTo, setMoveTo] = useState<number | undefined>(categories[0]?.id)
+  const [readyList, setReadyList] = useState<ReadyList | null>(null)
+  // #286: the photos the Sil dialog is open for, and the one the admin's "Kalıcı sil" dialog is open for.
+  const [deleting, setDeleting] = useState<TrashPhoto[] | null>(null)
+  const [purging, setPurging] = useState<TrashPhoto | null>(null)
+  const { openModal } = useModal()
   // Sırala: the whole category of the photo whose menu opened it (the order is per category, never paged).
   const [sortCat, setSortCat] = useState<number | null>(null)
   const [sortItems, setSortItems] = useState<Item[]>([])
@@ -178,7 +208,7 @@ export function GaleriClient({
     setLoadError('')
     const limit = depth.current
     depth.current = PAGE_SIZE
-    Promise.all([findMedia(mediaWhere(view), `sort=${sortOf(view)}&limit=${limit}`), countAll(view)])
+    Promise.all([findMedia(mediaWhere(view), `sort=${sortOf(view)}&limit=${limit}`, view.filter), countAll(view)])
       .then(([page, totals]) => {
         if (!live) return
         setItems(page.docs)
@@ -191,6 +221,33 @@ export function GaleriClient({
       live = false
     }
   }, [view, reloads])
+
+  // #285: a new view starts with nothing selected; a selection never reaches photos the editor cannot see.
+  useEffect(() => setSelected([]), [view])
+
+  // #285: "Tümünü onayla" covers every pending photo of this view (all pages), split by the same rule the server checks.
+  // `counts` changes after every approve, so the list follows.
+  // shortcut: refetches the whole pending list on every approve/hide, fine at today's volume; if the backlog grows to
+  // hundreds, take the button count from a count query and fetch the list (sizes.w320 only) when the modal opens.
+  useEffect(() => {
+    if (view.filter !== 'pending') return setReadyList(null)
+    let live = true
+    findMedia(mediaWhere(view), 'pagination=false&select[status]=true&select[alt]=true&select[title]=true&select[filename]=true&select[aiSuggestion]=true&select[sizes]=true&select[url]=true')
+      .then(({ docs }) => {
+        if (!live) return
+        const list: ReadyList = { ready: [], skipped: [] }
+        for (const m of docs) {
+          const r = checkApprovable(m, { onlyReady: true })
+          if (r.ok) list.ready.push(m)
+          else list.skipped.push({ item: m, reason: r.errors[0]!.description })
+        }
+        setReadyList(list)
+      })
+      .catch(() => live && setReadyList(null))
+    return () => {
+      live = false
+    }
+  }, [view, counts])
 
   const refreshCounts = useCallback(() => {
     const v = viewRef.current
@@ -207,7 +264,7 @@ export function GaleriClient({
     setLoadingMore(true)
     setLoadError('')
     try {
-      const page = await findMedia(mediaWhere({ ...v, exclude: items.map((m) => m.id) }), `sort=${sortOf(v)}&limit=${PAGE_SIZE}`)
+      const page = await findMedia(mediaWhere({ ...v, exclude: items.map((m) => m.id) }), `sort=${sortOf(v)}&limit=${PAGE_SIZE}`, v.filter)
       if (viewRef.current !== v) return
       setItems((list) => [...list, ...page.docs.filter((d) => !list.some((m) => m.id === d.id))])
       setHasMore(page.hasNextPage)
@@ -306,6 +363,106 @@ export function GaleriClient({
     }
   }
 
+  function toggle(id: number) {
+    setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
+  }
+
+  function endSelect() {
+    setSelecting(false)
+    setSelected([])
+    setMoveOpen(false)
+  }
+
+  /**
+   * #285: one bulk action over `ids`, sent in chunks of BULK_MAX; the cards update in place (none vanishes).
+   * #286: a trashed or restored photo leaves the grid (it left this list for good); a trash offers "Geri al".
+   */
+  async function runBulk(action: BulkAction, ids: number[], category?: number) {
+    if (!ids.length || bulkBusy) return
+    setBulkBusy(true)
+    setBulkNote(null)
+    const report: BulkReport = { done: [], skipped: [], failed: [] }
+    let error = ''
+    try {
+      for (let i = 0; i < ids.length; i += BULK_MAX) {
+        const r = await api<BulkReport>('/api/media/bulk', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action, ids: ids.slice(i, i + BULK_MAX), category }),
+        })
+        report.done.push(...r.done)
+        report.skipped.push(...r.skipped)
+        report.failed.push(...r.failed)
+      }
+    } catch (e) {
+      error = (e as Error).message
+    }
+    const change: Partial<Item> = action === 'category' ? { category } : { status: action === 'hide' ? 'hidden' : 'approved' }
+    const leaves = action === 'trash' || action === 'restore'
+    setItems((list) => (leaves ? list.filter((m) => !report.done.includes(m.id)) : list.map((m) => (report.done.includes(m.id) ? { ...m, ...change } : m))))
+    const left = selected.filter((id) => !report.done.includes(id))
+    setSelected(left)
+    if (!left.length) setMoveOpen(false)
+    const known = new Map([...items, ...(readyList?.skipped.map((s) => s.item) ?? [])].map((m) => [m.id, nameOf(m)]))
+    const name = (id: number) => known.get(id) ?? `Görsel ${id}`
+    const verb =
+      action === 'category'
+        ? `“${categories.find((c) => c.id === category)?.name ?? ''}” kategorisine taşındı`
+        : action === 'hide'
+          ? 'gizlendi'
+          : action === 'trash'
+            ? 'çöp kutusuna taşındı'
+            : action === 'restore'
+              ? 'geri yüklendi'
+              : 'onaylandı'
+    setBulkNote({
+      text: [`${report.done.length} fotoğraf ${verb}.`, report.skipped.length + report.failed.length ? `${report.skipped.length + report.failed.length} fotoğraf atlandı:` : '', error]
+        .filter(Boolean)
+        .join(' '),
+      problems: [...report.skipped.map((s) => `${name(s.id)}: ${s.reason}`), ...report.failed.map((f) => `${name(f.id)}: ${f.message}`)],
+    })
+    if (report.done.length) refreshCounts()
+    setBulkBusy(false)
+    if (action === 'trash' && report.done.length) {
+      const back = report.done
+      toast.success(`${back.length} fotoğraf çöp kutusuna taşındı`, {
+        duration: UNDO_MS,
+        classNames: { actionButton: 'galeri-toast__undo' },
+        action: { label: 'Geri al', onClick: () => void undoTrash(back) },
+      })
+    }
+  }
+
+  /** #286: the toast's "Geri al": the same restore as Çöp kutusu, then the grid reloads with the photos back in place. */
+  async function undoTrash(ids: number[]) {
+    try {
+      const r = await api<BulkReport>('/api/media/bulk', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'restore', ids }),
+      })
+      toast.success(`${r.done.length} fotoğraf geri alındı`)
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+    depth.current = Math.max(items.length + ids.length, PAGE_SIZE)
+    setReloads((n) => n + 1)
+  }
+
+  /** #286: admin only; Payload's DELETE with trash=true deletes the photo and its files for good. */
+  async function purge(id: number): Promise<string | null> {
+    try {
+      await api(`/api/media/${id}?trash=true`, { method: 'DELETE' })
+    } catch (e) {
+      return (e as Error).message
+    }
+    setPurging(null)
+    setItems((list) => list.filter((m) => m.id !== id))
+    setBulkNote({ text: '1 fotoğraf kalıcı olarak silindi.', problems: [] })
+    refreshCounts()
+    return null
+  }
+
   async function startSort(cat: number) {
     setSortCat(cat)
     setSortItems([])
@@ -397,6 +554,8 @@ export function GaleriClient({
     },
   })
   const nameOf = (m: Item) => m.title || m.filename || `Görsel ${m.id}`
+  const trashPhoto = (m: Item): TrashPhoto => ({ id: m.id, name: nameOf(m), thumb: m.sizes?.w320?.url || m.url || '' })
+  const inTrash = view.filter === 'trash'
   const filtered = view.filter !== 'all' || !!view.category || !!view.q
   const emptyText = view.q
     ? `“${view.q}” için fotoğraf bulunamadı.`
@@ -406,7 +565,7 @@ export function GaleriClient({
   const sortName = categories.find((c) => c.id === sortCat)?.name
 
   return (
-    <div className="galeri">
+    <div className="galeri" data-selecting={selecting || undefined}>
       {/* Fotoğraflar edits Turkish texts only; the content-language switcher would suggest otherwise. */}
       <style>{'.localizer{display:none}'}</style>
       <h1 className="galeri__title">Fotoğraflar</h1>
@@ -615,6 +774,78 @@ export function GaleriClient({
             </label>
           </div>
 
+          {items.length > 0 && (
+            <div className="galeri__select-row">
+              {selecting ? (
+                <button type="button" className="galeri__btn" onClick={() => setSelected(items.map((m) => m.id))}>
+                  Tümünü seç ({items.length})
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="galeri__btn"
+                  onClick={() => {
+                    setSelecting(true)
+                    setEditing(null)
+                    setBulkNote(null)
+                  }}
+                >
+                  Seç
+                </button>
+              )}
+              {!selecting && !!readyList?.ready.length && (
+                <button type="button" className="galeri__btn galeri__btn--primary" disabled={bulkBusy} onClick={() => openModal(APPROVE_ALL_MODAL)}>
+                  Tümünü onayla ({readyList.ready.length})
+                </button>
+              )}
+            </div>
+          )}
+          {/* Always mounted so screen readers announce the bulk result. */}
+          <div className="galeri__bulk-note" role="status">
+            {bulkNote && (
+              <>
+                <p>{bulkNote.text}</p>
+                {bulkNote.problems.length > 0 && (
+                  <ul>
+                    {bulkNote.problems.map((p) => (
+                      <li key={p}>{p}</li>
+                    ))}
+                  </ul>
+                )}
+              </>
+            )}
+          </div>
+          {readyList && (
+            <ConfirmationModal
+              modalSlug={APPROVE_ALL_MODAL}
+              className="galeri__confirm"
+              heading={`${readyList.ready.length} fotoğraf onaylansın mı?`}
+              body={<ApproveAllBody list={readyList} nameOf={nameOf} />}
+              confirmLabel="Evet, hepsini onayla"
+              confirmingLabel="Onaylanıyor…"
+              cancelLabel="Vazgeç"
+              onConfirm={() =>
+                runBulk(
+                  'approveReady',
+                  readyList.ready.map((m) => m.id),
+                )
+              }
+            />
+          )}
+
+          {deleting && (
+            <DeleteDialog
+              api={api}
+              photos={deleting}
+              onClose={() => setDeleting(null)}
+              onTrash={async (ids) => {
+                setDeleting(null)
+                await runBulk('trash', ids)
+              }}
+            />
+          )}
+          {purging && <PurgeDialog photo={purging} onClose={() => setPurging(null)} onPurge={() => purge(purging.id)} />}
+
           {loading && <p className="galeri__note">Fotoğraflar yükleniyor…</p>}
           {!loading && !loadError && items.length === 0 && (
             <div className="galeri__empty">
@@ -635,12 +866,12 @@ export function GaleriClient({
           )}
           <ol className="galeri__grid">
             {items.map((m) => {
-              const badge = mediaBadge(m, now, aiEnabled)
+              const badge = inTrash ? { tone: 'muted' as const, label: 'Çöp kutusunda' } : mediaBadge(m, now, aiEnabled)
               const src = m.sizes?.w640?.url || m.url || ''
               const label = nameOf(m)
               const cat = typeof m.category === 'number' ? m.category : m.category?.id
               return (
-                <li key={m.id} className="galeri__card" data-id={m.id}>
+                <li key={m.id} className="galeri__card" data-id={m.id} data-selected={(selecting && selected.includes(m.id)) || undefined}>
                   <button
                     type="button"
                     className="galeri__thumb"
@@ -648,10 +879,18 @@ export function GaleriClient({
                       if (el) thumbs.current.set(m.id, el)
                       else thumbs.current.delete(m.id)
                     }}
-                    onClick={() => setEditing(editing === m.id ? null : m.id)}
-                    aria-expanded={editing === m.id}
-                    aria-label={`${label}, ${badge.label}: metni düzenle`}
+                    // Çöp kutusu has no text editor: a trashed photo is restored first.
+                    disabled={inTrash && !selecting}
+                    onClick={() => (selecting ? toggle(m.id) : setEditing(editing === m.id ? null : m.id))}
+                    aria-expanded={selecting || inTrash ? undefined : editing === m.id}
+                    aria-pressed={selecting ? selected.includes(m.id) : undefined}
+                    aria-label={selecting ? `${label}, ${badge.label}: seç` : inTrash ? `${label}, ${badge.label}` : `${label}, ${badge.label}: metni düzenle`}
                   >
+                    {selecting && (
+                      <span className="galeri__tick" aria-hidden="true">
+                        {selected.includes(m.id) ? '✓' : ''}
+                      </span>
+                    )}
                     {/* Already-resized CDN renditions; next/image would re-proxy them. */}
                     {src && <img src={src} alt="" loading="lazy" decoding="async" />}
                     <span className="galeri__badge" data-tone={badge.tone}>
@@ -662,99 +901,133 @@ export function GaleriClient({
                   <div className="galeri__text">
                     <p className="galeri__name">{label}</p>
                     <p className={m.alt ? 'galeri__alt' : 'galeri__alt galeri__alt--empty'}>{m.alt || 'Alt metin yok'}</p>
+                    {inTrash && <p className="galeri__trash-left">{trashLabel(m.deletedAt, now)}</p>}
                   </div>
 
-                  {m.status !== 'approved' && <AiFacts review={aiReview(m, tags)} />}
-
-                  <div className="galeri__langs">
-                    <MediaLocalesSync
-                      id={m.id}
-                      sync={m.i18nSync as I18nSync | null}
-                      // The editor may hold unsaved TR text: translating now would use the saved one.
-                      blocked={editing === m.id ? 'Önce metni kaydedin ya da vazgeçin.' : null}
-                      buttonClassName="galeri__btn"
-                      statusClassName="galeri__langs-status"
-                      onDone={() => void refresh(m.id)}
-                    />
-                  </div>
-
-                  {cardError[m.id] && (
-                    <p className="galeri__error" role="alert">
-                      {cardError[m.id]}
-                    </p>
-                  )}
-
-                  {editing === m.id && (
-                    <Editor
-                      item={m}
-                      busy={busy === m.id}
-                      onCancel={() => closeEditor(m.id)}
-                      onSave={async (data) => {
-                        if (await patch(m.id, data)) closeEditor(m.id)
-                      }}
-                    />
-                  )}
-
-                  {/* #284: one primary action; the rest sit under "Daha fazla". No Sil here: it comes with #286. */}
-                  <div className="galeri__actions">
-                    {aiStalled(m, now, aiEnabled) && (
-                      <button type="button" className="galeri__btn" disabled={busy === m.id} onClick={() => void retryAi(m.id)}>
-                        {busy === m.id ? 'Sıraya alınıyor…' : 'Tekrar dene'}
-                      </button>
-                    )}
-                    {m.status !== 'approved' && (
-                      <button
-                        type="button"
-                        className="galeri__btn galeri__btn--primary"
-                        disabled={busy === m.id}
-                        onClick={() => void patch(m.id, { status: 'approved' })}
-                      >
-                        Onayla
-                      </button>
-                    )}
-                    <Popup
-                      className="galeri__more"
-                      buttonClassName="galeri__btn"
-                      button={
-                        <>
-                          {/* The hidden copy carries the whole name: a separate ": label" span reads as "Daha fazla : label". */}
-                          <span aria-hidden="true">Daha fazla</span>
-                          <span className="galeri__sr">Daha fazla: {label}</span>
-                        </>
-                      }
-                      horizontalAlign="right"
-                      size="fit-content"
-                      render={({ close }) => (
-                        <PopupList.ButtonGroup className="galeri__menu">
-                          {m.status !== 'hidden' && (
-                            <PopupList.Button
-                              onClick={() => {
-                                close()
-                                void patch(m.id, { status: 'hidden' })
-                              }}
-                            >
-                              Gizle
-                            </PopupList.Button>
-                          )}
-                          <PopupList.Button href={`/admin/collections/media/${m.id}`}>Düzenle</PopupList.Button>
-                          {/* A plain link: PopupList.Button's next/link would route the attachment client-side. */}
-                          <a className="popup-button-list__button" href={mediaDownloadHref(m.id)} download onClick={close} aria-label={`İndir: ${label}`}>
-                            İndir
-                          </a>
-                          {cat && (
-                            <PopupList.Button
-                              onClick={() => {
-                                close()
-                                void startSort(cat)
-                              }}
-                            >
-                              Sırala
-                            </PopupList.Button>
-                          )}
-                        </PopupList.ButtonGroup>
+                  {inTrash ? (
+                    <>
+                      {cardError[m.id] && (
+                        <p className="galeri__error" role="alert">
+                          {cardError[m.id]}
+                        </p>
                       )}
-                    />
-                  </div>
+                      <div className="galeri__actions">
+                        <button
+                          type="button"
+                          className="galeri__btn galeri__btn--primary"
+                          disabled={bulkBusy}
+                          onClick={() => void runBulk('restore', [m.id])}
+                          aria-label={`Geri yükle: ${label}`}
+                        >
+                          Geri yükle
+                        </button>
+                        {/* Decision 86: only the admin deletes for good; the editor never sees the button. */}
+                        {isAdmin && (
+                          <button type="button" className="galeri__btn galeri__btn--danger" onClick={() => setPurging(trashPhoto(m))} aria-label={`Kalıcı sil: ${label}`}>
+                            Kalıcı sil
+                          </button>
+                        )}
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      {m.status !== 'approved' && <AiFacts review={aiReview(m, tags)} />}
+
+                      <div className="galeri__langs">
+                        <MediaLocalesSync
+                          id={m.id}
+                          sync={m.i18nSync as I18nSync | null}
+                          // The editor may hold unsaved TR text: translating now would use the saved one.
+                          blocked={editing === m.id ? 'Önce metni kaydedin ya da vazgeçin.' : null}
+                          buttonClassName="galeri__btn"
+                          statusClassName="galeri__langs-status"
+                          onDone={() => void refresh(m.id)}
+                        />
+                      </div>
+
+                      {cardError[m.id] && (
+                        <p className="galeri__error" role="alert">
+                          {cardError[m.id]}
+                        </p>
+                      )}
+
+                      {editing === m.id && (
+                        <Editor
+                          item={m}
+                          busy={busy === m.id}
+                          onCancel={() => closeEditor(m.id)}
+                          onSave={async (data) => {
+                            if (await patch(m.id, data)) closeEditor(m.id)
+                          }}
+                        />
+                      )}
+
+                      {/* #284/#286 (decision 91): primary Onayla, secondary Sil (red outline, after it), the rest under "Daha fazla". */}
+                      <div className="galeri__actions">
+                        {aiStalled(m, now, aiEnabled) && (
+                          <button type="button" className="galeri__btn" disabled={busy === m.id} onClick={() => void retryAi(m.id)}>
+                            {busy === m.id ? 'Sıraya alınıyor…' : 'Tekrar dene'}
+                          </button>
+                        )}
+                        {m.status !== 'approved' && (
+                          <button type="button" className="galeri__btn galeri__btn--primary" disabled={busy === m.id} onClick={() => void patch(m.id, { status: 'approved' })}>
+                            Onayla
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="galeri__btn galeri__btn--danger"
+                          disabled={busy === m.id || bulkBusy}
+                          onClick={() => setDeleting([trashPhoto(m)])}
+                          aria-label={`Sil: ${label}`}
+                        >
+                          Sil
+                        </button>
+                        <Popup
+                          className="galeri__more"
+                          buttonClassName="galeri__btn"
+                          button={
+                            <>
+                              {/* The hidden copy carries the whole name: a separate ": label" span reads as "Daha fazla : label". */}
+                              <span aria-hidden="true">Daha fazla</span>
+                              <span className="galeri__sr">Daha fazla: {label}</span>
+                            </>
+                          }
+                          horizontalAlign="right"
+                          size="fit-content"
+                          render={({ close }) => (
+                            <PopupList.ButtonGroup className="galeri__menu">
+                              {m.status !== 'hidden' && (
+                                <PopupList.Button
+                                  onClick={() => {
+                                    close()
+                                    void patch(m.id, { status: 'hidden' })
+                                  }}
+                                >
+                                  Gizle
+                                </PopupList.Button>
+                              )}
+                              <PopupList.Button href={`/admin/collections/media/${m.id}`}>Düzenle</PopupList.Button>
+                              {/* A plain link: PopupList.Button's next/link would route the attachment client-side. */}
+                              <a className="popup-button-list__button" href={mediaDownloadHref(m.id)} download onClick={close} aria-label={`İndir: ${label}`}>
+                                İndir
+                              </a>
+                              {cat && (
+                                <PopupList.Button
+                                  onClick={() => {
+                                    close()
+                                    void startSort(cat)
+                                  }}
+                                >
+                                  Sırala
+                                </PopupList.Button>
+                              )}
+                            </PopupList.ButtonGroup>
+                          )}
+                        />
+                      </div>
+                    </>
+                  )}
                 </li>
               )
             })}
@@ -769,6 +1042,131 @@ export function GaleriClient({
               {items.length} / {Math.max(counts[view.filter], items.length)} fotoğraf gösteriliyor
             </p>
           )}
+          {selecting && (
+            <div className="galeri__bulkbar" role="region" aria-label="Toplu işlem">
+              {moveOpen && (
+                <form
+                  className="galeri__bulk-move"
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    void runBulk('category', selected, moveTo)
+                  }}
+                >
+                  <label className="galeri__field">
+                    <span>Taşınacak kategori</span>
+                    <select value={moveTo ?? ''} onChange={(e) => setMoveTo(Number(e.target.value))}>
+                      {categories.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <button type="submit" className="galeri__btn galeri__btn--primary" disabled={bulkBusy || !selected.length || !moveTo}>
+                    Taşı
+                  </button>
+                  <button type="button" className="galeri__btn" onClick={() => setMoveOpen(false)}>
+                    Vazgeç
+                  </button>
+                </form>
+              )}
+              <div className="galeri__bulk-row">
+                <p className="galeri__bulk-count">{selected.length} fotoğraf seçildi</p>
+                {inTrash ? (
+                  <button type="button" className="galeri__btn galeri__btn--primary" disabled={bulkBusy || !selected.length} onClick={() => void runBulk('restore', selected)}>
+                    Geri yükle
+                  </button>
+                ) : (
+                  <>
+                    <button type="button" className="galeri__btn galeri__btn--primary" disabled={bulkBusy || !selected.length} onClick={() => void runBulk('approve', selected)}>
+                      Onayla
+                    </button>
+                    <button
+                      type="button"
+                      className="galeri__btn galeri__bulk-wide"
+                      aria-expanded={moveOpen}
+                      disabled={bulkBusy || !selected.length}
+                      onClick={() => setMoveOpen((o) => !o)}
+                    >
+                      Kategori
+                    </button>
+                    <button type="button" className="galeri__btn galeri__bulk-wide" disabled={bulkBusy || !selected.length} onClick={() => void runBulk('hide', selected)}>
+                      Gizle
+                    </button>
+                    {/* Phones: Kategori and Gizle sit under "Diğer" so the bar keeps one row (surface brief §2). */}
+                    <Popup
+                      className="galeri__bulk-narrow"
+                      buttonClassName="galeri__btn"
+                      button="Diğer"
+                      disabled={bulkBusy || !selected.length}
+                      horizontalAlign="right"
+                      verticalAlign="top"
+                      size="fit-content"
+                      render={({ close }) => (
+                        <PopupList.ButtonGroup className="galeri__menu">
+                          <PopupList.Button
+                            onClick={() => {
+                              close()
+                              setMoveOpen(true)
+                            }}
+                          >
+                            Kategoriye taşı
+                          </PopupList.Button>
+                          <PopupList.Button
+                            onClick={() => {
+                              close()
+                              void runBulk('hide', selected)
+                            }}
+                          >
+                            Gizle
+                          </PopupList.Button>
+                        </PopupList.ButtonGroup>
+                      )}
+                    />
+                    <button
+                      type="button"
+                      className="galeri__btn galeri__btn--danger"
+                      disabled={bulkBusy || !selected.length}
+                      onClick={() => setDeleting(items.filter((m) => selected.includes(m.id)).map(trashPhoto))}
+                    >
+                      Sil
+                    </button>
+                  </>
+                )}
+                <button type="button" className="galeri__btn galeri__btn--icon" aria-label="Seçimi bitir" onClick={endSelect}>
+                  ×
+                </button>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+
+/** #285: what "Tümünü onayla" will approve (a thumbnail strip) and what it leaves out, with the reason. */
+function ApproveAllBody({ list, nameOf }: { list: ReadyList; nameOf: (m: Item) => string }) {
+  return (
+    <div className="galeri__approve-all">
+      <p>Onaylanan fotoğraflar sitede görünür. Türkçe metni ve yapay zekâ önerisi hazır olanlar onaylanır.</p>
+      <ul className="galeri__strip">
+        {list.ready.map((m) => (
+          <li key={m.id}>
+            <img src={m.sizes?.w320?.url || m.url || ''} alt={nameOf(m)} loading="lazy" decoding="async" />
+          </li>
+        ))}
+      </ul>
+      {list.skipped.length > 0 && (
+        <>
+          <p>Bunlar atlanacak ({list.skipped.length}):</p>
+          <ul className="galeri__skipped">
+            {list.skipped.map(({ item, reason }) => (
+              <li key={item.id}>
+                {nameOf(item)}: {reason}
+              </li>
+            ))}
+          </ul>
         </>
       )}
     </div>

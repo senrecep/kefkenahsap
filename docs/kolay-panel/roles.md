@@ -15,6 +15,7 @@ Tablo erişim katmanını (Payload access) anlatır, menüde görünüp görünm
 | Çöpe at | editör + admin | fotoğraf, etiket ve referansta editör + admin (#277, #281, #282); kategori, proje, yazı, sayfa ve bölgede editör `POST /api/<koleksiyon>/:id/trash` ile (karar 92), Payload'ın Sil'i yalnızca admin'de (karar 93) | — |
 | Çöpten geri yükle | editör + admin | fotoğraf, etiket ve referansta editör + admin (#277, #281, #282); kategori, proje, yazı, sayfa ve bölgede editör `POST /api/<koleksiyon>/:id/restore` ile (karar 92: kayıt çöp öncesi hâline döner, #283); Payload'ın Geri yükle düğmesi doküman ekranında editörden gizli (karar 93, `staffUpdatesUntrashed`); çöp listesindeki toplu “Geri yükle” editörde görünür ama isteğini `adminRestoresOnly` reddeder | #292 (editörün Çöp kutusu ekranı) |
 | Kalıcı sil | yalnızca admin | tüm içerik koleksiyonlarında yalnızca admin (#277, #281, #282; `tests/int/media-trash.int.spec.ts`, `tests/int/taxonomy-trash.int.spec.ts`, `tests/int/content-trash.int.spec.ts`) | — |
+| Ana sayfa fotoğrafını değiştir (karar 70) | editör + admin | editör + admin: yalnızca `POST /api/media/:id/replace-hero` (#278); yalnızca `image`/`mobileImage` yayınlanır, bekleyen ana sayfa taslağı varsa durur. Ana sayfanın kendisini editör yayınlayamaz (#265) | — (`tests/int/media-where-used.int.spec.ts`) |
 | Çöpü boşalt | yalnızca admin | çöp kutusu yok | #292 (Çöp kutusu ekranı; buton yalnızca admin'de) |
 | Etiket oluştur | editör + admin | editör + admin | — |
 | Kategori metni | editör + admin | editör + admin | — |

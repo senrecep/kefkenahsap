@@ -603,3 +603,314 @@
   font-size: 18px;
   text-decoration: none;
 }
+
+/* #285: select mode. Entered with the visible "Seç" button; a tap toggles a photo. */
+.galeri__select-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-block-end: 16px;
+}
+
+.galeri__select-row .galeri__btn {
+  flex: 0 0 auto;
+  padding-inline: 24px;
+}
+
+.galeri__bulk-note p {
+  margin-block: 0 8px;
+  font-weight: 600;
+}
+
+.galeri__bulk-note ul,
+.galeri__skipped {
+  margin-block: 0 16px;
+  padding-inline-start: 24px;
+}
+
+.galeri__tick {
+  position: absolute;
+  inset-block-start: 8px;
+  inset-inline-start: 8px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: rgb(29 31 28 / 0.55);
+  color: #fff;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+/* The status badge leaves the top start corner to the check circle. */
+.galeri__thumb[aria-pressed] .galeri__badge {
+  inset-block: auto 8px;
+}
+
+.galeri__card[data-selected] .galeri__thumb {
+  box-shadow: 0 0 0 3px var(--galeri-action);
+}
+
+.galeri__card[data-selected] .galeri__thumb img {
+  opacity: 0.85;
+}
+
+.galeri__card[data-selected] .galeri__tick {
+  background: var(--galeri-action);
+}
+
+/* Bulk bar: sticks to the bottom of the content column (never over Payload's nav), above the phone tab bar. */
+.galeri__bulkbar {
+  position: sticky;
+  inset-block-end: env(safe-area-inset-bottom);
+  z-index: 5;
+  display: grid;
+  gap: 12px;
+  margin-block-start: 24px;
+  padding: 12px;
+  border: 1px solid var(--theme-elevation-150);
+  border-radius: var(--style-radius-m, 6px);
+  background: var(--theme-elevation-0);
+  box-shadow: var(--kp-float);
+}
+
+@media (max-width: 1023px) {
+  body:has(.kp-tabbar) .galeri__bulkbar {
+    inset-block-end: calc(var(--kp-tabbar-height) + env(safe-area-inset-bottom) + 8px);
+  }
+}
+
+.galeri__bulk-row,
+.galeri__bulk-move {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.galeri__bulk-move {
+  align-items: end;
+}
+
+.galeri__bulk-count {
+  flex: 1 1 100%;
+  margin: 0;
+  font-weight: 700;
+}
+
+.galeri__bulkbar .galeri__btn {
+  min-block-size: 56px;
+}
+
+.galeri__bulk-narrow {
+  display: none;
+}
+
+@media (max-width: 639px) {
+  .galeri__bulk-wide {
+    display: none;
+  }
+
+  .galeri__bulk-narrow {
+    display: flex;
+    flex: 1 1 auto;
+  }
+
+  .galeri__bulk-narrow .popup-button {
+    flex: 1 1 auto;
+  }
+}
+
+@media (min-width: 640px) {
+  .galeri__bulk-count {
+    flex: 1 1 auto;
+  }
+}
+
+.galeri__strip {
+  display: flex;
+  gap: 8px;
+  margin-block: 12px;
+  padding: 0;
+  overflow-x: auto;
+  list-style: none;
+}
+
+.galeri__strip img {
+  inline-size: 72px;
+  block-size: 72px;
+  border-radius: var(--style-radius-m, 6px);
+  object-fit: cover;
+}
+
+.galeri__skipped {
+  max-block-size: 200px;
+  overflow-y: auto;
+}
+
+/* The confirmation card renders in Payload's modal container, outside the 48px rule custom.scss sets for the page. */
+.galeri__confirm .btn {
+  min-block-size: 48px;
+}
+
+/* #286: Sil is the secondary card action (decision 91): red outline after the green Onayla, never the same look. */
+.galeri__btn--danger {
+  border-color: var(--kp-error);
+  background: var(--theme-elevation-0);
+  color: var(--kp-error);
+}
+
+.galeri__btn--danger-fill {
+  border-color: var(--kp-error);
+  background: var(--kp-error);
+  color: #fff;
+}
+
+.galeri__thumb:disabled {
+  cursor: default;
+}
+
+.galeri__trash-left {
+  font-weight: 600;
+  color: var(--kp-ink-soft);
+}
+
+/* Sil / Kalıcı sil dialogs: a native modal <dialog>, in the confirmation-card look (surface brief "Signature"). */
+.galeri-dialog {
+  inline-size: min(560px, calc(100vw - 32px));
+  max-block-size: calc(100dvh - 32px);
+  padding: 24px;
+  border: 1px solid var(--theme-elevation-150);
+  border-radius: var(--kp-radius);
+  background: var(--theme-elevation-0);
+  color: var(--theme-text);
+  box-shadow: var(--kp-float);
+  overflow-y: auto;
+}
+
+.galeri-dialog::backdrop {
+  background: rgb(29 31 28 / 0.5);
+}
+
+.galeri-dialog > * + * {
+  margin-block-start: 16px;
+}
+
+.galeri-dialog p {
+  margin-block-end: 0;
+}
+
+.galeri-dialog__heading {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.25;
+}
+
+.galeri-dialog__label {
+  font-weight: 600;
+}
+
+.galeri-dialog__list {
+  margin-block: 8px 0;
+  padding-inline-start: 24px;
+}
+
+.galeri-dialog__hero {
+  margin-inline: 0;
+  padding: 16px;
+  border: 2px solid var(--kp-pending);
+  border-radius: var(--style-radius-m, 6px);
+  background: var(--kp-pending-wash);
+}
+
+.galeri-dialog__hero legend {
+  padding-inline: 4px;
+  font-weight: 700;
+}
+
+.galeri-dialog__warn {
+  font-weight: 600;
+  color: var(--kp-pending);
+}
+
+.galeri-dialog__picks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 8px;
+  max-block-size: 320px;
+  margin-block-start: 12px;
+  overflow-y: auto;
+}
+
+.galeri-dialog__pick {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  min-block-size: 48px;
+  padding: 6px;
+  border: 2px solid var(--theme-elevation-150);
+  border-radius: var(--style-radius-m, 6px);
+  background: var(--theme-elevation-0);
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.galeri-dialog__pick:has(input:checked) {
+  border-color: var(--galeri-action);
+  box-shadow: 0 0 0 2px var(--galeri-action);
+}
+
+.galeri-dialog__pick:has(input:focus-visible) {
+  outline: 3px solid var(--galeri-action);
+  outline-offset: 2px;
+}
+
+.galeri-dialog__pick input {
+  position: absolute;
+  opacity: 0;
+}
+
+.galeri-dialog__pick img {
+  inline-size: 100%;
+  aspect-ratio: 1;
+  border-radius: var(--style-radius-s, 4px);
+  object-fit: cover;
+}
+
+.galeri-dialog__pick span {
+  overflow-wrap: anywhere;
+}
+
+.galeri-dialog__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.galeri-dialog__buttons .galeri__btn {
+  flex: 1 1 0;
+  min-block-size: 56px;
+}
+
+/* The undo toast lives in Payload's toaster (outside .galeri): its "Geri al" is a 48px button (surface brief §3). */
+.galeri-toast__undo {
+  min-block-size: 48px;
+  min-inline-size: 48px;
+  padding-inline: 16px;
+  border: 0;
+  border-radius: var(--style-radius-m, 6px);
+  background: var(--kp-action);
+  color: #fff;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.galeri-toast__undo:focus-visible {
+  outline: 3px solid var(--kp-ink);
+  outline-offset: 2px;
+}

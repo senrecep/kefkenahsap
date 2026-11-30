@@ -27,10 +27,13 @@ import { SEO_RENAME_QUEUE, isSeoNamed, needsSeoRename, stemOf } from '@/lib/medi
 import { approvalTags, type TagRef } from '@/lib/media/taxonomy'
 import { applyWatermark, isStampable } from '@/lib/media/watermark'
 import { revalidateAfterChangeIf, revalidateAfterDelete } from '@/hooks/revalidate'
+import { mediaBulkEndpoint } from '@/endpoints/mediaBulk'
 import { mediaDownloadEndpoint } from '@/endpoints/mediaDownload'
 import { tombstonesEndpoint } from '@/endpoints/tombstones'
 import { tombstoneOnDelete, tombstoneOnTrash } from '@/hooks/legacyTombstone'
 import { serverTrashTime, trashOrAdminDelete } from '@/hooks/trash'
+import { mediaReplaceHeroEndpoint, mediaWhereUsedEndpoint } from '@/endpoints/mediaWhereUsed'
+import { isHomeHeroPhoto } from '@/lib/home/heroSwap'
 
 // WebP only: sources are already WebP; AVIF would double storage and encode time (PLAN §3.3).
 // 480: 2-column phone grids render ~184 CSS px, which at DPR 1.75–2.6 needs 322–480 px; without it they fetched 640 (#116).
@@ -221,6 +224,19 @@ const publishGate: CollectionBeforeChangeHook = async ({ data, req, originalDoc,
   return data
 }
 
+/**
+ * Decisions 70/91 (#278): the homepage hero photo (image/mobileImage of the published or the latest draft homepage) is
+ * never trashed; a new one is picked first (POST /api/media/:id/replace-hero). Slides may go: the hero skips them.
+ */
+const keepHeroPhoto: CollectionBeforeChangeHook = async ({ data, originalDoc, req }) => {
+  if (!data.deletedAt || originalDoc?.deletedAt || typeof originalDoc?.id !== 'number') return data
+  // No `req`: Payload would switch req.locale (see publishGate).
+  const isHero = await isHomeHeroPhoto(req.payload, originalDoc.id)
+  if (!isHero.ok) throw new APIError(isHero.errors[0]!.description, 500, null, true)
+  if (isHero.value) throw publicError('Önce yeni ana sayfa fotoğrafı seçin.', 'deletedAt')
+  return data
+}
+
 /** #183: a photo becoming approved gets the existing tags its AI suggestion names, in the same write (add-only). */
 const attachSuggestedTags: CollectionBeforeChangeHook = async ({ data, originalDoc, operation, req }) => {
   if (operation !== 'update' || data.status !== 'approved' || originalDoc?.status === 'approved') return data
@@ -325,14 +341,15 @@ export const Media: CollectionConfig = {
     defaultColumns: ['filename', 'title', 'status', 'category'],
     group: 'İçerik',
     pagination: { defaultLimit: 50 },
+    components: { beforeList: ['/components/admin/EditorTrashRedirect#EditorTrashRedirect'] },
   },
   defaultSort: '-createdAt',
-  endpoints: [tombstonesEndpoint, mediaDownloadEndpoint],
+  endpoints: [tombstonesEndpoint, mediaDownloadEndpoint, mediaBulkEndpoint, mediaWhereUsedEndpoint, mediaReplaceHeroEndpoint],
   access: { read: approvedOrStaff, create: isStaff, update: isStaff, delete: trashOrAdminDelete },
   hooks: {
     beforeOperation: [stampUpload],
     afterOperation: [sendCdnPurge],
-    beforeChange: [serverTrashTime, tombstoneOnTrash, truthfulWatermark, placeholder, publishGate, attachSuggestedTags, trackTranslations],
+    beforeChange: [keepHeroPhoto, serverTrashTime, tombstoneOnTrash, truthfulWatermark, placeholder, publishGate, attachSuggestedTags, trackTranslations],
     afterChange: [cacheNewFiles, purgeReplacedFile, revalidateAfterChangeIf(changeIsPublic, 'media', 'categories', 'projects'), queueAiSuggestion, queueTranslation, queueSeoRename],
     beforeDelete: [tombstoneOnDelete],
     afterDelete: [revalidateAfterDelete('media', 'categories', 'projects'), purgeDeletedFile],

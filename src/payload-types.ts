@@ -803,6 +803,10 @@ export interface AiUsage {
    */
   docRef?: string | null;
   error?: string | null;
+  state?: ('reserved' | 'settled') | null;
+  user?: (number | null) | User;
+  source?: ('button' | 'wizard' | 'agent' | 'job') | null;
+  conversationId?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -1524,6 +1528,10 @@ export interface AiUsageSelect<T extends boolean = true> {
   outputTokens?: T;
   docRef?: T;
   error?: T;
+  state?: T;
+  user?: T;
+  source?: T;
+  conversationId?: T;
   updatedAt?: T;
   createdAt?: T;
 }
