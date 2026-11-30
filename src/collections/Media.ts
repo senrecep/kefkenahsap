@@ -240,6 +240,9 @@ const attachSuggestedTags: CollectionBeforeChangeHook = async ({ data, originalD
  * the category's next order key by reading the table, so two creates at once would take the same ones (unique filename
  * error, tied order). A transaction-scoped advisory lock makes creates that carry a file take turns from here to their
  * commit; the request upload and the watermark (stampUpload, before this) still run in parallel.
+ * shortcut: a waiting create holds a pooled DB connection idle in its transaction (node-postgres default pool: 10),
+ * fine for one editor with 3 in flight; if several editors or bulk Local API creates starve the pool, cap the waiters
+ * with an in-process semaphore or switch to pg_try_advisory_xact_lock with backoff.
  */
 const serializeUploads: CollectionBeforeOperationHook = async ({ args, operation, req }) => {
   if (operation !== 'create' || !req.file) return args

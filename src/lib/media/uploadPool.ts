@@ -39,6 +39,16 @@ export function serial(): <R>(fn: () => Promise<R>) => Promise<R> {
   }
 }
 
+/**
+ * "Yükleniyor… x/N" for the latest run only: a pick after the last run ended starts a new run, and a file that failed
+ * in an earlier run (still listed for "Tekrar dene") counts only once it is retried into the current one.
+ */
+export function runProgress(queue: readonly { run: number; state: string }[]): { done: number; total: number } {
+  const run = Math.max(0, ...queue.map((e) => e.run))
+  const batch = queue.filter((e) => e.run === run)
+  return { done: batch.filter((e) => e.state === 'done').length, total: batch.length }
+}
+
 /** localStorage key for the names of files a closed screen did not upload (a File itself cannot be stored). */
 export const LEFTOVER_KEY = 'galeri.yuklenmeyen'
 

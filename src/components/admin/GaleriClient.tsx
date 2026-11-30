@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import type { Media } from '@/payload-types'
 import { aiReview, aiStalled, fitWithin, mediaBadge, mediaWhere, PAGE_SIZE, type PhotoFilter, reorder, whereParams } from '@/lib/media/galeri'
-import { createPool, dropNames, LEFTOVER_KEY, parseLeftover, serial, UPLOAD_CONCURRENCY } from '@/lib/media/uploadPool'
+import { createPool, dropNames, LEFTOVER_KEY, parseLeftover, runProgress, serial, UPLOAD_CONCURRENCY } from '@/lib/media/uploadPool'
 import type { I18nSync } from '@/lib/media/i18nSync'
 import type { TagRef } from '@/lib/media/taxonomy'
 import { MediaLocalesSync } from './ai/MediaLocalesSync'
@@ -19,7 +19,7 @@ type Item = Pick<
   Media,
   'id' | 'status' | 'title' | 'alt' | 'aiSuggestion' | 'aiFailure' | 'updatedAt' | 'i18nSync' | 'tags' | 'url' | 'filename' | 'sizes' | '_media_media_order' | 'category'
 >
-type QueueEntry = { key: string; name: string; state: 'waiting' | 'working' | 'done' | 'error'; message?: string }
+type QueueEntry = { key: string; name: string; run: number; state: 'waiting' | 'working' | 'done' | 'error'; message?: string }
 type Upload = { file: File; key: string; target: { category: number; project?: number; skipWatermark?: boolean } }
 type View = { filter: PhotoFilter; category?: number; q: string }
 type Page = { docs: Item[]; hasNextPage: boolean }
@@ -181,6 +181,8 @@ export function GaleriClient({
   // Decoding a phone photo takes full-resolution memory: the downscale runs one at a time, only the sending is parallel.
   const prepareOne = useRef(serial())
   const active = useRef(0)
+  /** Run number of the current count (see runProgress). */
+  const run = useRef(0)
   // Names of files the last screen did not upload (a closed tab cannot keep the files themselves).
   const [leftover, setLeftover] = useState<string[]>([])
 
@@ -286,7 +288,9 @@ export function GaleriClient({
     const entries = Array.from(files).map((file, i) => ({ file, key: `${Date.now()}-${i}`, target }))
     // A new pick after the last run finished starts a new count; a pick during a run adds to it.
     const fresh = active.current === 0
-    setQueue((q) => [...(fresh ? q.filter((e) => e.state !== 'done') : q), ...entries.map(({ key, file }) => ({ key, name: file.name, state: 'waiting' as const }))])
+    if (fresh) run.current++
+    const r = run.current
+    setQueue((q) => [...(fresh ? q.filter((e) => e.state !== 'done') : q), ...entries.map(({ key, file }) => ({ key, name: file.name, run: r, state: 'waiting' as const }))])
     for (const u of entries) uploads.current.set(u.key, u)
     updateLeftover((names) => [...names, ...entries.map((u) => u.file.name)])
     enqueue(entries)
@@ -295,7 +299,8 @@ export function GaleriClient({
   function retry(key: string) {
     const u = uploads.current.get(key)
     if (!u) return
-    setEntry(key, { state: 'waiting', message: undefined })
+    if (active.current === 0) run.current++
+    setEntry(key, { state: 'waiting', message: undefined, run: run.current })
     enqueue([u])
   }
 
@@ -433,7 +438,7 @@ export function GaleriClient({
   }
 
   const activeQueue = queue.filter((e) => e.state !== 'done')
-  const doneCount = queue.filter((e) => e.state === 'done').length
+  const { done: doneCount, total } = runProgress(queue)
   const running = activeQueue.some((e) => e.state !== 'error')
   const dragProps = (m: Item, i: number) => ({
     draggable: !moving,
@@ -539,7 +544,7 @@ export function GaleriClient({
           <>
             {running ? (
               <p className="galeri__queue-status">
-                Yükleniyor… {doneCount}/{queue.length}
+                Yükleniyor… {doneCount}/{total}
               </p>
             ) : (
               doneCount > 0 && (
@@ -548,7 +553,7 @@ export function GaleriClient({
                 </p>
               )
             )}
-            <progress className="galeri__progress" value={doneCount} max={queue.length} aria-label={`${queue.length} fotoğraftan ${doneCount} tanesi yüklendi`} />
+            <progress className="galeri__progress" value={doneCount} max={total} aria-label={`${total} fotoğraftan ${doneCount} tanesi yüklendi`} />
             <ul>
               {activeQueue.map((e) => (
                 <li key={e.key} data-state={e.state}>

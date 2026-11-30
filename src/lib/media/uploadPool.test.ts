@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { createPool, dropNames, parseLeftover, serial, UPLOAD_CONCURRENCY } from './uploadPool'
+import { createPool, dropNames, parseLeftover, runProgress, serial, UPLOAD_CONCURRENCY } from './uploadPool'
 
 function deferred() {
   let resolve!: () => void
@@ -119,5 +119,25 @@ describe('dropNames', () => {
   it('removes one stored name per finished file, so a second file of the same name stays listed', () => {
     expect(dropNames(['image.jpg', 'bahce.jpg', 'image.jpg'], ['image.jpg'])).toEqual(['bahce.jpg', 'image.jpg'])
     expect(dropNames(['image.jpg', 'bahce.jpg', 'image.jpg'], ['image.jpg', 'image.jpg', 'yok.jpg'])).toEqual(['bahce.jpg'])
+  })
+})
+
+describe('runProgress', () => {
+  it('counts only the latest run: a failed file left from the last run is not part of the new total', () => {
+    // Run 1: 3 files, 1 failed (its 2 done rows were cleared by the fresh pick). Run 2: 2 new files, both uploaded.
+    const queue = [
+      { run: 1, state: 'error' as const },
+      { run: 2, state: 'done' as const },
+      { run: 2, state: 'done' as const },
+    ]
+    expect(runProgress(queue)).toEqual({ done: 2, total: 2 })
+  })
+
+  it('a file retried into the latest run counts there', () => {
+    expect(runProgress([{ run: 2, state: 'done' as const }, { run: 2, state: 'waiting' as const }, { run: 1, state: 'error' as const }])).toEqual({ done: 1, total: 2 })
+  })
+
+  it('an empty list has nothing to count', () => {
+    expect(runProgress([])).toEqual({ done: 0, total: 0 })
   })
 })
