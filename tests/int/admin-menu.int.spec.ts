@@ -1,5 +1,5 @@
 // #27: `admin.hidden` per role. Editors keep Projeler, Yazılar (#49), Talepler, Giden E-postalar (#254), E-posta Şablonları (#256), Site Bilgileri plus media/categories, which stay routable
-// for the Galeri view (their nav links are hidden by GaleriNavLink instead); admins see all. Access control is untouched.
+// for the Galeri view and the upload/relationship drawers; admins see all. Access control is untouched. The editor's nav is cut further to decision 67's menu by kolay/Nav (#293).
 import { describe, expect, it } from 'vitest'
 
 import { hiddenFromEditor } from '@/access'

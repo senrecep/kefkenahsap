@@ -112,7 +112,7 @@ Tüm metin alanları `localized: true`. Taslak/versiyon (`versions.drafts`) + Li
 - **aiSettings**: görev bazlı model zinciri (bkz. §8), aylık bütçe limiti, terim sözlüğü (TR↔EN↔…).
 
 ### Admin deneyimi (60 yaş testi)
-- Editör rolü: sol menüde yalnızca **Galeri, Projeler, Talepler, Giden E-postalar, Yazılar, Site Bilgileri**; geri kalanı gizli.
+- Editör rolü (karar 67, #293): sol menüde yalnızca **Ana sayfa, Fotoğraflar, Projeler, Yazılar, Talepler, Giden E-postalar, Site Bilgileri**; “Kategoriler (metin)” #302 ekranı gelince eklenir. Gizleme sunucuda yapılır (rol bazlı nav, CSS değil); Görseller, Kategoriler ve E-posta Şablonları menüde yok ama rotaları Fotoğraflar, şablon seçici ve form seçicileri için açık. Formlarda gelişmiş alanlar editörden gizli: projede slug, alan ve birim, süre, referans, harita konumu; yazıda slug, yazar kutusu, SEO sekmesi; kategoride slug ve SEO sekmesi. Admin her şeyi görür.
 - **Özel "Galeri" view'u** (`/admin/galeri`, mobil öncelikli):
   1. Üstte büyük kategori/proje seçici.
   2. "Fotoğraf ekle" → kamera/galeri, çoklu seçim; tarayıcıda 2560px'e küçültme + EXIF GPS temizleme; ilerleme çubuğu.

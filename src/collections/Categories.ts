@@ -1,11 +1,15 @@
 import type { CollectionConfig } from 'payload'
 
-import { isStaff, publishedOrStaff } from '@/access'
+import { isStaff, notForEditor, notForEditorUnlessInvalid, publishedOrStaff } from '@/access'
 import { slugFrom, validSlug } from '@/hooks/slug'
 import { RESERVED_CATEGORY_SLUGS } from '@/lib/slug'
 import { revalidateAfterChange, revalidateAfterDelete } from '@/hooks/revalidate'
 import { aiTranslateField, localeStatusField } from './aiFields'
 import { seoField } from './seoField'
+
+// An unchanged slug passes: before categories-rename.ts runs, the renamed category still holds its old (now reserved) slug.
+const categorySlug = (v: unknown, { previousValue }: { previousValue?: unknown }) =>
+  typeof v === 'string' && v !== previousValue && RESERVED_CATEGORY_SLUGS.has(v) ? 'Bu adres sitede başka bir sayfaya ait; farklı bir slug seçin.' : validSlug(v)
 
 export const Categories: CollectionConfig = {
   slug: 'categories',
@@ -36,10 +40,8 @@ export const Categories: CollectionConfig = {
       unique: true,
       index: true,
       hooks: { beforeValidate: [slugFrom('name')] },
-      // An unchanged slug passes: before categories-rename.ts runs, the renamed category still holds its old (now reserved) slug.
-      validate: (v: unknown, { previousValue }: { previousValue?: unknown }) =>
-        typeof v === 'string' && v !== previousValue && RESERVED_CATEGORY_SLUGS.has(v) ? 'Bu adres sitede başka bir sayfaya ait; farklı bir slug seçin.' : validSlug(v),
-      admin: { position: 'sidebar', description: 'Boş bırakılırsa addan üretilir.' },
+      validate: categorySlug,
+      admin: { position: 'sidebar', description: 'Boş bırakılırsa addan üretilir.', condition: notForEditorUnlessInvalid('slug', (v) => categorySlug(v, {})) },
     },
     {
       // Unnamed tabs are layout only: the columns stay where they were (no migration).
@@ -100,7 +102,7 @@ export const Categories: CollectionConfig = {
             },
           ],
         },
-        { label: 'SEO', fields: [seoField(true)] },
+        { label: 'SEO', admin: { condition: notForEditor }, fields: [seoField(true)] },
       ],
     },
   ],

@@ -41,13 +41,10 @@ test('editor nav shows only the simplified menu (mobile)', async ({ browser }) =
     await expect.poll(async () => (await nav.boundingBox())?.width ?? 0).toBeGreaterThan(300)
     await expect(nav.getByRole('link', { name: 'Fotoğraflar' })).toBeVisible()
     for (const name of ['Projeler', 'Yazılar', 'Talepler', 'Site Bilgileri']) await expect(nav.getByRole('link', { name })).toBeVisible()
-    // Media/categories links exist (a selector that stops matching must fail) but are not visible to editors.
-    for (const slug of ['media', 'categories']) {
-      const link = nav.locator(`a[href*="/collections/${slug}"]`)
-      await expect(link).toHaveCount(1)
-      await expect(link).toBeHidden()
-    }
-    for (const name of ['Etiketler', 'Sayfalar', 'Kullanıcılar', 'Ana sayfa', 'Yapay Zeka']) await expect(nav.getByRole('link', { name })).toHaveCount(0)
+    // #293: media, categories and email templates are cut from the editor's nav on the server, not hidden with CSS.
+    for (const slug of ['media', 'categories', 'email-templates']) await expect(nav.locator(`a[href*="/collections/${slug}"]`)).toHaveCount(0)
+    await expect(nav.locator('a[href*="/globals/homepage"]')).toHaveCount(0)
+    for (const name of ['Etiketler', 'Sayfalar', 'Kullanıcılar', 'Yapay Zeka']) await expect(nav.getByRole('link', { name })).toHaveCount(0)
     // Nav labels are not clipped at 390px.
     const clipped = await nav.locator('.nav__link-label, .nav__link').evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent))
     expect(clipped).toEqual([])
@@ -60,19 +57,17 @@ test('editor nav shows only the simplified menu (mobile)', async ({ browser }) =
 
     // Hidden Tags/References must still work in relationship fields: list, pick, and create in a drawer.
     await page.goto('/admin/collections/projects/create')
-    await page.getByRole('button', { name: 'Künye' }).click() // tags/reference live in the "Künye" tab (#158)
+    await page.getByRole('button', { name: 'Künye' }).click() // tags live in the "Künye" tab (#158); Referans is hidden from editors (#293)
     const tags = page.locator('#field-tags')
     await tags.click()
     await tags.locator('input').fill(tagName) // the option list is paginated; search for ours
     await expect(page.locator('.rs__option', { hasText: tagName })).toBeVisible()
     await page.locator('.rs__option', { hasText: tagName }).click()
     await expect(tags.locator('.relationship--multi-value-label__text')).toHaveText(tagName)
-    for (const id of ['tags', 'reference']) {
-      await page.locator(`#${id}-add-new button`).click()
-      await expect(page.getByRole('dialog').getByRole('button', { name: 'Kaydet' })).toBeVisible()
-      await page.getByRole('dialog').getByRole('button', { name: 'Kapat' }).last().click()
-      await expect(page.getByRole('dialog')).toHaveCount(0)
-    }
+    await page.locator('#tags-add-new button').click()
+    await expect(page.getByRole('dialog').getByRole('button', { name: 'Kaydet' })).toBeVisible()
+    await page.getByRole('dialog').getByRole('button', { name: 'Kapat' }).last().click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
   } finally {
     await payload.delete({ collection: 'tags', where: { name: { equals: tagName } } })
     await payload.delete({ collection: 'users', where: { email: emails } })

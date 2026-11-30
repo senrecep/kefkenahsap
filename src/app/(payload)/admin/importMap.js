@@ -36,6 +36,7 @@ import { OutgoingEmailActions as OutgoingEmailActions_5b774f698888bccaecc657ba6a
 import { PublishAllButton as PublishAllButton_f258357479afd45f9a0ad2bc3e830eeb } from '../../../components/admin/PublishAllButton'
 import { AiCostPanel as AiCostPanel_9e84ffc77357795b8d99f5a230450311 } from '../../../components/admin/ai/AiCostPanel'
 import { ModelChainField as ModelChainField_d77a712d1bedd37370d3a63d45d5b63e } from '../../../components/admin/ai/ModelChainField'
+import { Nav as Nav_a1f0b588eae239a79fdab607caca0366 } from '../../../components/admin/kolay/Nav'
 import { TabBar as TabBar_01d1cff0fd376e61f2889936cc6cffbf } from '../../../components/admin/kolay/TabBar'
 import { Icon as Icon_81fda60f3e3709e861f40982a767707d } from '../../../components/admin/Brand'
 import { Logo as Logo_81fda60f3e3709e861f40982a767707d } from '../../../components/admin/Brand'
@@ -85,6 +86,7 @@ export const importMap = {
   "/components/admin/PublishAllButton#PublishAllButton": PublishAllButton_f258357479afd45f9a0ad2bc3e830eeb,
   "/components/admin/ai/AiCostPanel#AiCostPanel": AiCostPanel_9e84ffc77357795b8d99f5a230450311,
   "/components/admin/ai/ModelChainField#ModelChainField": ModelChainField_d77a712d1bedd37370d3a63d45d5b63e,
+  "/components/admin/kolay/Nav#Nav": Nav_a1f0b588eae239a79fdab607caca0366,
   "/components/admin/kolay/TabBar#TabBar": TabBar_01d1cff0fd376e61f2889936cc6cffbf,
   "/components/admin/Brand#Icon": Icon_81fda60f3e3709e861f40982a767707d,
   "/components/admin/Brand#Logo": Logo_81fda60f3e3709e861f40982a767707d,
