@@ -90,8 +90,11 @@ describe('AI rate limit in the DB (#269)', () => {
       expect(res.status).toBe(429)
       const json = await res.json()
       expect(json.code).toBe('AI.RateLimited')
-      expect(json.error).toMatch(/10 dakika|dakika sonra tekrar deneyin/)
-      expect(Number(res.headers.get('retry-after'))).toBeGreaterThan(0)
+      // Rows at real t0, so the oldest leaves the window ~600 s from now; the endpoint must substitute that.
+      expect(json.error).toBe('AI istek sınırına ulaştınız (10 dakikada 10 istek). 10 dakika sonra tekrar deneyin.')
+      const retryAfter = Number(res.headers.get('retry-after'))
+      expect(retryAfter).toBeGreaterThanOrEqual(590)
+      expect(retryAfter).toBeLessThanOrEqual(600)
     }
 
     clock.setTime(new Date(t0 + 10 * MIN + 1_000))
