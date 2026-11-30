@@ -152,7 +152,7 @@ export default async function GuidePage({ params }: Props) {
           )}
 
           <div className="min-w-0 lg:col-start-2">
-            {body && <GuideBody data={body} idOf={toc.idOf} tableLabel={t('table')} rtl={localeDir(locale) === 'rtl'} publishedHrefs={new Set(published.map((g) => g.href))} woodSamples={hasWoodSamples(body) && <WoodSamples locale={locale} />} />}
+            {body && <GuideBody data={body} locale={locale} idOf={toc.idOf} tableLabel={t('table')} rtl={localeDir(locale) === 'rtl'} publishedHrefs={new Set(published.map((g) => g.href))} woodSamples={hasWoodSamples(body) && <WoodSamples locale={locale} />} />}
 
             {faq.length > 0 && (
               <section aria-labelledby="faq" className="mt-16 max-w-[68ch]">

@@ -1,0 +1,447 @@
+diff --git a/src/collections/Media.ts b/src/collections/Media.ts
+index 237fb468..23380e1a 100644
+--- a/src/collections/Media.ts
++++ b/src/collections/Media.ts
+@@ -28,6 +28,7 @@ import { approvalTags, type TagRef } from '@/lib/media/taxonomy'
+ import { applyWatermark, isStampable } from '@/lib/media/watermark'
+ import { revalidateAfterChangeIf, revalidateAfterDelete } from '@/hooks/revalidate'
+ import { mediaDownloadEndpoint } from '@/endpoints/mediaDownload'
++import { tombstonesSpikeEndpoint } from '@/endpoints/tombstonesSpike'
+ 
+ // WebP only: sources are already WebP; AVIF would double storage and encode time (PLAN §3.3).
+ // 480: 2-column phone grids render ~184 CSS px, which at DPR 1.75–2.6 needs 322–480 px; without it they fetched 640 (#116).
+@@ -209,7 +210,7 @@ const publishGate: CollectionBeforeChangeHook = async ({ data, req, originalDoc,
+   else if (req.locale === 'tr') trAlt = data.alt ?? originalDoc?.alt
+   if (trAlt === undefined && operation === 'update' && originalDoc?.id) {
+     // No `req` here: Payload would switch req.locale to 'tr' and the rest of this write would land in the Turkish row.
+-    const tr = await req.payload.findByID({ collection: 'media', id: originalDoc.id, locale: 'tr', depth: 0 })
++    const tr = await req.payload.findByID({ collection: 'media', id: originalDoc.id, locale: 'tr', depth: 0, trash: true })
+     trAlt = tr.alt
+   }
+   const r = checkPublishable({ status, alt: { tr: trAlt ?? '' } })
+@@ -312,6 +313,7 @@ const queueTranslation: CollectionAfterChangeHook = async ({ doc, req }) => {
+ 
+ export const Media: CollectionConfig = {
+   slug: 'media',
++  trash: true,
+   labels: { singular: 'Görsel', plural: 'Görseller' },
+   admin: {
+     useAsTitle: 'title',
+@@ -321,7 +323,7 @@ export const Media: CollectionConfig = {
+     pagination: { defaultLimit: 50 },
+   },
+   defaultSort: '-createdAt',
+-  endpoints: [mediaDownloadEndpoint],
++  endpoints: [tombstonesSpikeEndpoint, mediaDownloadEndpoint],
+   access: { read: approvedOrStaff, create: isStaff, update: isStaff, delete: isStaff },
+   hooks: {
+     beforeOperation: [stampUpload],
+diff --git a/src/lib/legacy/resolve.ts b/src/lib/legacy/resolve.ts
+index 87d366ac..4fb4e2f8 100644
+--- a/src/lib/legacy/resolve.ts
++++ b/src/lib/legacy/resolve.ts
+@@ -10,7 +10,10 @@ export type LegacyMaps = {
+   /** Every attachment page the old site had ("/…/" form); unmapped ones answer 410 */
+   attachmentPaths: ReadonlySet<string>
+ }
+-export type LegacyResult = { kind: 'redirect'; status: 301; location: string } | { kind: 'gone' } | { kind: 'pass' }
++/** Trashed (302) or permanently deleted (301) photos: by seedKey for WP URLs, by gallery slug for gallery pages. */
++export type Tombstone = { status: 301 | 302; targets: Record<string, string> }
++export type Tombstones = { bySeedKey: Record<string, Tombstone>; bySlug: Record<string, Tombstone> }
++export type LegacyResult = { kind: 'redirect'; status: 301 | 302; location: string } | { kind: 'gone' } | { kind: 'pass' }
+ 
+ // Old WordPress pages → new TR paths (TR slugs were kept on purpose). A renamed category's WP page goes to its new TR
+ // path; until categories-rename.ts has run, the category page sends that on to the old slug still live (#172).
+@@ -46,13 +49,17 @@ const decode = (p: string) => {
+ const redirect = (location: string): LegacyResult => ({ kind: 'redirect', status: 301, location })
+ 
+ /** One-hop decision for any URL of the old WordPress site (PLAN §5.2). Pure: maps and CDN base are passed in. */
+-export function resolveLegacy(pathname: string, search: string, maps: LegacyMaps, mediaBase: string): LegacyResult {
++export function resolveLegacy(pathname: string, search: string, maps: LegacyMaps, mediaBase: string, tombstones?: Tombstones): LegacyResult {
+   const path = decode(pathname)
++  const tomb = (seedKey: string): LegacyResult | undefined => {
++    const t = tombstones?.bySeedKey[seedKey]
++    return t && { kind: 'redirect', status: t.status, location: t.targets.tr! }
++  }
+ 
+   const upload = UPLOAD.exec(path)
+   if (upload) {
+     const hit = maps.media[`${upload[1]}/${upload[2]}/${fileKey(upload[3]!)}`]
+-    return hit ? redirect(`${mediaBase}/${hit.file}`) : { kind: 'gone' }
++    return hit ? (tomb(hit.seedKey) ?? redirect(`${mediaBase}/${hit.file}`)) : { kind: 'gone' }
+   }
+   // Theme/plugin assets (e.g. uploads/revslider/…) and other retired WP paths.
+   if (UPLOADS_ANY.test(path) || GONE.test(path)) return { kind: 'gone' }
+@@ -68,7 +75,15 @@ export function resolveLegacy(pathname: string, search: string, maps: LegacyMaps
+   if (PAGES[trimmed]) return redirect(PAGES[trimmed] + search)
+   const withSlash = `/${trimmed}/`
+   const hit = maps.attachments[withSlash]
+-  if (hit) return redirect(`/tr/galeri/${hit.slug}`)
++  if (hit) return tomb(hit.seedKey) ?? redirect(`/tr/galeri/${hit.slug}`)
+   if (maps.attachmentPaths.has(withSlash)) return { kind: 'gone' }
+   return { kind: 'pass' }
+ }
++
++/** `/<locale>/<localized galeri>/<slug>` of a trashed or deleted photo → its category (or gallery) page in that locale. */
++export function resolveTrashedPhoto(pathname: string, galleryPaths: Record<string, string>, tombstones: Tombstones): LegacyResult | undefined {
++  const m = /^\/([^/]+)(\/[^/]+)\/([^/]+)$/.exec(decode(pathname))
++  if (!m || galleryPaths[m[1]!] !== m[2]) return undefined
++  const t = tombstones.bySlug[m[3]!]
++  return t && { kind: 'redirect', status: t.status, location: t.targets[m[1]!]! }
++}
+diff --git a/src/proxy.ts b/src/proxy.ts
+index 325e8482..42288e98 100644
+--- a/src/proxy.ts
++++ b/src/proxy.ts
+@@ -7,7 +7,7 @@ import attachments from './lib/legacy/attachment-map.json'
+ import media from './lib/legacy/media-map.json'
+ import attachmentPathList from './lib/legacy/wp-attachment-paths.json'
+ import { apexRedirectOrigin } from './lib/legacy/host'
+-import { resolveLegacy, type LegacyMaps } from './lib/legacy/resolve'
++import { resolveLegacy, resolveTrashedPhoto, type LegacyMaps, type Tombstones } from './lib/legacy/resolve'
+ import { queryRoute } from './lib/i18n/query-route'
+ 
+ const intl = createMiddleware(routing)
+@@ -15,6 +15,22 @@ const intl = createMiddleware(routing)
+ const legacyMaps: LegacyMaps = { media, attachments, attachmentPaths: new Set(attachmentPathList) }
+ const mediaBase = [process.env.MEDIA_PUBLIC_URL, process.env.S3_PREFIX].filter(Boolean).join('/')
+ 
++// #275 spike: tombstones polled from the app itself, kept in module memory for a short TTL.
++const galleryPaths = routing.pathnames['/galeri'] as Record<string, string>
++const TTL = 30_000
++let tomb: { at: number; data: Tombstones } = { at: 0, data: { bySeedKey: {}, bySlug: {} } }
++async function tombstones(): Promise<Tombstones> {
++  if (Date.now() - tomb.at < TTL) return tomb.data
++  try {
++    const res = await fetch(`http://127.0.0.1:${process.env.PORT ?? 3000}/api/media/tombstones`, { cache: 'no-store' })
++    if (res.ok) tomb = { at: Date.now(), data: (await res.json()) as Tombstones }
++    else tomb = { ...tomb, at: Date.now() }
++  } catch {
++    tomb = { ...tomb, at: Date.now() } // fail open: the old behaviour (map → CDN) until the next poll
++  }
++  return tomb.data
++}
++
+ // Browsers keep a bare 301 forever; a day lets a corrected map take effect.
+ const legacyRedirect = (location: URL, status: 301 | 308) => {
+   const res = NextResponse.redirect(location, status)
+@@ -22,7 +38,7 @@ const legacyRedirect = (location: URL, status: 301 | 308) => {
+   return res
+ }
+ 
+-export default function proxy(req: NextRequest) {
++export default async function proxy(req: NextRequest) {
+   const { pathname } = req.nextUrl
+ 
+   // The container healthcheck must work without credentials.
+@@ -60,8 +76,20 @@ export default function proxy(req: NextRequest) {
+   if (/^\/(admin|api)(\/|$)/.test(pathname)) return NextResponse.next()
+ 
+   // Old WordPress URLs (incl. dotted ones like /wp-login.php): one hop to the new page/CDN file, or 410 (PLAN §5.2).
+-  const legacy = resolveLegacy(pathname, req.nextUrl.search, legacyMaps, mediaBase)
++  const tombs = await tombstones()
++  const trashed = resolveTrashedPhoto(pathname, galleryPaths, tombs)
++  if (trashed?.kind === 'redirect') {
++    const res = NextResponse.redirect(new URL(trashed.location, req.url), trashed.status)
++    res.headers.set('Cache-Control', 'private, no-store')
++    return res
++  }
++  const legacy = resolveLegacy(pathname, req.nextUrl.search, legacyMaps, mediaBase, tombs)
+   if (legacy.kind === 'redirect') {
++    if (legacy.status === 302) {
++      const res = NextResponse.redirect(new URL(legacy.location, req.url), 302)
++      res.headers.set('Cache-Control', 'private, no-store')
++      return res
++    }
+     return legacyRedirect(new URL(legacy.location, req.url), legacy.status)
+   }
+   if (legacy.kind === 'gone') return new NextResponse(null, { status: 410 })
+diff --git a/src/endpoints/tombstonesSpike.ts b/src/endpoints/tombstonesSpike.ts
+new file mode 100644
+index 00000000..68226346
+--- /dev/null
++++ b/src/endpoints/tombstonesSpike.ts
+@@ -0,0 +1,34 @@
++// #275 spike prototype only (not merged): the tombstone read path the proxy polls.
++import { sql } from '@payloadcms/db-postgres'
++import type { Endpoint } from 'payload'
++
++import { routing } from '@/i18n/routing'
++import type { Tombstones } from '@/lib/legacy/resolve'
++
++export const tombstonesSpikeEndpoint: Endpoint = {
++  path: '/tombstones',
++  method: 'get',
++  handler: async (req) => {
++    const { payload } = req
++    const cats = await payload.find({ collection: 'categories', locale: 'all', pagination: false, depth: 0, where: { _status: { equals: 'published' } }, select: { slug: true } })
++    const slugOf = new Map(cats.docs.map((c) => [c.id, c.slug as unknown as Record<string, string | undefined>]))
++    const targets = (categoryId: number | null | undefined) =>
++      Object.fromEntries(
++        routing.locales.map((l) => {
++          const s = categoryId ? slugOf.get(categoryId)?.[l] : undefined
++          return [l, s ? `/${l}/${s}` : `/${l}${routing.pathnames['/galeri'][l]}`]
++        }),
++      )
++    const out: Tombstones = { bySeedKey: {}, bySlug: {} }
++    const add = (seedKey: string | null | undefined, slug: string | null | undefined, status: 301 | 302, categoryId: number | null | undefined) => {
++      const e = { status, targets: targets(categoryId) }
++      if (seedKey) out.bySeedKey[seedKey] = e
++      if (slug) out.bySlug[slug] = e
++    }
++    const trashed = await payload.find({ collection: 'media', trash: true, pagination: false, depth: 0, where: { deletedAt: { exists: true } }, select: { seedKey: true, seoFilename: true, category: true } })
++    for (const m of trashed.docs) add(m.seedKey, m.seoFilename, 302, m.category as number | null)
++    const rows = await payload.db.drizzle.execute(sql`select seed_key, seo_filename, category_id from spike_tombstones`)
++    for (const r of rows.rows as { seed_key: string; seo_filename: string; category_id: number | null }[]) add(r.seed_key, r.seo_filename, 301, r.category_id)
++    return Response.json(out, { headers: { 'Cache-Control': 'private, no-store' } })
++  },
++}
+diff --git a/tests/int/trash-spike.int.spec.ts b/tests/int/trash-spike.int.spec.ts
+new file mode 100644
+index 00000000..f5221e56
+--- /dev/null
++++ b/tests/int/trash-spike.int.spec.ts
+@@ -0,0 +1,203 @@
++// #275 spike prototype (not merged): observes Payload 3.90.2 trash behaviour against this repo's config.
++import { mkdirSync } from 'fs'
++import os from 'os'
++import path from 'path'
++import { sql } from '@payloadcms/db-postgres'
++import { getPayload, handleEndpoints, type Payload } from 'payload'
++import sharp from 'sharp'
++import { afterAll, beforeAll, describe, expect, it } from 'vitest'
++
++import config from '@/payload.config'
++
++let payload: Payload
++let token = ''
++const stamp = Date.now()
++const IMG = path.join(os.tmpdir(), 'kefken-trash-spike', 'a.webp')
++const mediaIds: number[] = []
++const guideIds: number[] = []
++let userId = 0
++
++// The exact request Payload's admin RestoreButton / DeleteDocument send (no ?locale, no ?draft).
++const rest = async (method: string, url: string, body: unknown) => {
++  const res = await handleEndpoints({
++    config,
++    request: new Request(`http://localhost:3000/api${url}`, {
++      method,
++      body: JSON.stringify(body),
++      headers: { 'Content-Type': 'application/json', Authorization: `JWT ${token}` },
++    }),
++  })
++  return { status: res.status, json: await res.json() }
++}
++const restoreUrl = (slug: string, id: number) =>
++  `/${slug}?trash=true&where[and][0][id][equals]=${id}&where[and][1][deletedAt][exists]=true`
++
++beforeAll(async () => {
++  mkdirSync(path.dirname(IMG), { recursive: true })
++  await sharp({ create: { width: 64, height: 48, channels: 3, background: { r: 90, g: 80, b: 60 } } }).webp().toFile(IMG)
++  payload = await getPayload({ config: await config })
++  const email = `trash-spike-${stamp}@example.com`
++  userId = (await payload.create({ collection: 'users', data: { email, password: 'spike-pass-123', role: 'admin' } as never })).id
++  token = (await payload.login({ collection: 'users', data: { email, password: 'spike-pass-123' } })).token!
++})
++afterAll(async () => {
++  for (const id of mediaIds) await payload.delete({ collection: 'media', id, trash: true }).catch(() => {})
++  for (const id of guideIds) await payload.delete({ collection: 'guides', id, trash: true }).catch(() => {})
++  await payload.delete({ collection: 'users', id: userId }).catch(() => {})
++})
++
++const approvedMedia = async (seedKey?: string) => {
++  const m = await payload.create({
++    collection: 'media',
++    locale: 'tr',
++    data: { alt: 'Ahşap deck', status: 'approved', ...(seedKey ? { seedKey } : {}) } as never,
++    filePath: IMG,
++    context: { skipAi: true },
++  })
++  mediaIds.push(m.id)
++  return m.id
++}
++
++describe('media', () => {
++  it('Q3: admin RestoreButton request on an approved photo (req.locale null)', async () => {
++    const id = await approvedMedia()
++    const trash = await rest('PATCH', `/media/${id}`, { deletedAt: new Date().toISOString() })
++    console.log('media trash via DeleteDocument PATCH:', trash.status, trash.json.errors ?? 'ok')
++    const restore = await rest('PATCH', restoreUrl('media', id), { deletedAt: null })
++    console.log('media restore via RestoreButton PATCH:', restore.status, JSON.stringify(restore.json.errors ?? 'ok'))
++    const after = await payload.findByID({ collection: 'media', id, trash: true, depth: 0 })
++    console.log('media after restore: deletedAt=', after.deletedAt, 'status=', after.status)
++  })
++
++  it('Q3b: Local API restore with locale en', async () => {
++    const id = await approvedMedia()
++    await payload.update({ collection: 'media', id, locale: 'tr', data: { deletedAt: new Date().toISOString() } as never })
++    const r = await payload
++      .update({ collection: 'media', id, locale: 'en', trash: true, data: { deletedAt: null } as never })
++      .then(() => 'ok', (e: Error) => `${e.name}: ${e.message}`)
++    console.log('media restore locale=en:', r)
++    const r2 = await payload
++      .update({ collection: 'media', id, locale: 'tr', trash: true, data: { deletedAt: null } as never })
++      .then((d) => `ok deletedAt=${d.deletedAt}`, (e: Error) => `${e.name}: ${e.message}`)
++    console.log('media restore locale=tr:', r2)
++  })
++
++  it('Q4: a client-sent backdated deletedAt is stored as sent', async () => {
++    const id = await approvedMedia()
++    const res = await rest('PATCH', `/media/${id}`, { deletedAt: '2020-01-01T00:00:00.000Z' })
++    const doc = await payload.findByID({ collection: 'media', id, trash: true, depth: 0 })
++    console.log('backdated trash:', res.status, 'stored deletedAt=', doc.deletedAt)
++    expect(doc.deletedAt).toBe('2020-01-01T00:00:00.000Z')
++  })
++
++  it('Q8: seedKey of a trashed photo blocks a new create with the same key', async () => {
++    const key = `spike-seed-${stamp}`
++    const id = await approvedMedia(key)
++    await payload.update({ collection: 'media', id, data: { deletedAt: new Date().toISOString() } as never })
++    const found = await payload.find({ collection: 'media', where: { seedKey: { equals: key } }, depth: 0 })
++    console.log('seed find (default trash=false) totalDocs=', found.totalDocs)
++    const r = await approvedMedia(key).then(() => 'created', (e: Error) => `${e.name}: ${e.message}`)
++    console.log('second create with same seedKey:', r)
++  })
++})
++
++describe('guides (drafts)', () => {
++  const read = async (id: number, locale: 'tr' | 'en', draft: boolean) =>
++    payload.findByID({ collection: 'guides', id, locale, fallbackLocale: false, draft, trash: true, depth: 0 })
++  const state = async (label: string, id: number) => {
++    const tr = await read(id, 'tr', false)
++    const en = await read(id, 'en', false)
++    const enDraft = await read(id, 'en', true)
++    const raw = await payload.db.drizzle.execute(sql`select g._status, g.deleted_at, l._locale, l.title from guides g left join guides_locales l on l._parent_id = g.id where g.id = ${id} order by l._locale`)
++    const versions = await payload.findVersions({ collection: 'guides', where: { parent: { equals: id } }, sort: '-updatedAt', limit: 3, depth: 0 })
++    console.log(
++      label,
++      JSON.stringify({
++        raw: (raw as unknown as { rows: unknown[] }).rows,
++        main_status: tr._status,
++        deletedAt: tr.deletedAt ?? null,
++        enPublishedTitle: en.title ?? null,
++        enDraftTitle: enDraft.title ?? null,
++        latestVersions: versions.docs.map((v) => ({ s: v.version._status, del: v.version.deletedAt ?? null, latest: v.latest })),
++      }),
++    )
++  }
++  const make = async (withEnDraft: boolean, publish = true) => {
++    const g = await payload.create({ collection: 'guides', locale: 'tr', data: { title: `Spike ${stamp} ${Math.random()}`, _status: publish ? 'published' : 'draft' } })
++    guideIds.push(g.id)
++    if (withEnDraft) await payload.update({ collection: 'guides', id: g.id, locale: 'en', draft: true, data: { title: `[EN] AI draft ${g.id}` } })
++    return g.id
++  }
++
++  for (const [name, withEnDraft, publish] of [
++    ['published', false, true],
++    ['published+EN draft', true, true],
++    ['draft only', false, false],
++  ] as const) {
++    it(`Q2 ${name}: trash via DeleteDocument, then restore with deletedAt:null only`, async () => {
++      const id = await make(withEnDraft, publish)
++      await state(`[${name}] before`, id)
++      console.log('trash', (await rest('PATCH', `/guides/${id}`, { deletedAt: new Date().toISOString() })).status)
++      await state(`[${name}] trashed`, id)
++      const r = await rest('PATCH', restoreUrl('guides', id), { deletedAt: null })
++      console.log('restore {deletedAt:null}', r.status, JSON.stringify(r.json.errors ?? 'ok'))
++      await state(`[${name}] restored (no _status)`, id)
++    })
++    it(`Q2 ${name}: RestoreButton default (_status draft) and checkbox (_status published)`, async () => {
++      const id = await make(withEnDraft, publish)
++      console.log('trash (2)', (await rest('PATCH', `/guides/${id}`, { deletedAt: new Date().toISOString() })).status)
++      await state(`[${name}] trashed (2)`, id)
++      const r = await rest('PATCH', restoreUrl('guides', id), { deletedAt: null, _status: 'draft' })
++      console.log('restore _status draft', r.status)
++      await state(`[${name}] restored as draft`, id)
++      console.log('trash (3)', (await rest('PATCH', `/guides/${id}`, { deletedAt: new Date().toISOString() })).status)
++      const r2 = await rest('PATCH', restoreUrl('guides', id), { deletedAt: null, _status: 'published' })
++      console.log('restore _status published', r2.status, JSON.stringify(r2.json.errors ?? r2.json))
++      await state(`[${name}] restored as published`, id)
++    })
++  }
++})
++
++describe('column-only trash (proposal)', () => {
++  const snapshot = async (id: number) => {
++    const main = await payload.db.drizzle.execute(sql`select g._status, g.deleted_at, l._locale, l.title, l.slug from guides g left join guides_locales l on l._parent_id = g.id where g.id = ${id} order by l._locale`)
++    const vers = await payload.db.drizzle.execute(sql`select v.id, v.latest, v.version__status, v.version_deleted_at, l._locale, l.version_title from _guides_v v left join _guides_v_locales l on l._parent_id = v.id where v.parent_id = ${id} order by v.id, l._locale`)
++    return { main: (main as unknown as { rows: unknown[] }).rows, versions: (vers as unknown as { rows: unknown[] }).rows }
++  }
++  const setDeletedAt = async (id: number, deletedAt: string | null) => {
++    await payload.db.updateOne({ collection: 'guides', id, data: { deletedAt } })
++    const [latest] = (await payload.db.findVersions({ collection: 'guides', where: { and: [{ parent: { equals: id } }, { latest: { equals: true } }] }, limit: 1, pagination: false })).docs
++    await payload.db.updateVersion({ collection: 'guides', id: latest!.id, versionData: { version: { deletedAt } } as never })
++  }
++  it('trash and restore touch only deleted_at; status, locales and the pending draft survive', async () => {
++    const g = await payload.create({ collection: 'guides', locale: 'tr', data: { title: `Kolon ${stamp}`, _status: 'published' } })
++    guideIds.push(g.id)
++    await payload.update({ collection: 'guides', id: g.id, locale: 'en', draft: true, data: { title: `[EN] col draft ${g.id}` } })
++    const before = await snapshot(g.id)
++    await setDeletedAt(g.id, new Date().toISOString())
++    const trashed = await snapshot(g.id)
++    const publicFind = await payload.find({ collection: 'guides', where: { id: { equals: g.id } }, depth: 0 })
++    const adminFind = await payload.find({ collection: 'guides', draft: true, where: { id: { equals: g.id } }, depth: 0 })
++    const trashView = await payload.find({ collection: 'guides', draft: true, trash: true, where: { and: [{ id: { equals: g.id } }, { deletedAt: { exists: true } }] }, depth: 0 })
++    console.log('COL before', JSON.stringify(before))
++    console.log('COL trashed', JSON.stringify(trashed))
++    console.log('COL finds public/admin/trashView', publicFind.totalDocs, adminFind.totalDocs, trashView.totalDocs)
++    await setDeletedAt(g.id, null)
++    const restored = await snapshot(g.id)
++    console.log('COL restored', JSON.stringify(restored))
++    const strip = (s: { main: unknown[]; versions: unknown[] }) => JSON.stringify(s).replace(/"(version_)?deleted_at":"[^"]*"/g, '"$1deleted_at":null')
++    expect(strip(restored)).toBe(strip(before))
++    expect([publicFind.totalDocs, adminFind.totalDocs, trashView.totalDocs]).toEqual([0, 0, 1])
++  })
++})
++
++describe('restore as published with ?locale=tr', () => {
++  it('the same RestoreButton request plus &locale=tr', async () => {
++    const g = await payload.create({ collection: 'guides', locale: 'tr', data: { title: `Loc ${stamp}`, _status: 'published' } })
++    guideIds.push(g.id)
++    await rest('PATCH', `/guides/${g.id}`, { deletedAt: new Date().toISOString() })
++    const noLocale = await rest('PATCH', restoreUrl('guides', g.id), { deletedAt: null, _status: 'published' })
++    const withLocale = await rest('PATCH', `${restoreUrl('guides', g.id)}&locale=tr`, { deletedAt: null, _status: 'published' })
++    console.log('LOC restore published: no locale', noLocale.status, JSON.stringify(noLocale.json.errors ?? []), '| locale=tr', withLocale.status, JSON.stringify(withLocale.json.errors ?? []))
++  })
++})
+diff --git a/scripts/spike-275-seed.ts b/scripts/spike-275-seed.ts
+new file mode 100644
+index 00000000..38e56624
+--- /dev/null
++++ b/scripts/spike-275-seed.ts
+@@ -0,0 +1,34 @@
++// #275 spike only: seed two categories, one trashed photo and two tombstones.
++import { sql } from '@payloadcms/db-postgres'
++import { mkdirSync } from 'fs'
++import os from 'os'
++import path from 'path'
++import { getPayload } from 'payload'
++import sharp from 'sharp'
++
++import config from '@/payload.config'
++
++const payload = await getPayload({ config: await config })
++const DIR = path.join(os.tmpdir(), 'kefken-trash-spike')
++const IMG = path.join(DIR, 'spike.webp')
++mkdirSync(DIR, { recursive: true })
++await sharp({ create: { width: 64, height: 48, channels: 3, background: { r: 90, g: 80, b: 60 } } }).webp().toFile(IMG)
++const cat = async (tr: string, en: string) => {
++  const found = await payload.find({ collection: 'categories', locale: 'tr', where: { slug: { equals: tr } }, depth: 0 })
++  if (found.docs[0]) return found.docs[0].id
++  const c = await payload.create({ collection: 'categories', locale: 'tr', data: { name: tr, slug: tr, _status: 'published' } as never })
++  await payload.update({ collection: 'categories', id: c.id, locale: 'en', publishSpecificLocale: 'en', data: { name: en, slug: en, _status: 'published' } as never })
++  return c.id
++}
++const pergola = await cat('pergola-ve-kamelyalar', 'pergolas-and-gazebos')
++const korkuluk = await cat('korkuluk-ve-cit', 'railings-and-fences')
++const seedKey = 'pergola-ve-kamelyalar/12841420_1111882232189708_534685595679533990_o.webp'
++const existing = await payload.find({ collection: 'media', trash: true, where: { seedKey: { equals: seedKey } }, depth: 0 })
++const m = existing.docs[0] ?? (await payload.create({ collection: 'media', locale: 'tr', data: { alt: 'Pergola', status: 'approved', seedKey, category: pergola } as never, filePath: IMG, context: { skipAi: true } }))
++await payload.db.updateOne({ collection: 'media', id: m.id, data: { deletedAt: new Date().toISOString(), seoFilename: 'teras-ahsap-pergola-sundurma' } })
++await payload.db.drizzle.execute(sql`insert into spike_tombstones values
++  ('korkuluk-ve-cit/11882343_1009808595730406_176508733124819445_o-1.webp', 'ahsap-korkuluk-bahce-kapisi-teras', ${korkuluk}),
++  ('ciceklik-ve-oturma-grubu/14457265_1270526632991933_8472340271345044235_n.webp', 'ahsap-bahce-saksisi-ciceklik', null)
++  on conflict do nothing`)
++console.log('seeded', { pergola, korkuluk, media: m.id })
++process.exit(0)

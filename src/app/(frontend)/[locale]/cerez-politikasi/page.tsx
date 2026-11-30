@@ -1,4 +1,5 @@
 import { RichText } from '@payloadcms/richtext-lexical/react'
+import { siteConverters } from '@/components/richtext/converters'
 import type { Metadata } from 'next'
 import { getFormatter, getTranslations, setRequestLocale } from 'next-intl/server'
 
@@ -36,7 +37,7 @@ export default async function Page({ params }: Props) {
   if (page?.body)
     return (
       <ContentPage locale={locale} path={getPathname({ locale, href: '/cerez-politikasi' })} title={page.title} note={t('updated', { date: format.dateTime(new Date(page.updatedAt), { dateStyle: 'long' }) })}>
-        <RichText data={page.body} />
+        <RichText data={page.body} converters={siteConverters(locale)} />
       </ContentPage>
     )
   // In-repo template: dated by KVKK_TEXT_DATE, the same version the contact form's consent stores.
