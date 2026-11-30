@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Where } from 'payload'
 
-import { aiReview, aiStalled, fitWithin, localesStatus, mediaBadge, mediaWhere, openingFilter, PAGE_SIZE, reorder, tagGroups, trashLabel, whereParams, whereUsedLines } from './galeri'
+import { aiReview, aiStalled, fitWithin, localesStatus, mediaBadge, mediaWhere, openingFilter, PAGE_SIZE, editChanges, reorder, tagGroups, trashLabel, whereParams, whereUsedLines } from './galeri'
 import type { TagRef } from './taxonomy'
 
 describe('fitWithin (client downscale to a 2560px long edge, PLAN §4)', () => {
@@ -343,5 +343,21 @@ describe('tagGroups (#289: the edit panel lists tags under their axis)', () => {
       { axis: 'wood', label: 'Ahşap türü', tags: [tags[2], tags[0]] },
       { axis: 'stage', label: 'Aşama', tags: [tags[4]] },
     ])
+  })
+})
+
+describe('editChanges (#289: the edit panel saves only what the editor changed)', () => {
+  const before: Record<string, unknown> = { title: '', alt: '', category: 3, tags: [1, 2], status: 'pending' }
+
+  it('keeps only the changed keys; an empty title left alone is not sent, so an AI text written meanwhile survives', () => {
+    expect(editChanges(before, { ...before, category: 4, tags: [2, 1, 5] })).toEqual({ category: 4, tags: [2, 1, 5] })
+  })
+
+  it('an unchanged form saves nothing', () => {
+    expect(editChanges(before, { ...before, tags: [1, 2] })).toEqual({})
+  })
+
+  it('a cleared value is sent', () => {
+    expect(editChanges(before, { ...before, category: null })).toEqual({ category: null })
   })
 })

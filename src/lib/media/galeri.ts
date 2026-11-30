@@ -178,12 +178,12 @@ export function localesStatus(sync: I18nSync | null | undefined): { tone: BadgeT
   return label ? { tone: 'wait', label } : { tone: 'ok', label: 'Diller: güncel' }
 }
 
-// The Tags collection's axis order and labels (src/collections/Tags.ts), shortened for the panel.
+// The Tags collection's axis order (src/collections/Tags.ts); labels shortened and in plain Turkish for the editor.
 const AXIS_LABELS: [string, string][] = [
   ['type', 'Ürün türü'],
   ['wood', 'Ahşap türü'],
   ['setting', 'Mekan'],
-  ['finish', 'Renk / finish'],
+  ['finish', 'Renk / cila'],
   ['stage', 'Aşama'],
 ]
 
@@ -194,4 +194,12 @@ export function tagGroups(tags: readonly TagRef[]): { axis: string; label: strin
     label,
     tags: tags.filter((t) => t.axis === axis).sort((a, b) => a.name.localeCompare(b.name, 'tr')),
   })).filter((g) => g.tags.length > 0)
+}
+
+/**
+ * #289: the keys of the edit panel's form that differ from what it opened with. Only those are saved, so a field the
+ * editor did not touch never overwrites a value written meanwhile (the AI's title and tarif on a fresh upload).
+ */
+export function editChanges<T extends Record<string, unknown>>(before: T, after: T): Partial<T> {
+  return Object.fromEntries(Object.entries(after).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(before[k]))) as Partial<T>
 }

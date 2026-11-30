@@ -3,7 +3,7 @@
 import { useState } from 'react'
 
 import type { Media } from '@/payload-types'
-import { tagGroups } from '@/lib/media/galeri'
+import { editChanges, tagGroups } from '@/lib/media/galeri'
 import type { I18nSync } from '@/lib/media/i18nSync'
 import type { TagRef } from '@/lib/media/taxonomy'
 import { MediaLocalesSync } from './ai/MediaLocalesSync'
@@ -14,10 +14,10 @@ type Status = NonNullable<Media['status']>
 export type PhotoEdit = Pick<Media, 'title' | 'alt' | 'caption' | 'category' | 'project' | 'tags'> & { status: Status }
 export type EditablePhoto = Pick<Media, 'id' | 'status' | 'title' | 'alt' | 'caption' | 'category' | 'project' | 'tags' | 'i18nSync' | 'url' | 'sizes'>
 
-const idOf = (v: number | { id: number } | null | undefined) => (v == null ? undefined : typeof v === 'number' ? v : v.id)
+const idOf = (v: number | { id: number } | null | undefined) => (v == null ? null : typeof v === 'number' ? v : v.id)
 // The Kolay Panel state table's words for the three statuses.
 const STATUSES: [Status, string][] = [
-  ['pending', 'Onay bekliyor'],
+  ['pending', 'Onayınızı bekliyor'],
   ['approved', 'Sitede'],
   ['hidden', 'Gizli'],
 ]
@@ -48,23 +48,29 @@ export function PhotoEditDrawer({
   isAdmin: boolean
   busy: boolean
   error?: string
-  onSave: (data: PhotoEdit) => Promise<void>
+  /** Only the changed fields (editChanges); never called with an empty object. */
+  onSave: (data: Partial<PhotoEdit>) => Promise<void>
   onClose: () => void
   onLocalesDone: () => void
 }) {
-  const initial = {
+  // The values the panel opened with: a save sends only what differs from them.
+  const [opened] = useState(() => ({
     title: item.title ?? '',
     alt: item.alt ?? '',
     caption: item.caption ?? '',
     category: idOf(item.category),
     project: idOf(item.project),
     tags: (item.tags ?? []).map((t) => idOf(t)!),
-    status: item.status ?? 'pending',
-  }
-  const [form, setForm] = useState(initial)
+    status: (item.status ?? 'pending') as Status,
+  }))
+  const [form, setForm] = useState(opened)
   const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => setForm((f) => ({ ...f, [key]: value }))
-  const dirty = JSON.stringify(form) !== JSON.stringify(initial)
-  const save = (status: Status) => void onSave({ ...form, status, category: form.category ?? null, project: form.project ?? null })
+  const dirty = Object.keys(editChanges(opened, form)).length > 0
+  const save = (status: Status) => {
+    const changes = editChanges(opened, { ...form, status })
+    if (Object.keys(changes).length) void onSave(changes)
+    else onClose()
+  }
   const src = item.sizes?.w640?.url || item.url || ''
 
   return (
@@ -93,7 +99,7 @@ export function PhotoEditDrawer({
         </label>
         <label className="galeri__field">
           <span>Kategori</span>
-          <select value={form.category ?? ''} onChange={(e) => set('category', e.target.value ? Number(e.target.value) : undefined)}>
+          <select value={form.category ?? ''} onChange={(e) => set('category', e.target.value ? Number(e.target.value) : null)}>
             <option value="">Kategorisiz</option>
             {categories.map((c) => (
               <option key={c.id} value={c.id}>
@@ -104,7 +110,7 @@ export function PhotoEditDrawer({
         </label>
         <label className="galeri__field">
           <span>Proje</span>
-          <select value={form.project ?? ''} onChange={(e) => set('project', e.target.value ? Number(e.target.value) : undefined)}>
+          <select value={form.project ?? ''} onChange={(e) => set('project', e.target.value ? Number(e.target.value) : null)}>
             <option value="">Proje yok</option>
             {projects.map((p) => (
               <option key={p.id} value={p.id}>

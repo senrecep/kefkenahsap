@@ -144,14 +144,20 @@ test.describe('Fotoğraflar düzenleme paneli ve Görseller yönlendirmesi (#289
       return [typeof p.cover === 'object' ? p.cover?.id : p.cover, (p.gallery ?? []).map((m) => (typeof m === 'object' ? m.filename : m))]
     }).toEqual([photoId, [`proje-galeri-${run}.webp`]])
 
-    await page.goto(`/admin/collections/guides/${guideId}`)
-    await page.getByRole('button', { name: 'Görseller' }).click()
-    await uploadNew('cover', `yazi-kapak-${run}`)
-    await page.getByRole('button', { name: 'Taslağı kaydet' }).click()
-    await expect.poll(async () => {
+    const guideCover = async () => {
       const g = await payload.findByID({ collection: 'guides', id: guideId, draft: true, locale: 'tr', depth: 1 })
       return typeof g.cover === 'object' ? g.cover?.filename : g.cover
-    }).toBe(`yazi-kapak-${run}.webp`)
+    }
+    await page.goto(`/admin/collections/guides/${guideId}`)
+    await page.getByRole('button', { name: 'Görseller' }).click()
+    await pickExisting('cover')
+    await page.getByRole('button', { name: 'Taslağı kaydet' }).click()
+    await expect.poll(guideCover).toBe(`duzenle-${run}.webp`)
+    // Then a new upload in place of the picked one.
+    await page.locator('#field-cover .upload-relationship-details__remove').click()
+    await uploadNew('cover', `yazi-kapak-${run}`)
+    await page.getByRole('button', { name: 'Taslağı kaydet' }).click()
+    await expect.poll(guideCover).toBe(`yazi-kapak-${run}.webp`)
     await page.context().close()
   })
 })
