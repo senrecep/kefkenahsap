@@ -14,7 +14,7 @@ import { publicError } from '@/lib/http/public-error'
 import { Result } from 'tsentials/result'
 import { SystemDateTimeProvider } from 'tsentials/time'
 
-import { approvedOrStaff, isAdmin, isStaff, roleOf } from '@/access'
+import { approvedOrStaff, isStaff, roleOf } from '@/access'
 import { isFakeAi } from '@/ai/models'
 import { routing } from '@/i18n/routing'
 import { changedFields, type I18nSync } from '@/lib/media/i18nSync'
@@ -26,9 +26,11 @@ import { changeIsPublic, checkPublishable, type MediaStatus } from '@/lib/media/
 import { SEO_RENAME_QUEUE, isSeoNamed, needsSeoRename, stemOf } from '@/lib/media/seoName'
 import { approvalTags, type TagRef } from '@/lib/media/taxonomy'
 import { applyWatermark, isStampable } from '@/lib/media/watermark'
-import { trashTimestamp } from '@/lib/trash/time'
 import { revalidateAfterChangeIf, revalidateAfterDelete } from '@/hooks/revalidate'
 import { mediaDownloadEndpoint } from '@/endpoints/mediaDownload'
+import { tombstonesEndpoint } from '@/endpoints/tombstones'
+import { tombstoneOnDelete, tombstoneOnTrash } from '@/hooks/legacyTombstone'
+import { serverTrashTime, trashOrAdminDelete } from '@/hooks/trash'
 
 // WebP only: sources are already WebP; AVIF would double storage and encode time (PLAN §3.3).
 // 480: 2-column phone grids render ~184 CSS px, which at DPR 1.75–2.6 needs 322–480 px; without it they fetched 640 (#116).
@@ -219,12 +221,6 @@ const publishGate: CollectionBeforeChangeHook = async ({ data, req, originalDoc,
   return data
 }
 
-/** #277: the purge clock starts at the server time, never a client-sent (possibly backdated) one (src/lib/trash/time.ts). */
-const serverTrashTime: CollectionBeforeChangeHook = ({ data, operation, originalDoc }) => {
-  const deletedAt = trashTimestamp({ operation, sent: data.deletedAt, previous: originalDoc?.deletedAt, clock: SystemDateTimeProvider })
-  return deletedAt === undefined ? data : { ...data, deletedAt }
-}
-
 /** #183: a photo becoming approved gets the existing tags its AI suggestion names, in the same write (add-only). */
 const attachSuggestedTags: CollectionBeforeChangeHook = async ({ data, originalDoc, operation, req }) => {
   if (operation !== 'update' || data.status !== 'approved' || originalDoc?.status === 'approved') return data
@@ -331,14 +327,14 @@ export const Media: CollectionConfig = {
     pagination: { defaultLimit: 50 },
   },
   defaultSort: '-createdAt',
-  endpoints: [mediaDownloadEndpoint],
-  // Payload asks delete access with the trash PATCH's data: staff may trash, only the admin deletes for good (decision 86).
-  access: { read: approvedOrStaff, create: isStaff, update: isStaff, delete: (args) => (args.data?.deletedAt ? isStaff(args) : isAdmin(args)) },
+  endpoints: [tombstonesEndpoint, mediaDownloadEndpoint],
+  access: { read: approvedOrStaff, create: isStaff, update: isStaff, delete: trashOrAdminDelete },
   hooks: {
     beforeOperation: [stampUpload],
     afterOperation: [sendCdnPurge],
-    beforeChange: [serverTrashTime, truthfulWatermark, placeholder, publishGate, attachSuggestedTags, trackTranslations],
+    beforeChange: [serverTrashTime, tombstoneOnTrash, truthfulWatermark, placeholder, publishGate, attachSuggestedTags, trackTranslations],
     afterChange: [cacheNewFiles, purgeReplacedFile, revalidateAfterChangeIf(changeIsPublic, 'media', 'categories', 'projects'), queueAiSuggestion, queueTranslation, queueSeoRename],
+    beforeDelete: [tombstoneOnDelete],
     afterDelete: [revalidateAfterDelete('media', 'categories', 'projects'), purgeDeletedFile],
   },
   fields: [

@@ -4,12 +4,8 @@ import { routing, type Locale } from '@/i18n/routing'
 
 import { getPayload, TAGS } from './payload'
 
-/** Fixed routes whose text can come from a `pages` doc, with the slugs (any locale) that doc may have. */
-export const CMS_PAGES = {
-  '/hakkimizda': ['hakkimizda', 'about'],
-  '/kvkk': ['kvkk', 'privacy'],
-  '/cerez-politikasi': ['cerez-politikasi', 'cookies'],
-} as const satisfies Record<string, string[]>
+// Kept in a module free of next/cache: the trash endpoint (collection config) reads it too (#282).
+export { CMS_PAGES } from '@/lib/i18n/cms-pages'
 
 /** Published `pages` doc whose slug (in `locale`) is one of `slugs`; null → the page falls back to its in-repo template. */
 export const getPage = (locale: Locale, slugs: readonly string[]) =>

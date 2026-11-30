@@ -79,6 +79,17 @@ Media is served from `cdn.kefkenahsap.com` / `cdn-dev.kefkenahsap.com` with a on
 - **Pending (owner):** in Cloudflare → My Profile → API Tokens → Create Custom Token, permission **Zone → Cache Purge → Purge** only, Zone Resources **Include → Specific zone → kefkenahsap.com**, nothing else (no DNS, no edit scopes, no other zones). Put it in the Dokploy env of **both** `development` and `production` as `CLOUDFLARE_PURGE_TOKEN`, with `CLOUDFLARE_ZONE_ID=04160cf76d6ba4ad5d37d83145eaae57`; update the raw compose in Dokploy from `docker-compose.dokploy.yml` (it now passes both variables to `app`), then redeploy. Until then the app logs once `media: CLOUDFLARE_ZONE_ID / CLOUDFLARE_PURGE_TOKEN not set; …` and skips the purge.
 - Files deleted before the token was set are still cached: purge them by URL from the Cloudflare dashboard (Caching → Configuration → Custom Purge), or wait out the cache.
 
+### Old WP URLs of trashed and deleted photos (#279)
+
+The proxy sends an old WP upload/attachment URL (and the photo's own gallery page) of a trashed photo to its category page with a 302, and of a photo deleted for good with a 301 (tombstone, decisions 71/88/94/95). It reads the list from `GET /api/media/tombstones` on its own app (30 s cache), guarded by the shared secret `INTERNAL_API_TOKEN`.
+- **Pending (owner):** put a random value (32+ characters, e.g. `openssl rand -hex 32`) into the Dokploy env as `INTERNAL_API_TOKEN`, update the raw compose from `docker-compose.dokploy.yml` (it passes the variable to `app`), then redeploy. Until then the endpoint answers 404 and those URLs keep their old map target (a deleted photo's upload URL would point at a CDN file that is gone).
+
+### Trash purge (#280)
+
+The `purgeTrash` job runs daily at 03:30 (container clock, Payload job schedule `30 3 * * *`) and deletes for good every document that went to the trash more than 7 days ago (`deletedAt`, written by the server; decision 69). It takes the trash-enabled collections from the config, media last. A legacy WP photo keeps its tombstone (#279), the storage plugin deletes the objects from R2, and the CDN URLs are purged as for any delete (#185). A document that cannot be deleted is logged (`purgeTrash: not deleted: …`) and sent to GlitchTip when `SENTRY_DSN` is set; the next run tries it again.
+- **Accepted (PLAN §15.5):** while a photo is in the trash its files stay in R2 and the CDN keeps serving them to anyone who has the exact URL. They go only when the job deletes the photo for good. To remove a file sooner, the admin deletes the photo for good from the trash.
+- After the purge only the R2 bucket's object versions (if versioning is on, decision 91) and the nightly DB dump can bring a photo back.
+
 ### CDN must not cache 404s for a year (#216)
 
 Incident 2026-10-18: a photo's old URLs were requested after a rename and answered 404; the `kefken: cdn immutable` rule cached that 404 for a year (`cache-control: max-age=31536000`, `cf-cache-status: HIT`). A new upload that reused the same keys then kept getting the cached 404.

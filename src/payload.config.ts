@@ -20,11 +20,13 @@ import { LeadPhotos } from './collections/LeadPhotos'
 import { EmailTemplates } from './collections/EmailTemplates'
 import { OutgoingEmails } from './collections/OutgoingEmails'
 import { purgeExpiredLeads } from './jobs/purgeExpiredLeads'
+import { purgeTrash } from './jobs/purgeTrash'
 import { tagImageTask } from './jobs/tagImage'
 import { releaseStuckMediaJobs } from './jobs/releaseStuck'
 import { translateMediaTask } from './jobs/translateMedia'
 import { seoRenameTask } from './jobs/seoRename'
 import { SEO_RENAME_QUEUE } from './lib/media/seoName'
+import { LegacyTombstones } from './collections/LegacyTombstones'
 import { AiUsage } from './collections/AiUsage'
 import { AiSettings } from './globals/AiSettings'
 import { isFakeAi } from './ai/models'
@@ -81,7 +83,7 @@ export default buildConfig({
   csrf: process.env.SITE_ENV && process.env.NEXT_PUBLIC_SITE_URL ? [new URL(process.env.NEXT_PUBLIC_SITE_URL).origin] : [],
   // Nothing uses GraphQL (the site reads through the Local API); off, scanners get a 404 and the duplicate-type schema build never runs.
   graphQL: { disable: true },
-  collections: [Users, Media, Categories, Tags, Projects, References, Pages, Guides, Regions, Leads, LeadPhotos, OutgoingEmails, EmailTemplates, AiUsage],
+  collections: [Users, Media, Categories, Tags, Projects, References, Pages, Guides, Regions, Leads, LeadPhotos, OutgoingEmails, EmailTemplates, AiUsage, LegacyTombstones],
   // Real e-mail only outside tests; without a key Payload logs e-mails to the console.
   email:
     process.env.RESEND_API_KEY && process.env.NODE_ENV !== 'test'
@@ -168,7 +170,7 @@ export default buildConfig({
     if (released) payload.logger.warn(`jobs: released ${released} stuck photo job(s)`)
   },
   jobs: {
-    tasks: [purgeExpiredLeads, tagImageTask, translateMediaTask, seoRenameTask],
+    tasks: [purgeExpiredLeads, purgeTrash, tagImageTask, translateMediaTask, seoRenameTask],
     // Runs queued jobs (AI tagging, retention, purge) every minute; tasks are added per feature.
     // seoRename has its own queue (SEO_RENAME_QUEUE): after a bulk approve its jobs would otherwise fill the default queue's
     // 10-per-run limit and delay translations and tagging. The per-photo concurrency key is not queue-scoped, so a photo's
