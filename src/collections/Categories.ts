@@ -1,6 +1,8 @@
 import type { CollectionConfig } from 'payload'
 
 import { isStaff, publishedOrStaff } from '@/access'
+import { editorPublishesDefaultLocaleOnly } from '@/access/publish'
+import { notifyOnPublish, rememberLiveLocales } from '@/hooks/publishNotify'
 import { slugFrom, validSlug } from '@/hooks/slug'
 import { RESERVED_CATEGORY_SLUGS } from '@/lib/slug'
 import { revalidateAfterChange, revalidateAfterDelete } from '@/hooks/revalidate'
@@ -15,13 +17,15 @@ export const Categories: CollectionConfig = {
     defaultColumns: ['name', '_status', 'updatedAt'],
     listSearchableFields: ['name', 'slug'],
     hideAPIURL: true,
+    // #265: the editor gets a Turkish-only publish button (no "Tüm dilleri yayınla"); the admin keeps Payload's.
+    components: { edit: { PublishButton: '/components/admin/PublishAllButton#LocalePublishButton' } },
     group: 'İçerik',
     livePreview: {
       url: ({ data, locale }) =>
         `${process.env.NEXT_PUBLIC_SITE_URL}/${locale?.code ?? 'tr'}/${data?.slug ?? ''}?preview=1`,
     },
   },
-  hooks: { afterChange: [revalidateAfterChange('categories', 'media')], afterDelete: [revalidateAfterDelete('categories', 'media')] },
+  hooks: { beforeOperation: [editorPublishesDefaultLocaleOnly], beforeChange: [rememberLiveLocales], afterChange: [revalidateAfterChange('categories', 'media'), notifyOnPublish], afterDelete: [revalidateAfterDelete('categories', 'media')] },
   access: { read: publishedOrStaff, create: isStaff, update: isStaff, delete: isStaff },
   orderable: true,
   versions: { drafts: true },
