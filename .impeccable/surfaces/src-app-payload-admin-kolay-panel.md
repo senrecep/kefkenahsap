@@ -1,0 +1,178 @@
+---
+version: 1
+slug: "src-app-payload-admin-kolay-panel"
+primary_target: "src/components/admin/kolay/"
+related_targets:
+  - "src/components/admin/EditorHome.tsx"
+  - "src/components/admin/GaleriClient.tsx"
+  - "src/components/admin/galeri.css"
+  - "src/components/admin/ai/"
+  - "src/app/(payload)/custom.scss"
+---
+
+# Surface brief — Kolay Panel (admin, F4)
+
+Mode: **Operate** for every surface in this brief. Planning was done on 2026-11-29 together with the owner; the build machine implements this brief without asking design questions. Anything this brief does not decide follows `operate.md` defaults and the existing world in `DESIGN.md`. Write a deviation into "Recorded adaptations" at the end of this file; do not ask about it.
+
+## Shape brief
+
+**Job / audience.** The owner's father, about 60, middle-school education, Turkish only. He is the person who takes the job photos and knows the work. He uses an Android phone on site and a desktop at the office. He has the **editor** role (decision #67). The owner (admin) uses the same screens plus the full Payload UI.
+
+**Outcome.** He can do any of these without help and without fear of breaking something:
+- Add photos, see that the AI is working on them, and approve them.
+- Delete photos, one at a time or many, and get them back within 7 days.
+- Ask for a guide, a project page or a category text by typing or speaking one sentence, then check the preview and save it as a draft.
+- Publish when he is happy. The owner gets an e-mail.
+
+**What he must never meet.** Field names in English, JSON, "slug", "locale", "_status", Lexical toolbars he did not ask for, a red error with no next step, an action that cannot be undone without a warning first, or a spinner with no words.
+
+**States he must always be able to read** (text plus an icon, never colour alone):
+
+| State | Turkish label | Icon (lucide) | Tone |
+|---|---|---|---|
+| Uploading | "Yükleniyor… 3/12" | `upload` | ink-soft |
+| AI working | "Yapay zekâ hazırlıyor" + elapsed minutes | `sparkles` | ink-soft, slow pulse on the icon only (off under reduced motion) |
+| Waiting for approval | "Onayınızı bekliyor" | `clock` | pending (amber text on amber wash) |
+| Live on the site | "Sitede" | `circle-check` | action green |
+| Hidden | "Gizli" | `eye-off` | ink-soft |
+| Draft | "Taslak — sitede görünmüyor" | `file-pen` | pending |
+| Failed | "Hazırlanamadı — Tekrar dene" (button) | `triangle-alert` | error |
+| In the trash | "Çöp kutusunda — 5 gün sonra silinecek" | `trash-2` | ink-soft |
+
+## Direction contract
+
+THESIS: The site's own world, built as a calm work desk. One large question at the top ("Ne yapmak istiyorsunuz?"), big plain cards under it, and every result shown as a picture with a sentence. Nothing in the editor's path looks like a database. It refuses the generic SaaS dashboard: no KPI tiles, no charts, no sidebars of 15 collections, no dark mode, no icon-only buttons.
+
+OWN-WORLD: The public site's tokens, applied inside Payload's shell (`custom.scss` maps them onto Payload theme variables).
+- Ground and colour: Warm Paper ground (`#fbfaf7`), Ink text (`#1d1f1c`), Soft Ink secondary text (`#5c5f58`), `line` hairlines (`#e4e1da`), Mist (`#f2f0eb`) for quiet fills and selected rows. Action Green (`#0b7a3e`, hover/pressed `#075c2e`) only on the primary action of each screen, on checkboxes and on the selected-photo ring.
+- Status tokens, added for admin only: Pending text `#8a5300` on Pending wash `#fdf3e1` (AA ≥ 4.5:1 checked at build), and the existing Error Red `#b42318` on Error Wash `#fef3f2`.
+- Theme: always light. Set `admin.theme: 'light'`. The editor never sees the theme switch.
+- Type: Montserrat 600 for headings, buttons, tab labels and card titles. Source Sans 3 for everything read. Base 18px and line-height 1.5 (as in `galeri.css`). Page titles 32px, card titles 22px, help text 17px. All sizes in px, because Payload's root font size is 12–13px.
+- Shape: 10px radius on cards, photos, buttons and inputs. Inputs and outline buttons have a 2px border (`theme-elevation-400`, as in `galeri.css`).
+- Elevation: flat at rest; the Float shadow only on the bulk-action bar, toasts, bottom sheets and the confirmation card while it waits for an answer.
+- Icons: lucide at 1.75 stroke and 24px, always next to a word.
+
+STORY: He opens the panel, sees his name and one big box, and below it "Sizi bekleyenler" telling him exactly what needs him (12 photos to approve, 1 draft ready). He taps a line, does the job on a screen that shows only that job, sees the result as a picture with a sentence, and taps one green button. If he made a mistake, a toast at the bottom says what happened and offers "Geri al" for 10 seconds, and the trash keeps it for 7 days.
+
+FIRST VIEWPORT (editor home, phone 360×740):
+1. A greeting line ("Merhaba, {firstName}"; `firstName` comes from the user record, never hardcoded).
+2. The assistant box: one 56px-tall input with the placeholder "Ne yapmak istiyorsunuz?", a 56px mic button inside its end edge and a green "Gönder" button. Tapping it opens the assistant screen with the text carried over.
+3. Four action cards in a 2×2 grid: Fotoğraf ekle · Yeni proje · Yeni yazı · Talepler (count). Each card is at least 96px tall, with an icon over a Montserrat label and no description line.
+4. "Sizi bekleyenler": a hairline list of at most 5 rows. Each row is a sentence and an "Aç" button, for example "12 fotoğraf onayınızı bekliyor · Aç", "«Deck bakımı» yazısı hazır, kontrol edin · Aç", "2 yeni talep · Aç". When nothing is waiting, it shows one line: "Bekleyen bir şey yok." There is no illustration.
+- On desktop (≥1024px) the same content sits in a 960px column; the cards become one row of four.
+
+FORM:
+- Payload custom views plus `@payloadcms/ui` primitives: `toast` (sonner, already mounted), `Modal`/`ConfirmationModal`, `Drawer`, `Popup`, `Pill`, `Button`, `Dropzone`, `CheckboxInput`, `ReactSelect`. All are restyled to the tokens above; no default Payload look survives in the Kolay screens.
+- The one new dependency is `@ai-sdk/react@4.0.142`, exact pin, which matches `ai@7.0.139`; it provides `useChat` for the assistant.
+- Explicitly not added: shadcn/ui, Radix, Tailwind in admin, vaul, react-virtuoso, cmdk, a separate `sonner` install. PLAN §3.1 *allows* shadcn in admin views; this brief chooses not to use it, because the installed primitives already cover the need ("installed wins").
+- References for the feel: Apple Photos' select mode (tap to select, sticky count bar), Google Photos' trash ("Öğeler 30 gün sonra silinir" → here 7 days), WhatsApp's single text box with a mic.
+
+SIGNATURE: **The confirmation card.** Every action that publishes, approves photos for the public site, or moves something to the trash stops as a card in the assistant (and as the same card in a `ConfirmationModal` outside it). The card shows:
+- the server-computed targets as thumbnails or titles;
+- where they are used ("Bu fotoğraf 2 yerde kullanılıyor: «Bebek villası» projesi, Ana sayfa");
+- a sentence of consequence ("Sitede herkes görecek" / "Çöp kutusuna gider, 7 gün içinde geri alabilirsiniz");
+- two equal-size buttons: **Evet, {verb}** (green; red for trash) and **Vazgeç** (outline).
+
+Nothing on the card is model-written text. It is the one place in the admin with weight: Float shadow, a 2px left rule (`border-inline-start`) in the action colour, and a 22px Montserrat title.
+
+FINISH: The build ends with an impeccable critique and audit of each surface at 360px and 1280px, run with the axe check. Afterwards the documenter writes an "Admin (Operate)" section into DESIGN.md from the shipped screens, and the "Recorded adaptations" list below is filled in.
+
+## Surfaces
+
+### 1. Navigation shell (editor only)
+- **Phone (<1024px):** a fixed bottom tab bar, 64px tall, with five equal cells, icon over label: **Ana sayfa · Fotoğraflar · (+) Ekle · Asistan · Talepler**.
+  - The centre "Ekle" cell is a green filled 56px circle. It opens a bottom `Drawer` with three 64px rows: Fotoğraf ekle · Yeni proje · Yeni yazı.
+  - Payload's hamburger menu remains, reachable at the top as "Diğer".
+  - The bar respects `env(safe-area-inset-bottom)`.
+- **Desktop:** Payload's left nav, reduced for editors to the same five entries plus "Diğer" (a collapsible group holding the remaining collections the editor is allowed to see).
+- The admin (owner) keeps the full Payload nav, with Kolay entries added on top.
+
+### 2. Fotoğraflar (replaces both "Galeri" and the Görseller list for editors)
+- **Header:** title "Fotoğraflar", a big green "Fotoğraf ekle" button, and a search box (placeholder "Ara: deck, pergola, Bebek…").
+- **Filter row:** horizontal scrolling pills, filled Ink when active:
+  - Hepsi · Onay bekleyen (n) · Sitede · Gizli · Kategorisiz · Çöp kutusu;
+  - then a category select ("Kategori: Hepsi ▾").
+  - Filter state lives in the URL (`?durum=`, `?kategori=`, `?q=`).
+- **Grid:**
+  - 2 columns on phone, 4 on tablet, 6 on desktop. Square thumbnails, 10px radius, and a status strip (icon + short label) under each photo.
+  - Pagination: "Daha fazla göster" button (48px), 48 photos per page, no infinite scroll.
+- **Select mode:**
+  - Entered with a "Seç" button or a long press (500ms). In select mode a tap toggles selection.
+  - A 32px check circle sits on each photo's top start corner. Selected photos get a 3px Action Green ring and dim to 85%.
+  - "Tümünü seç (48)" selects the visible page only. It never silently selects hidden pages.
+- **Bulk bar** (appears at the bottom with a Float shadow, above the tab bar on phones):
+  - "{n} fotoğraf seçildi" · **Onayla** · **Kategori** · **Gizle** · **Sil** · "×";
+  - on phones, Kategori and Gizle move under a "Diğer ▾" button.
+  - "Sil" always opens the confirmation card with the where-used summary. When a photo is the homepage hero, the card blocks it: it says "Bu fotoğraf ana sayfanın büyük fotoğrafı. Önce yerine başka bir fotoğraf seçin." and gives a "Fotoğraf seç" button. Otherwise the card shows "Evet, çöp kutusuna taşı".
+- **Single photo:** a tap outside select mode opens a `Drawer` (right side on desktop, bottom sheet on phone) with:
+  - the large image;
+  - title, alt text and category in plain Turkish ("Başlık", "Görme engelliler için açıklama", "Kategori");
+  - the AI status and "Nerede kullanılıyor";
+  - buttons: Onayla / Gizle / Sil / İndir / "Tekrar hazırla (yapay zekâ)".
+  - There is no Payload edit form unless "Gelişmiş düzenle" is pressed.
+- **Upload:**
+  - A full-width `Dropzone` on desktop. On phone, the native picker with multiple selection and the camera allowed.
+  - Each file becomes a tile at once, with its own progress ring. A top line says "12 fotoğraftan 5'i yüklendi".
+  - Failed tiles say "Yüklenemedi — Tekrar dene".
+  - After upload, tiles switch to "Yapay zekâ hazırlıyor" and update on their own (polling every 5s while any item is in progress, then stopping). They never stay stuck: after 15 minutes the tile says "Gecikti — Tekrar dene".
+- **"Tümünü onayla":** shown on the "Onay bekleyen" filter as a green button "Hepsini onayla ({n})". It opens the confirmation card with a thumbnail strip of all of them.
+
+### 3. Çöp kutusu
+- **List:** a hairline list (thumbnail or document icon, title, type: "Fotoğraf", "Proje", "Yazı", …, and "5 gün sonra tamamen silinecek") with a green **Geri al** button per row. Multi-select allows restoring several at once.
+- **No "Kalıcı sil" for editors.** Admin only, inside a `ConfirmationModal` that requires typing "SİL".
+- **Empty state:** "Çöp kutusu boş. Sildiğiniz şeyler burada 7 gün durur."
+- **Undo toast** after any trash action: "3 fotoğraf çöp kutusuna taşındı" + **Geri al** for 10 seconds (sonner via `@payloadcms/ui` `toast`, restyled to Ink on Paper, 48px button).
+
+### 4. Wizards (Yeni yazı · Yeni proje · Kategori metni)
+Every wizard follows the same 3-step frame with a step indicator "Adım 1 / 3" in text, not dots:
+
+1. **Anlatın.** One large textarea plus the mic, with an example under it in Soft Ink ("Örnek: «Iroko ile çam deck karşılaştırması, fiyat tablosu ve bakım soruları olsun»").
+   - Yeni proje: step 1 starts with photo selection, using the Fotoğraflar grid in select mode filtered to approved photos.
+   - Kategori metni: step 1 is the category select plus optional notes.
+2. **Birkaç soru** (only when needed). The AI asks at most 3 short questions as plain fields with suggested answers as pills, for example project location, year and wood type. Every field has "Bilmiyorum / boş kalsın". The AI never fills a fact the person did not give. An empty answer renders nothing on the site.
+3. **Kontrol edin.** A read-only preview rendered with the public site's styles (typography, tables, photos, FAQ). On it:
+   - a "Fotoğraflar" strip showing the photos the AI chose, each with "Değiştir" and "Çıkar";
+   - two buttons: **Taslak olarak kaydet** (green) and **Baştan yaz** (outline);
+   - "Yayınla" is not on this screen. Publishing happens from the saved draft, behind the confirmation card.
+
+While the AI works (a job, 20–60s), the screen says "Yazı hazırlanıyor… genelde 1 dakika sürer" with a determinate-looking progress line based on elapsed time (it never claims a percentage), and "Bu sırada başka işlere bakabilirsiniz. Hazır olunca «Sizi bekleyenler»de görünür." The phone screen may lock without losing the job.
+
+### 5. Asistan (full agent chat)
+- **Layout:** a full-height chat. The input is pinned to the bottom (56px tall, with mic and Gönder). Messages:
+  - his messages: right-aligned bubbles on Mist;
+  - assistant replies: plain text on Paper, no avatar, no "AI" badge;
+  - tool activity: a single Soft Ink line with an icon ("Fotoğraflara bakıyorum…").
+- **First screen:** four suggestion pills: "Onay bekleyen fotoğrafları göster" · "Bebek'teki işten proje yap" · "Kategorisiz fotoğrafları düzenle" · "Yeni bir rehber yazısı".
+- **Results** come as visual blocks, not text dumps:
+  - photo results as a 3-column thumbnail strip with "Hepsini gör" (opens Fotoğraflar with the same filter);
+  - drafts as a title card with "Aç".
+- **Confirmation cards** as defined in the Signature. After "Evet" the card turns into a one-line receipt: "✓ 8 fotoğraf çöp kutusuna taşındı · Geri al" (the ✓ is a lucide `check` icon). After "Vazgeç" the receipt is "Vazgeçildi".
+- **Limits shown in words:** "Bu ayki yapay zekâ bütçesinin %80'i kullanıldı" as a Pending banner. At 100%: "Bu ay için yapay zekâ bütçesi doldu. Fotoğraf yükleme ve elle düzenleme çalışmaya devam eder."
+- Conversation history persists per user (last 20 conversations), listed under a "Geçmiş" button.
+
+### 6. Voice input (all prompt boxes)
+- A 56px mic button using the browser's Web Speech API (`SpeechRecognition` / `webkitSpeechRecognition`, `lang: 'tr-TR'`, interim results on).
+- While listening, the button turns into a red-ringed stop button and the label reads "Dinliyorum… bitince dokunun".
+- The text goes into the box. It is never auto-sent.
+- Hidden when the API is missing. The keyboard's own dictation still works.
+- No new dependency and no server cost. Note for the privacy page: in Chrome, speech goes to the browser vendor's service. This is the editor's own voice, not visitor data.
+
+## Copy rules (admin)
+- Use the formal "siz". Buttons are verbs: "Onayla", "Çöp kutusuna taşı", "Geri al", "Taslak olarak kaydet". Never use "Submit", "OK" or "İşlem başarılı".
+- Every error says what happened and what to do: "Fotoğraf yüklenemedi. İnternet bağlantınızı kontrol edip «Tekrar dene»ye dokunun."
+- Say "yapay zekâ", not "AI", in the editor's screens.
+- Numbers are digits and dates are relative ("2 saat önce", "5 gün sonra").
+- Follow `docs/CONTENT-STYLE-TR.md`, and run the yontu lint on all new copy.
+
+## Constraints
+- WCAG 2.2 AA, with targets ≥48px (bulk bar and tab bar ≥56px).
+- Focus uses the site's two-tone ring.
+- No text is smaller than 16px.
+- `prefers-reduced-motion` stops every pulse and slide.
+- Logical CSS properties only (RTL later).
+- Admin JS is lazy, outside the public 150KB budget, but the Fotoğraflar first load still targets <2s on a mid Android phone over 4G.
+- Every destructive or public action is reversible (trash 7 days, draft versions) or behind the confirmation card.
+- Claims stay owner-only: wizards never write years, counts, prices or testimonials unless the person typed them.
+
+## Recorded adaptations
+(none yet; the build machine appends here)
