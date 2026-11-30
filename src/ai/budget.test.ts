@@ -22,13 +22,16 @@ describe('AI budget', () => {
   it('no limit configured means no cap', () => {
     expect(Result.isSuccess(checkBudget(1000, null))).toBe(true)
   })
-  it('alert thresholds: 80 from 80% of the budget, 100 at the budget or when a call was refused for it (#271)', () => {
+  it('alert thresholds: 80 from 80% of the budget, 100 at the budget or when a call was refused for it past 80% (#271)', () => {
     expect(dueAlerts(19.75, 25)).toEqual([])
     expect(dueAlerts(20, 25)).toEqual([80])
     expect(dueAlerts(20.25, 25)).toEqual([80])
     expect(dueAlerts(25, 25)).toEqual([80, 100])
     // A refusal at 97%: the AI has stopped, so the owner hears it now.
     expect(dueAlerts(24.25, 25, true)).toEqual([80, 100])
+    expect(dueAlerts(20.5, 25, true)).toEqual([80, 100])
+    // One oversized call refused at 20 %: the budget is not full.
+    expect(dueAlerts(5, 25, true)).toEqual([])
     expect(dueAlerts(1000, null, true)).toEqual([])
   })
   it('an alert is recorded once per UTC month and threshold', () => {
