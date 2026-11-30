@@ -14,6 +14,11 @@ describe('AI budget', () => {
     const r = checkBudget(5, 5)
     expect(Result.isFailure(r) && r.errors[0]?.code).toBe('AI.BudgetExceeded')
   })
+  it('a call whose worst-case cost does not fit what is left is refused up front', () => {
+    expect(Result.isSuccess(checkBudget(4, 5, 1))).toBe(true)
+    const r = checkBudget(4, 5, 1.01)
+    expect(Result.isFailure(r) && r.errors[0]?.code).toBe('AI.BudgetInsufficient')
+  })
   it('no limit configured means no cap', () => {
     expect(Result.isSuccess(checkBudget(1000, null))).toBe(true)
   })

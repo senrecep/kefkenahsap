@@ -6,7 +6,7 @@ import { SystemDateTimeProvider } from 'tsentials/time'
 import { roleOf } from '@/access'
 import { createRateLimiter } from '@/lib/leads/guard'
 import { checkBudget } from './budget'
-import { monthUsage } from './usage'
+import { monthSpentUsd } from './reserve'
 
 export type AiLimiter = ReturnType<typeof createRateLimiter>
 /**
@@ -15,17 +15,18 @@ export type AiLimiter = ReturnType<typeof createRateLimiter>
  */
 export const aiLimiter = (): AiLimiter => createRateLimiter({ limit: 10, windowMs: 10 * 60_000, clock: SystemDateTimeProvider, maxKeys: 100 })
 
-/** Every AI button endpoint passes here first: signed-in staff, under the rate limit, under the monthly budget. */
+/**
+ * Every AI button endpoint passes here first: signed-in staff, under the rate limit, budget not already used up. This
+ * budget read is only a quick refusal; the binding check is the reservation before the model call (reserveBudget).
+ */
 export async function aiGate(payload: Payload, req: PayloadRequest, limiter: AiLimiter) {
   const user = req.user
   if (!user || !roleOf(user)) return Result.failure(Err.unauthorized('Auth.Required', 'not signed in as staff'))
   if (!limiter.hit(`${user.collection}:${user.id}`)) return Result.failure(Err.forbidden('AI.RateLimited', `user ${user.id} over the limit`))
   const settings = await payload.findGlobal({ slug: 'aiSettings', depth: 0 })
-  const spent = (await monthUsage(payload, undefined, SystemDateTimeProvider)).reduce((s, d) => s + (d.costUsd ?? 0), 0)
-  const budget = checkBudget(spent, settings.monthlyBudgetUsd)
+  const budget = checkBudget(await monthSpentUsd(payload, SystemDateTimeProvider), settings.monthlyBudgetUsd)
   if (Result.isFailure(budget)) return Result.failure(budget.errors[0]!)
-  const remainingUsd = settings.monthlyBudgetUsd == null ? Infinity : settings.monthlyBudgetUsd - spent
-  return Result.success({ settings, remainingUsd })
+  return Result.success({ settings })
 }
 
 /** A record id from the request body: a positive safe integer, as a number or a plain digit string. */
