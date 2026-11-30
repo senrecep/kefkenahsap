@@ -88,7 +88,10 @@ export function DeleteDialog({
           out[p.id] = await api<Usage>(`/api/media/${p.id}/where-used`)
         } catch {
           // The trash still refuses a hero photo on the server (keepHeroPhoto); the list is information only.
-          if (live) setError('Fotoğrafın kullanıldığı yerler okunamadı.')
+          if (live)
+            setError(
+              'Kullanıldığı yerler okunamadı. Yine de çöpe atabilirsiniz; 7 gün içinde geri alınabilir.',
+            )
         }
       }
       if (live) setUsage(out)
@@ -241,9 +244,9 @@ export function DeleteDialog({
       )}
       {heroes.length > 1 && (
         <p className="galeri-dialog__warn">
-          Şunlar ana sayfanın büyük fotoğrafı, çöpe atılmayacak:{' '}
-          {heroes.map((p) => p.name).join(', ')}. Her birini kendi kartındaki “Sil” ile yenisiyle
-          değiştirin.
+          Ana sayfanın büyük fotoğrafı oldukları için çöpe atılmayacak:{' '}
+          {heroes.map((p) => p.name).join(', ')}. Bunları tek tek, kendi kartlarındaki “Sil” ile
+          silin; orada yerlerine yeni fotoğraf seçersiniz.
         </p>
       )}
 
