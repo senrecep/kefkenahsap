@@ -18,7 +18,7 @@ export const DEFAULT_CHAINS: Record<AiTask, string[]> = {
  * fits the longest allowed source (20k chars) into every other locale; reasoning models count thinking tokens here too.
  */
 export const MAX_OUTPUT_TOKENS: Record<AiTask, number> = {
-  tagImage: 4000,
+  tagImage: 8000,
   translate: 32000,
   draftGuide: 16000,
   draftProjectStory: 8000,

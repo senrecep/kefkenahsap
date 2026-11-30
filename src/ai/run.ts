@@ -47,7 +47,7 @@ export const chainCost = (chain: readonly string[], inputTokens: number, outputT
   Math.max(0, ...chain.map((id) => estimateCost(id, inputTokens, outputTokens, prices)))
 
 /** Input size when the provider returned no usage (failed call): ~4 characters per token, a flat amount per file. */
-function estimateInputTokens(args: { system: string; prompt?: string; messages?: ModelMessage[] }): number {
+function estimateInput(args: { system: string; prompt?: string; messages?: ModelMessage[] }): { tokens: number; files: number } {
   let chars = args.system.length + (args.prompt?.length ?? 0)
   let files = 0
   for (const m of args.messages ?? []) {
@@ -58,7 +58,7 @@ function estimateInputTokens(args: { system: string; prompt?: string; messages?:
         else files++
       }
   }
-  return Math.ceil(chars / 4) + files * IMAGE_TOKENS
+  return { tokens: Math.ceil(chars / 4) + files * IMAGE_TOKENS, files }
 }
 
 /** Cost of a failed run, carried in the error metadata (budget rows are written on failure too). */
@@ -104,9 +104,11 @@ export async function runStructured<S extends z.ZodType>(args: Args<S>): Promise
       const message = err instanceof Error ? err.message.slice(0, 300) : String(err)
       // A schema-invalid answer was generated and billed: its usage is on the error. Otherwise estimate the input.
       const usage = NoObjectGeneratedError.isInstance(err) ? err.usage : undefined
+      const input = estimateInput(args)
+      // Images: their tokens plus any per-image price the catalog lists (an overcount at worst, never an undercount).
       const costUsd = usage
         ? estimateCost(id, usage.inputTokens ?? 0, usage.outputTokens ?? 0, args.prices)
-        : estimateCost(id, estimateInputTokens(args), 0, args.prices)
+        : estimateCost(id, input.tokens, 0, args.prices) + input.files * (args.prices?.get(id)?.image ?? 0)
       attempts.push({ model: id, ok: false, error: message, costUsd })
       if (APICallError.isInstance(err) && err.statusCode === 402) return failed('AI.PaymentRequired', 'OpenRouter credit exhausted (402)', attempts)
     }

@@ -3,7 +3,7 @@ import { Err } from 'tsentials/errors'
 import { Result } from 'tsentials/result'
 import { createFakeDateTimeProvider } from 'tsentials/time'
 
-import { createModelCatalog, modelsFor, priceMap } from './catalog'
+import { createModelCatalog, modelsFor, priceMap, pricesWithin } from './catalog'
 
 const HOUR = 60 * 60 * 1000
 const body = { data: [{ id: 'google/gemini-3.8-flash', name: 'Gemini 3.8 Flash' }, { id: 'anthropic/claude-haiku-5.5' }] }
@@ -60,6 +60,7 @@ describe('OpenRouter model catalog', () => {
 
   it('rejects a response that is not a model list (fallback to free text)', async () => {
     const { catalog } = setup([Result.success({ error: 'nope' })])
+    expect(Result.isFailure(await setup([Result.success({ data: [] })]).catalog.list())).toBe(false)
     const r = await catalog.list()
     expect(Result.isFailure(r) && r.errors[0]?.code).toBe('AI.ModelListInvalid')
   })
@@ -79,6 +80,9 @@ const priced = {
     { id: 'openrouter/auto', pricing: { prompt: '-1', completion: '-1' }, architecture: { input_modalities: ['text'] } },
     { id: 'x/blank', pricing: { prompt: '', completion: '' }, architecture: 'garbage' },
     { id: 'x/free', pricing: { prompt: '0', completion: '0' } },
+    { id: 'x/nameless', name: null },
+    'not-a-model',
+    { id: '' },
   ],
 }
 
@@ -103,7 +107,9 @@ describe('catalog pricing and capabilities', () => {
     const r = await catalog.list()
     expect(Result.isSuccess(r)).toBe(true)
     if (!Result.isSuccess(r)) return
-    expect(r.value).toHaveLength(4)
+    // A null name falls back to the id; entries that are not models are dropped one by one, the rest stays.
+    expect(r.value.map((m) => m.id)).toEqual(['anthropic/claude-haiku-5.5', 'openrouter/auto', 'x/blank', 'x/free', 'x/nameless'])
+    expect(r.value.find((m) => m.id === 'x/nameless')?.name).toBe('x/nameless')
     const prices = priceMap(r.value)
     expect(prices.has('openrouter/auto')).toBe(false)
     expect(prices.has('x/blank')).toBe(false)
@@ -115,7 +121,20 @@ describe('catalog pricing and capabilities', () => {
     const { catalog } = setup([Result.success(priced)])
     const r = await catalog.list()
     if (!Result.isSuccess(r)) throw new Error('list failed')
-    expect(modelsFor('tagImage', r.value)).toEqual(['anthropic/claude-haiku-5.5', 'x/blank', 'x/free'])
-    expect(modelsFor('translate', r.value)).toEqual(['anthropic/claude-haiku-5.5', 'openrouter/auto', 'x/blank', 'x/free'])
+    expect(modelsFor('tagImage', r.value)).toEqual(['anthropic/claude-haiku-5.5', 'x/blank', 'x/free', 'x/nameless'])
+    expect(modelsFor('translate', r.value)).toEqual(['anthropic/claude-haiku-5.5', 'openrouter/auto', 'x/blank', 'x/free', 'x/nameless'])
+  })
+})
+
+describe('pricesWithin (a slow catalog never holds up a model call)', () => {
+  it('returns the prices when the list answers in time', async () => {
+    const { catalog } = setup([Result.success(priced)])
+    expect((await pricesWithin(catalog, 1000)).get('x/free')).toEqual({ prompt: 0, completion: 0 })
+  })
+  it('returns no prices (flat rate) when the list is slow or failed', async () => {
+    const slow = { list: () => new Promise<never>(() => {}) }
+    expect((await pricesWithin(slow, 5)).size).toBe(0)
+    const { catalog } = setup([Result.failure(Err.unexpected('Http.500', 'boom'))])
+    expect((await pricesWithin(catalog, 1000)).size).toBe(0)
   })
 })

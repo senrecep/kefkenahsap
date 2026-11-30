@@ -125,3 +125,20 @@ describe('runStructured pricing and output cap', () => {
     expect(m.doGenerateCalls[0]?.maxOutputTokens).toBe(1234)
   })
 })
+
+describe('failed vision call estimate', () => {
+  it('adds the per-image price on top of the image tokens', async () => {
+    const img = new Map([['g/vision', { prompt: 1e-6, completion: 4e-6, image: 0.002 }]])
+    const r = await runStructured({
+      ...base,
+      prices: img,
+      system: 's'.repeat(399),
+      prompt: undefined,
+      messages: [{ role: 'user', content: [{ type: 'text', text: 'k' }, { type: 'file', data: new Uint8Array([1]), mediaType: 'image/png' }] }],
+      chain: ['g/vision'],
+      getModel: () => failing(500),
+    })
+    // text: ceil(400/4) = 100 tokens; image: 1000 tokens; (100 + 1000) × 1e-6 = 0.0011, + 1 image × 0.002 = 0.0031.
+    expect(Result.isFailure(r) && failureUsage(r.errors).costUsd).toBeCloseTo(0.0031, 12)
+  })
+})

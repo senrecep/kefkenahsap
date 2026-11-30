@@ -18,19 +18,21 @@ export type ModelInfo = {
 }
 
 // Capability fields are best effort: an odd value drops that field, never the whole list (the picker would go to free text).
-const ListSchema = z.object({
-  data: z.array(
-    z.object({
-      id: z.string().min(1),
-      name: z.string().optional(),
-      pricing: z.object({ prompt: z.unknown(), completion: z.unknown(), image: z.unknown() }).partial().optional().catch(undefined),
-      architecture: z.object({ input_modalities: z.array(z.string()).optional().catch(undefined) }).optional().catch(undefined),
-      supported_parameters: z.array(z.string()).optional().catch(undefined),
-      context_length: z.number().optional().catch(undefined),
-    }),
-  ),
+const ItemSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().nullish().catch(undefined),
+  pricing: z.object({ prompt: z.unknown(), completion: z.unknown(), image: z.unknown() }).partial().optional().catch(undefined),
+  architecture: z.object({ input_modalities: z.array(z.string()).optional().catch(undefined) }).optional().catch(undefined),
+  supported_parameters: z.array(z.string()).optional().catch(undefined),
+  context_length: z.number().optional().catch(undefined),
 })
-type ListItem = z.infer<typeof ListSchema>['data'][number]
+type ListItem = z.infer<typeof ItemSchema>
+// Entries that are not models are dropped one by one; only a body that is not a list fails.
+const ListSchema = z.object({ data: z.array(z.unknown()) })
+const toItems = (data: unknown[]) => data.flatMap((x) => {
+  const m = ItemSchema.safeParse(x)
+  return m.success ? [toInfo(m.data)] : []
+})
 
 /** Prices come as strings; "-1" (router models) and "" are no price, so the caller falls back to the flat rate. */
 const price = (v: unknown): number | undefined => {
@@ -75,7 +77,7 @@ export function createModelCatalog({ fetchList, clock }: { fetchList: () => Prom
     else {
       const parsed = ListSchema.safeParse(res.value)
       result = parsed.success
-        ? Result.success(parsed.data.data.map(toInfo).sort((a, b) => a.id.localeCompare(b.id)))
+        ? Result.success(toItems(parsed.data.data).sort((a, b) => a.id.localeCompare(b.id)))
         : Result.failure(Err.unexpected('AI.ModelListInvalid', 'OpenRouter model listesi okunamadı'))
     }
     cache = { at: clock.utcNowMs(), ttl: result.ok ? TTL_MS : FAIL_TTL_MS, result }
@@ -102,8 +104,17 @@ export const modelCatalog = createModelCatalog({
   clock: SystemDateTimeProvider,
 })
 
-/** Per-model prices for cost estimates; empty when the list is unavailable (estimates then use the flat rate). */
-export async function modelPrices(): Promise<ReadonlyMap<string, ModelPricing>> {
-  const list = await modelCatalog.list()
-  return list.ok ? priceMap(list.value) : new Map()
+/**
+ * Per-model prices for cost estimates. A failed list, or one that has not answered within `ms`, gives no prices and the
+ * estimates use the flat (high) rate: a cold or slow catalog never holds up a model call. The fetch still fills the cache.
+ */
+export async function pricesWithin(catalog: { list(): Promise<Result<ModelInfo[]>> }, ms: number): Promise<ReadonlyMap<string, ModelPricing>> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), ms)
+  })
+  const list = await Promise.race([catalog.list(), late]).finally(() => clearTimeout(timer))
+  return list?.ok ? priceMap(list.value) : new Map()
 }
+
+export const modelPrices = () => pricesWithin(modelCatalog, 1500)
