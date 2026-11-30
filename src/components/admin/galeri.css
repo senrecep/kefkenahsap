@@ -972,6 +972,7 @@
 }
 
 .galeri-sheet__choice {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 10px;
@@ -992,11 +993,43 @@
   outline-offset: 2px;
 }
 
+/* The transparent native input covers the whole chip, so the tap target is the chip (≥48px), as Payload's checkboxes.
+   The drawn box carries the state with a shape, not colour alone: a tick in a filled box, a dot in a filled circle. */
 .galeri-sheet__choice input {
+  position: absolute;
+  inset: -2px; /* over the chip's 2px border too: the full 48px */
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.galeri-sheet__choice::before {
+  content: '';
+  display: grid;
+  place-items: center;
+  flex: none;
   inline-size: 20px;
   block-size: 20px;
-  margin: 0;
-  accent-color: var(--galeri-action);
+  border: 2px solid var(--kp-field-line);
+  border-radius: 4px;
+  font-size: 16px;
+  line-height: 1;
+  color: #fff;
+}
+
+.galeri-sheet__choice:has(input[type='radio'])::before {
+  border-radius: 50%;
+}
+
+.galeri-sheet__choice:has(input:checked)::before {
+  content: '✓';
+  border-color: var(--galeri-action);
+  background: var(--galeri-action);
+}
+
+.galeri-sheet__choice:has(input[type='radio']:checked)::before {
+  content: '';
+  box-shadow: inset 0 0 0 4px #fff;
 }
 
 .galeri-sheet__advanced {
