@@ -52,6 +52,8 @@ export function galleryWhere(f: { categoryId?: number; tagId?: number; cursor?: 
   return {
     and: [
       { status: { equals: 'approved' } },
+      // find already skips the trash; joins (category pages, image prev/next) do not (#277).
+      { deletedAt: { exists: false } },
       // The image page is addressed by seoFilename; without one the card would link to a 404.
       { seoFilename: { exists: true } },
       ...(f.categoryId ? [{ category: { equals: f.categoryId } }] : []),

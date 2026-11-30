@@ -278,7 +278,7 @@ export const getCategorySequence = (locale: Locale, categoryId: number) =>
         joins: { media: { limit: 1000, where: { and: galleryWhere({}).and } } },
       })
       return (res.docs[0]?.media?.docs ?? [])
-        .filter((m): m is Media => typeof m === 'object' && Boolean(m.seoFilename))
+        .filter((m): m is Media => typeof m === 'object' && m !== null && Boolean(m.seoFilename))
         .map((m) => ({
           slug: m.seoFilename!,
           title: m.title ?? '',
