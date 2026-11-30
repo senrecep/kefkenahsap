@@ -94,6 +94,10 @@ describe('contentLocales (the site serves a locale once a published service is l
       ]),
     ).toEqual(['tr', 'en', 'de'])
   })
+  it('with services live only in TR and EN, RU/DE/AR are not served (decision 91: auto-translate drafts EN only)', () => {
+    const live = contentLocales([{ name: { tr: 'Deck', en: 'Decking', ru: '', de: null }, slug: { tr: 'deck', en: 'decking', ru: 'deck-ru' } }])
+    expect(live).toEqual(['tr', 'en'])
+  })
   it('keeps the default locale with no service at all', () => {
     expect(contentLocales([])).toEqual(['tr'])
   })

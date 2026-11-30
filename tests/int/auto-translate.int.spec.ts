@@ -6,7 +6,7 @@ import { Result } from 'tsentials/result'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { fakeCalls } from '@/ai/fake'
-import { syncDocLocales } from '@/ai/translate/doc'
+import { autoTranslateTargets, syncDocLocales } from '@/ai/translate/doc'
 import { pendingTranslations } from '@/ai/translate/pending'
 import { routing } from '@/i18n/routing'
 
@@ -82,6 +82,8 @@ describe('translateDoc (#303)', () => {
 
     expect(targets).toContain(en)
     expect(inactive.length).toBeGreaterThan(0)
+    // Decision 91: the job targets exactly the served non-default locales, never a merely configured one.
+    expect(await autoTranslateTargets(payload)).toEqual(targets)
     for (const l of inactive) expect((await read(g.id, l, true)).title ?? null).toBeNull()
 
     for (const l of targets) {
