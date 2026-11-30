@@ -1,3 +1,5 @@
+import type { PostgresAdapter } from '@payloadcms/db-postgres'
+import { sql } from '@payloadcms/db-postgres'
 import sharp from 'sharp'
 import {
   APIError,
@@ -233,6 +235,20 @@ const attachSuggestedTags: CollectionBeforeChangeHook = async ({ data, originalD
   return next === current ? data : { ...data, tags: next }
 }
 
+/**
+ * #288: Fotoğraflar uploads up to three files at once. Payload picks a free filename (`image.webp` → `image-1.webp`) and
+ * the category's next order key by reading the table, so two creates at once would take the same ones (unique filename
+ * error, tied order). A transaction-scoped advisory lock makes creates that carry a file take turns from here to their
+ * commit; the request upload and the watermark (stampUpload, before this) still run in parallel.
+ */
+const serializeUploads: CollectionBeforeOperationHook = async ({ args, operation, req }) => {
+  if (operation !== 'create' || !req.file) return args
+  const id = await req.transactionID
+  const tx = id ? (req.payload.db as unknown as PostgresAdapter).sessions[id]?.db : undefined
+  await tx?.execute(sql`SELECT pg_advisory_xact_lock(hashtext('media-create'))`)
+  return args
+}
+
 /** New upload → queue an AI suggestion job (skipped in tests, without a key, when disabled, or for seeded media). */
 const queueAiSuggestion: CollectionAfterChangeHook = async ({ doc, operation, req, context }) => {
   if (operation !== 'create' || context?.skipAi || doc.status === 'approved') return doc
@@ -324,7 +340,7 @@ export const Media: CollectionConfig = {
   endpoints: [mediaDownloadEndpoint],
   access: { read: approvedOrStaff, create: isStaff, update: isStaff, delete: isStaff },
   hooks: {
-    beforeOperation: [stampUpload],
+    beforeOperation: [stampUpload, serializeUploads],
     afterOperation: [sendCdnPurge],
     beforeChange: [truthfulWatermark, placeholder, publishGate, attachSuggestedTags, trackTranslations],
     afterChange: [cacheNewFiles, purgeReplacedFile, revalidateAfterChangeIf(changeIsPublic, 'media', 'categories', 'projects'), queueAiSuggestion, queueTranslation, queueSeoRename],
