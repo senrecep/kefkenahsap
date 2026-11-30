@@ -41,7 +41,8 @@ export const trashedSlugGuard: CollectionBeforeChangeHook = async ({ collection,
     limit: 1,
     pagination: false,
     where: { and: [{ slug: { equals: data.slug } }, { deletedAt: { exists: true } }, ...(originalDoc?.id ? [{ id: { not_equals: originalDoc.id } }] : [])] },
-    req,
+    // A copy: the Local API writes locale/fallbackLocale onto req, which the ongoing save still uses.
+    req: { ...req },
   })
   const held = docs[0] as unknown as Record<string, unknown> | undefined
   if (!held) return data

@@ -89,7 +89,7 @@ export function availableSlug(a: { req: PayloadRequest; collection: CollectionSl
         depth: 0,
         select: { slug: true } as never,
         where: { slug: { like: a.base } },
-        req: a.req,
+        req: { ...a.req }, // the Local API writes locale/fallbackLocale onto req
       })
       return nextFreeSlug(a.base, docs.map((d) => (d as { slug?: string | null }).slug ?? ''))
     },

@@ -21,10 +21,11 @@ const key = (slug: string, id: unknown) => `publishNotify:${slug}:${String(id)}`
 /**
  * The main (published) doc in every language, inside the publish transaction (same transactionID). A shallow copy of
  * `req`: the Local API overwrites req.locale ('all' here) and req.context, which the ongoing save still uses.
- * `trash: true`: the doc may be in the trash; without it an admin's trash PATCH lost its deletedAt (taxonomy-trash int).
+ * `trash: true`: the doc may be in the trash (an admin's trash PATCH). A failed findByID kills the shared transaction
+ * even when the hook catches the error, which silently rolled that PATCH back (#283); `disableErrors` keeps it a null.
  */
-const readMain = (req: PayloadRequest, collection: PublishCollection, id: number | string) =>
-  req.payload.findByID({ collection, id, locale: 'all', draft: false, trash: true, depth: 0, overrideAccess: true, req: { ...req } }) as unknown as Promise<Record<string, unknown>>
+const readMain = async (req: PayloadRequest, collection: PublishCollection, id: number | string) =>
+  ((await req.payload.findByID({ collection, id, locale: 'all', draft: false, trash: true, depth: 0, overrideAccess: true, disableErrors: true, req: { ...req } })) ?? {}) as unknown as Record<string, unknown>
 
 /**
  * #266 part 1: before a non-draft save by a user, remember which languages are live. `previousDoc` can't tell: it is
