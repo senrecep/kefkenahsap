@@ -13,6 +13,17 @@ export const DEFAULT_CHAINS: Record<AiTask, string[]> = {
   draftProjectStory: ['anthropic/claude-sonnet-5.5', 'google/gemini-3.8-flash'],
 }
 
+/**
+ * Output cap per call (#267). A cap that cuts the JSON off is a billed schema failure, so these are generous: translate
+ * fits the longest allowed source (20k chars) into every other locale; reasoning models count thinking tokens here too.
+ */
+export const MAX_OUTPUT_TOKENS: Record<AiTask, number> = {
+  tagImage: 4000,
+  translate: 32000,
+  draftGuide: 16000,
+  draftProjectStory: 8000,
+}
+
 const clean = (ids: readonly (string | null | undefined)[]) => ids.map((s) => s?.trim() ?? '').filter(Boolean)
 
 /** Model chain for a task: env (AI_<TASK>_MODELS) > admin settings > defaults. */

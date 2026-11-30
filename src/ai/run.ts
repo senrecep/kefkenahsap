@@ -3,6 +3,8 @@ import { Err, ErrorMetadata, type AppError } from 'tsentials/errors'
 import { Result } from 'tsentials/result'
 import type { z } from 'zod'
 
+import type { ModelPricing } from './catalog'
+
 export type Attempt = { model: string; ok: boolean; error?: string; costUsd: number }
 export type StructuredRun<T> = {
   output: T
@@ -24,17 +26,25 @@ type Args<S extends z.ZodType> = {
   messages?: ModelMessage[]
   temperature?: number
   maxRetries?: number
+  /** Output cap for the task (MAX_OUTPUT_TOKENS); bounds both the answer and the cost estimate. */
+  maxOutputTokens: number
+  /** Per-model catalog prices (modelPrices()); missing models are estimated at the flat rate. */
+  prices?: ReadonlyMap<string, ModelPricing>
 }
 
-/**
- * Fallback price when the provider reports no cost: Sonnet-class list price, the most expensive model in our chains.
- * shortcut: one flat rate, may overcount cheap models; read per-model pricing from the /models catalog if that matters.
- */
-const USD_PER_INPUT_TOKEN = 3 / 1e6
-const USD_PER_OUTPUT_TOKEN = 15 / 1e6
+/** Fallback when the catalog has no price for a model: a Sonnet-class list price, on the safe (high) side. */
+const FLAT: ModelPricing = { prompt: 3 / 1e6, completion: 15 / 1e6 }
 const IMAGE_TOKENS = 1000
 
-export const estimateCost = (inputTokens: number, outputTokens: number) => inputTokens * USD_PER_INPUT_TOKEN + outputTokens * USD_PER_OUTPUT_TOKEN
+/** Cost of a call from tokens: the model's catalog price, else the flat rate. The provider-reported cost beats both. */
+export function estimateCost(modelId: string, inputTokens: number, outputTokens: number, prices?: ReadonlyMap<string, ModelPricing>): number {
+  const p = prices?.get(modelId) ?? FLAT
+  return inputTokens * p.prompt + outputTokens * p.completion
+}
+
+/** Worst case for one attempt anywhere in the chain: the most expensive model's price. */
+export const chainCost = (chain: readonly string[], inputTokens: number, outputTokens: number, prices?: ReadonlyMap<string, ModelPricing>) =>
+  Math.max(0, ...chain.map((id) => estimateCost(id, inputTokens, outputTokens, prices)))
 
 /** Input size when the provider returned no usage (failed call): ~4 characters per token, a flat amount per file. */
 function estimateInputTokens(args: { system: string; prompt?: string; messages?: ModelMessage[] }): number {
@@ -78,9 +88,10 @@ export async function runStructured<S extends z.ZodType>(args: Args<S>): Promise
         output: Output.object({ schema: args.schema }),
         temperature: args.temperature ?? 0.2,
         maxRetries: args.maxRetries ?? 1,
+        maxOutputTokens: args.maxOutputTokens,
       })
       const reported = (res.providerMetadata?.openrouter as { usage?: { cost?: number } } | undefined)?.usage?.cost
-      attempts.push({ model: id, ok: true, costUsd: reported ?? estimateCost(res.usage.inputTokens ?? 0, res.usage.outputTokens ?? 0) })
+      attempts.push({ model: id, ok: true, costUsd: reported ?? estimateCost(id, res.usage.inputTokens ?? 0, res.usage.outputTokens ?? 0, args.prices) })
       return Result.success({
         output: res.output as z.infer<S>,
         model: id,
@@ -93,7 +104,9 @@ export async function runStructured<S extends z.ZodType>(args: Args<S>): Promise
       const message = err instanceof Error ? err.message.slice(0, 300) : String(err)
       // A schema-invalid answer was generated and billed: its usage is on the error. Otherwise estimate the input.
       const usage = NoObjectGeneratedError.isInstance(err) ? err.usage : undefined
-      const costUsd = usage ? estimateCost(usage.inputTokens ?? 0, usage.outputTokens ?? 0) : estimateCost(estimateInputTokens(args), 0)
+      const costUsd = usage
+        ? estimateCost(id, usage.inputTokens ?? 0, usage.outputTokens ?? 0, args.prices)
+        : estimateCost(id, estimateInputTokens(args), 0, args.prices)
       attempts.push({ model: id, ok: false, error: message, costUsd })
       if (APICallError.isInstance(err) && err.statusCode === 402) return failed('AI.PaymentRequired', 'OpenRouter credit exhausted (402)', attempts)
     }

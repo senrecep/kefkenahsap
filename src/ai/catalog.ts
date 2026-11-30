@@ -6,9 +6,57 @@ import { z } from 'zod'
 
 import { isFakeAi } from './models'
 
-export type ModelInfo = { id: string; name: string }
+/** USD per token (image: per image), as OpenRouter lists them. */
+export type ModelPricing = { prompt: number; completion: number; image?: number }
+export type ModelInfo = {
+  id: string
+  name: string
+  pricing?: ModelPricing
+  inputModalities?: string[]
+  supportedParameters?: string[]
+  contextLength?: number
+}
 
-const ListSchema = z.object({ data: z.array(z.object({ id: z.string().min(1), name: z.string().optional() })) })
+// Capability fields are best effort: an odd value drops that field, never the whole list (the picker would go to free text).
+const ListSchema = z.object({
+  data: z.array(
+    z.object({
+      id: z.string().min(1),
+      name: z.string().optional(),
+      pricing: z.object({ prompt: z.unknown(), completion: z.unknown(), image: z.unknown() }).partial().optional().catch(undefined),
+      architecture: z.object({ input_modalities: z.array(z.string()).optional().catch(undefined) }).optional().catch(undefined),
+      supported_parameters: z.array(z.string()).optional().catch(undefined),
+      context_length: z.number().optional().catch(undefined),
+    }),
+  ),
+})
+type ListItem = z.infer<typeof ListSchema>['data'][number]
+
+/** Prices come as strings; "-1" (router models) and "" are no price, so the caller falls back to the flat rate. */
+const price = (v: unknown): number | undefined => {
+  const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN
+  return Number.isFinite(n) && n >= 0 ? n : undefined
+}
+
+function toInfo(m: ListItem): ModelInfo {
+  const [prompt, completion, image] = [price(m.pricing?.prompt), price(m.pricing?.completion), price(m.pricing?.image)]
+  return {
+    id: m.id,
+    name: m.name || m.id,
+    pricing: prompt !== undefined && completion !== undefined ? { prompt, completion, ...(image !== undefined && { image }) } : undefined,
+    inputModalities: m.architecture?.input_modalities,
+    supportedParameters: m.supported_parameters,
+    contextLength: m.context_length,
+  }
+}
+
+export const priceMap = (models: readonly ModelInfo[]): ReadonlyMap<string, ModelPricing> =>
+  new Map(models.flatMap((m): [string, ModelPricing][] => (m.pricing ? [[m.id, m.pricing]] : [])))
+
+/** Tasks that send an image need a model that reads images. A model with no modality data stays (the list is a hint). */
+const NEEDS_IMAGE = new Set(['tagImage'])
+export const modelsFor = (task: string, models: readonly ModelInfo[]): string[] =>
+  models.filter((m) => !NEEDS_IMAGE.has(task) || !m.inputModalities || m.inputModalities.includes('image')).map((m) => m.id)
 const TTL_MS = 60 * 60 * 1000
 const FAIL_TTL_MS = 60 * 1000
 
@@ -27,7 +75,7 @@ export function createModelCatalog({ fetchList, clock }: { fetchList: () => Prom
     else {
       const parsed = ListSchema.safeParse(res.value)
       result = parsed.success
-        ? Result.success(parsed.data.data.map((m) => ({ id: m.id, name: m.name || m.id })).sort((a, b) => a.id.localeCompare(b.id)))
+        ? Result.success(parsed.data.data.map(toInfo).sort((a, b) => a.id.localeCompare(b.id)))
         : Result.failure(Err.unexpected('AI.ModelListInvalid', 'OpenRouter model listesi okunamadı'))
     }
     cache = { at: clock.utcNowMs(), ttl: result.ok ? TTL_MS : FAIL_TTL_MS, result }
@@ -53,3 +101,9 @@ export const modelCatalog = createModelCatalog({
       : fetchResult.get<unknown>('https://openrouter.ai/api/v1/models', { timeout: 5000 }),
   clock: SystemDateTimeProvider,
 })
+
+/** Per-model prices for cost estimates; empty when the list is unavailable (estimates then use the flat rate). */
+export async function modelPrices(): Promise<ReadonlyMap<string, ModelPricing>> {
+  const list = await modelCatalog.list()
+  return list.ok ? priceMap(list.value) : new Map()
+}

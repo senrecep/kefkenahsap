@@ -3,7 +3,8 @@ import { Err } from 'tsentials/errors'
 import { Result } from 'tsentials/result'
 
 import type { AiSetting } from '@/payload-types'
-import { aiModel, resolveChain } from '../models'
+import { modelPrices } from '../catalog'
+import { aiModel, MAX_OUTPUT_TOKENS, resolveChain } from '../models'
 import { DRAFT_PROMPT_VERSION, draftInput, draftSystem, GuideDraftSchema, StoryDraftSchema } from '../prompts/draft'
 import { failureUsage, runStructured } from '../run'
 import { allowedPhotoIds, DRAFT_BODY, DRAFT_TASKS, draftData, draftUpdateArgs, siteFacts, type DraftCollection } from './draft'
@@ -48,6 +49,8 @@ export async function draftDocument(a: {
   const run = await runStructured({
     chain: resolveChain(task, { [task]: a.settings[task] }, process.env),
     getModel: aiModel(task),
+    maxOutputTokens: MAX_OUTPUT_TOKENS[task],
+    prices: await modelPrices(),
     schema: collection === 'guides' ? GuideDraftSchema : StoryDraftSchema,
     system: draftSystem(collection, siteFacts(site)),
     prompt: draftInput(doc.title, a.notes, photos),
