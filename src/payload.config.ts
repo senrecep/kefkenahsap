@@ -20,6 +20,7 @@ import { LeadPhotos } from './collections/LeadPhotos'
 import { EmailTemplates } from './collections/EmailTemplates'
 import { OutgoingEmails } from './collections/OutgoingEmails'
 import { purgeExpiredLeads } from './jobs/purgeExpiredLeads'
+import { purgeTrash } from './jobs/purgeTrash'
 import { tagImageTask } from './jobs/tagImage'
 import { releaseStuckMediaJobs } from './jobs/releaseStuck'
 import { translateMediaTask } from './jobs/translateMedia'
@@ -162,7 +163,7 @@ export default buildConfig({
     if (released) payload.logger.warn(`jobs: released ${released} stuck photo job(s)`)
   },
   jobs: {
-    tasks: [purgeExpiredLeads, tagImageTask, translateMediaTask, seoRenameTask],
+    tasks: [purgeExpiredLeads, purgeTrash, tagImageTask, translateMediaTask, seoRenameTask],
     // Runs queued jobs (AI tagging, retention, purge) every minute; tasks are added per feature.
     // seoRename has its own queue (SEO_RENAME_QUEUE): after a bulk approve its jobs would otherwise fill the default queue's
     // 10-per-run limit and delay translations and tagging. The per-photo concurrency key is not queue-scoped, so a photo's

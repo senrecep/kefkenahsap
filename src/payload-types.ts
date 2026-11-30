@@ -154,6 +154,7 @@ export interface Config {
   jobs: {
     tasks: {
       purgeExpiredLeads: TaskPurgeExpiredLeads;
+      purgeTrash: TaskPurgeTrash;
       tagImage: TaskTagImage;
       translateMedia: TaskTranslateMedia;
       seoRename: TaskSeoRename;
@@ -917,7 +918,7 @@ export interface PayloadJob {
     | {
         executedAt: string;
         completedAt: string;
-        taskSlug: 'inline' | 'purgeExpiredLeads' | 'tagImage' | 'translateMedia' | 'seoRename';
+        taskSlug: 'inline' | 'purgeExpiredLeads' | 'purgeTrash' | 'tagImage' | 'translateMedia' | 'seoRename';
         taskID: string;
         input?:
           | {
@@ -950,7 +951,7 @@ export interface PayloadJob {
         id?: string | null;
       }[]
     | null;
-  taskSlug?: ('inline' | 'purgeExpiredLeads' | 'tagImage' | 'translateMedia' | 'seoRename') | null;
+  taskSlug?: ('inline' | 'purgeExpiredLeads' | 'purgeTrash' | 'tagImage' | 'translateMedia' | 'seoRename') | null;
   queue?: string | null;
   waitUntil?: string | null;
   processing?: boolean | null;
@@ -2176,6 +2177,16 @@ export interface TaskPurgeExpiredLeads {
   output: {
     deleted?: number | null;
     deletedEmails?: number | null;
+  };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskPurgeTrash".
+ */
+export interface TaskPurgeTrash {
+  input?: unknown;
+  output: {
+    deleted?: number | null;
   };
 }
 /**
