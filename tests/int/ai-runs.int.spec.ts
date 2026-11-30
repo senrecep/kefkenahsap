@@ -3,10 +3,11 @@
 import { createLocalReq, getPayload, type Payload } from 'payload'
 import sharp from 'sharp'
 import { createFakeDateTimeProvider } from 'tsentials/time'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { fakeCalls } from '@/ai/fake'
 import { runErrorMessage, WIZARD_QUEUE } from '@/ai/wizard/runs'
+import { startGuideRun } from '@/ai/wizard/runGuide'
 import { aiRunStartEndpoint, aiRunStatusEndpoint } from '@/endpoints/aiRuns'
 import { releaseStuckRuns, STUCK_AFTER_MS } from '@/jobs/releaseStuck'
 
@@ -157,6 +158,28 @@ describe('wizard guide run (#296)', () => {
     const calls = fakeCalls.filter((c) => c.task === 'wizardGuide').length
     await runQueue()
     expect(fakeCalls.filter((c) => c.task === 'wizardGuide').length).toBe(calls)
+    const after = await payload.findByID({ collection: 'ai-runs', id: run.id, depth: 0 })
+    expect([after.status, after.error]).toEqual(['failed', runErrorMessage('Run.Stuck')])
+  })
+
+  it('a run whose job could not be queued ends failed, not queued forever', async () => {
+    const spy = vi.spyOn(payload.jobs, 'queue').mockRejectedValueOnce(new Error('db down'))
+    const before = await payload.find({ collection: 'ai-runs', where: { user: { equals: editor.id } }, depth: 0, pagination: false, select: { status: true } })
+    const r = await startGuideRun(payload, { userId: editor.id, input: { topic: 'Kuyruk', notes: [], mediaIds: [] } })
+    spy.mockRestore()
+    expect(r.ok ? 'ok' : r.errors[0]!.code).toBe('AI.QueueFailed')
+    const known = new Set(before.docs.map((d) => d.id))
+    const rows = (await payload.find({ collection: 'ai-runs', where: { user: { equals: editor.id } }, depth: 0, pagination: false })).docs.filter((d) => !known.has(d.id))
+    runIds.push(...rows.map((d) => d.id))
+    expect(rows.map((d) => [d.status, d.error])).toEqual([['failed', runErrorMessage('AI.QueueFailed')]])
+  })
+
+  it('a run still queued after the stuck window (its job never started) ends failed too', async () => {
+    const run = await payload.create({ collection: 'ai-runs', depth: 0, data: { kind: 'wizardGuide', status: 'queued', input: { topic: 'Bekleyen', notes: [], mediaIds: [] }, user: editor.id } })
+    runIds.push(run.id)
+    expect(await releaseStuckRuns(payload, createFakeDateTimeProvider(new Date()))).toBe(0)
+    const later = createFakeDateTimeProvider(new Date(Date.now() + STUCK_AFTER_MS + 60_000))
+    expect(await releaseStuckRuns(payload, later)).toBeGreaterThanOrEqual(1)
     const after = await payload.findByID({ collection: 'ai-runs', id: run.id, depth: 0 })
     expect([after.status, after.error]).toEqual(['failed', runErrorMessage('Run.Stuck')])
   })

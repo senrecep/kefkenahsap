@@ -1,6 +1,8 @@
 import type { Payload } from 'payload'
+import { SystemDateTimeProvider } from 'tsentials/time'
 
 import { createKicker } from '@/lib/jobs/kick'
+import { releaseStuckRuns } from '@/jobs/releaseStuck'
 import { WIZARD_QUEUE } from '@/ai/wizard/runs'
 import { SEO_RENAME_QUEUE } from '@/lib/media/seoName'
 
@@ -27,6 +29,8 @@ export const KICK_INTERVAL_MS = 10_000
 export async function runJobRound(payload: Payload): Promise<void> {
   // A failed schedule pass must not stop the queued jobs from running.
   await payload.jobs.handleSchedules({ allQueues: true }).catch((err: unknown) => payload.logger.error({ err }, 'jobs: handleSchedules failed'))
+  // #296: not only at startup: a restart inside the stuck window would otherwise leave a run "Hazırlanıyor" until the next one.
+  await releaseStuckRuns(payload, SystemDateTimeProvider).catch((err: unknown) => payload.logger.error({ err }, 'jobs: releaseStuckRuns failed'))
   // Each queue on its own: one queue's failing run must not starve the other.
   for (const { queue, limit } of JOB_QUEUES)
     await payload.jobs.run({ queue, limit }).catch((err: unknown) => payload.logger.error({ err, queue }, 'jobs: run failed'))

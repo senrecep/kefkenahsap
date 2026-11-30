@@ -25,14 +25,16 @@ export async function releaseStuckJobs(payload: Payload, clock: DateTimeProvider
 
 /**
  * #296: a wizard run left `running` by a process that died never finishes, and its job, put back by releaseStuckJobs,
- * must not pay for it again (it only works on `queued` runs). Marked `failed` with Turkish text; its budget reservation
- * is closed at the estimate (releaseStuckReservations). Run at startup, with the stuck jobs. Returns how many.
+ * must not pay for it again (it only works on `queued` runs). A run still `queued` this late lost its job (it failed
+ * before marking the run, or never started); if the job does turn up, it skips the failed run. Marked `failed` with
+ * Turkish text; its budget reservation is closed at the estimate (releaseStuckReservations). Run at startup and on
+ * every job round (runJobRound), so a restart inside the window does not leave the run preparing. Returns how many.
  */
 export async function releaseStuckRuns(payload: Payload, clock: DateTimeProvider): Promise<number> {
   const before = new Date(clock.utcNowMs() - STUCK_AFTER_MS).toISOString()
   const { docs } = await payload.update({
     collection: 'ai-runs',
-    where: { status: { equals: 'running' }, updatedAt: { less_than: before } },
+    where: { status: { in: ['queued', 'running'] }, updatedAt: { less_than: before } },
     data: { status: 'failed', error: runErrorMessage('Run.Stuck') },
     depth: 0,
   })

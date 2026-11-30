@@ -19,7 +19,11 @@ export function startGuideRun(payload: Payload, a: { userId: number; input: Guid
   return Result.tryAsync(
     async () => {
       const run = await payload.create({ collection: 'ai-runs', depth: 0, data: { kind: 'wizardGuide', status: 'queued', input: a.input, user: a.userId } })
-      await payload.jobs.queue({ task: 'wizardGuide', queue: WIZARD_QUEUE, input: { runId: String(run.id) } })
+      // No job means no one ever moves the row on: end it failed here, so Hazırlananlar never shows it as preparing.
+      await payload.jobs.queue({ task: 'wizardGuide', queue: WIZARD_QUEUE, input: { runId: String(run.id) } }).catch(async (e: unknown) => {
+        await payload.update({ collection: 'ai-runs', id: run.id, depth: 0, data: { status: 'failed', error: runErrorMessage('AI.QueueFailed') } })
+        throw e
+      })
       return { id: run.id }
     },
     (e) => Err.unexpected('AI.QueueFailed', String((e as Error)?.message ?? e).slice(0, 300)),

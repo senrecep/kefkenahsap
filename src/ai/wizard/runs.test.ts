@@ -25,6 +25,9 @@ describe('parseGuideRunInput (#296)', () => {
     expect(code({ topic: 'Deck', mediaIds: 'all' })).toBe('Wizard.BadRequest')
     expect(code({ topic: 'Deck', mediaIds: Array.from({ length: 25 }, (_, i) => i + 1) })).toBe('Wizard.BadRequest')
     expect(code({ topic: 'Deck', notes: 'x'.repeat(4001) })).toBe('Draft.NotesTooLong')
+    // The code's message says "en çok 40 madde ve 4.000 karakter": 41 short lines are refused, 40 pass.
+    expect(code({ topic: 'Deck', notes: Array.from({ length: 41 }, (_, i) => `n${i}`).join('\n') })).toBe('Draft.NotesTooLong')
+    expect(code({ topic: 'Deck', notes: Array.from({ length: 40 }, (_, i) => `n${i}`).join('\n') })).toBe('ok')
   })
 })
 

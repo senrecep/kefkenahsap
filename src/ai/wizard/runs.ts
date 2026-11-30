@@ -3,7 +3,7 @@ import { Err } from 'tsentials/errors'
 import { Result } from 'tsentials/result'
 
 import { positiveId } from '@/ai/guard'
-import { MAX_NOTES_CHARS } from '@/ai/draft/draft'
+import { MAX_NOTES, MAX_NOTES_CHARS } from '@/ai/draft/draft'
 import type { WizardGuide } from '@/ai/prompts/wizardGuide'
 
 /** #296: the wizard job's own queue, so a run never waits behind a bulk of photo jobs (src/jobs/kick.ts JOB_QUEUES). */
@@ -26,6 +26,7 @@ export function parseGuideRunInput(body: unknown): Result<GuideRunInput> {
     .split('\n')
     .map((l) => l.replace(/^\s*[-*•]\s*/, '').trim())
     .filter(Boolean)
+  if (notes.length > MAX_NOTES) return Result.failure(Err.validation('Draft.NotesTooLong', `notes over ${MAX_NOTES} lines`))
   const ids = b.mediaIds === undefined ? [] : Array.isArray(b.mediaIds) ? b.mediaIds.map(positiveId) : [undefined]
   if (ids.length > MAX_WIZARD_PHOTOS || ids.some((id) => id === undefined)) return Result.failure(Err.validation('Wizard.BadRequest', 'bad mediaIds'))
   return Result.success({ topic, notes, mediaIds: ids as number[] })
