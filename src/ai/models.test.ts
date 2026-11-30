@@ -25,6 +25,10 @@ describe('aiModel (the one getter every task uses)', () => {
     expect(m.provider).toBe('fake')
     expect(m.modelId).toBe('x/picked-in-admin')
   })
+  it('the agent runs on Haiku 5.5, then Gemini 3.8 Flash (decision 89)', () => {
+    expect(resolveChain('agent', {}, {})).toEqual(['anthropic/claude-haiku-5.5', 'google/gemini-3.8-flash'])
+    expect(AI_TASKS).toContain('agent')
+  })
   it('has a default chain for every task, including draftProjectStory', () => {
     expect(resolveChain('draftProjectStory', {}, {})).toEqual(['anthropic/claude-sonnet-5.5', 'google/gemini-3.8-flash'])
   })
