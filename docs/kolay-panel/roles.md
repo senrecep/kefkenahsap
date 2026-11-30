@@ -6,6 +6,8 @@ Matris `tests/int/roles-matrix.int.spec.ts` ile gerçek Postgres'te sabitlenir. 
 
 ## Matris
 
+Tablo erişim katmanını (Payload access) anlatır, menüde görünüp görünmemeyi değil: ör. Etiketler bugün editör menüsünde gizli, satır içi oluşturma #300 ile gelir.
+
 | İş | Hedef (karar 86) | Bugün | Hedefe çeviren |
 |---|---|---|---|
 | Türkçe içeriği yayınla | editör + admin | editör + admin | — (karar 72) |
