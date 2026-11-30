@@ -20,7 +20,8 @@ concurrency:
 
 jobs:
   lighthouse:
-    runs-on: [self-hosted, kefken]
+    # 24.04, not ubuntu-latest (26.04): Playwright 1.58 cannot install Chromium deps on 26.04 (#314).
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
       BASE: ${{ inputs.base_url || 'https://www.kefkenahsap.com' }}

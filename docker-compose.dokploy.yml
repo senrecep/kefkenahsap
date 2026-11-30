@@ -6,9 +6,9 @@ name: kefkenahsap
 
 services:
   app:
-    # Built on the server by CI (docker build -t kefkenahsap-app:<SITE_ENV> .); see docs/RUNBOOK.md.
-    image: kefkenahsap-app:${SITE_ENV:?}
-    pull_policy: never
+    # Built by the CI deploy job on GitHub and pushed to GHCR; Dokploy pulls it on every deploy (#314, docs/RUNBOOK.md).
+    image: ghcr.io/senrecep/kefkenahsap-app:${SITE_ENV:?}
+    pull_policy: always
     restart: unless-stopped
     environment:
       DATABASE_URL: postgres://kefken:${POSTGRES_PASSWORD:?}@kefken-postgres:5432/kefken

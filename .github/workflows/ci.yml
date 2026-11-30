@@ -39,8 +39,8 @@ env:
 
 jobs:
   test:
-    # Self-hosted runner on the Dokploy server (docs/RUNBOOK.md): GitHub-hosted minutes are unavailable for this account.
-    runs-on: [self-hosted, kefken]
+    # GitHub-hosted (#314). Same-repo PRs only: fork PRs never get this job.
+    runs-on: ubuntu-latest
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     timeout-minutes: 20
     services:
@@ -88,14 +88,6 @@ jobs:
           aws s3 mb s3://kefken-media
           aws s3 mb s3://kefken-leads
           aws s3api put-bucket-policy --bucket kefken-media --policy '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":"*","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::kefken-media/*"]}]}'
-
-      - name: Create S3 buckets
-        run: |
-          aws() { docker run --rm --network host -e AWS_ACCESS_KEY_ID=ciaccess -e AWS_SECRET_ACCESS_KEY=cisecret123 -e AWS_DEFAULT_REGION=us-east-1 amazon/aws-cli:2.38.0 --endpoint-url=http://localhost:${{ job.services.s3.ports['9000'] }} "$@"; }
-          for i in $(seq 1 30); do aws s3 ls >/dev/null 2>&1 && break; sleep 1; done
-          aws s3 mb s3://kefken-media
-          aws s3 mb s3://kefken-leads
-          aws s3api put-bucket-policy --bucket kefken-media --policy '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":"*","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::kefken-media/*"]}]}'
       - run: bun run typecheck
       - run: bun run lint
       - name: Generated files are committed
@@ -104,8 +96,9 @@ jobs:
         run: bun run test
 
   e2e:
-    # Self-hosted runner on the Dokploy server (docs/RUNBOOK.md): GitHub-hosted minutes are unavailable for this account.
-    runs-on: [self-hosted, kefken]
+    # GitHub-hosted (#314). Same-repo PRs only: fork PRs never get this job.
+    # Pinned to 24.04: ubuntu-latest is 26.04, which Playwright 1.58 cannot install Chromium deps on.
+    runs-on: ubuntu-24.04
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     timeout-minutes: 30
     strategy:
@@ -157,14 +150,6 @@ jobs:
           aws s3 mb s3://kefken-media
           aws s3 mb s3://kefken-leads
           aws s3api put-bucket-policy --bucket kefken-media --policy '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":"*","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::kefken-media/*"]}]}'
-
-      - name: Create S3 buckets
-        run: |
-          aws() { docker run --rm --network host -e AWS_ACCESS_KEY_ID=ciaccess -e AWS_SECRET_ACCESS_KEY=cisecret123 -e AWS_DEFAULT_REGION=us-east-1 amazon/aws-cli:2.38.0 --endpoint-url=http://localhost:${{ job.services.s3.ports['9000'] }} "$@"; }
-          for i in $(seq 1 30); do aws s3 ls >/dev/null 2>&1 && break; sleep 1; done
-          aws s3 mb s3://kefken-media
-          aws s3 mb s3://kefken-leads
-          aws s3api put-bucket-policy --bucket kefken-media --policy '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":"*","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::kefken-media/*"]}]}'
       - name: Install Playwright browser
         run: bunx playwright install --with-deps chromium
       # Each shard builds for itself: a build is ~50 s, cheaper than shipping .next through artifacts between runners.
@@ -184,10 +169,14 @@ jobs:
           retention-days: 7
 
   deploy:
-    # Builds the image on the server, then Dokploy redeploys the compose. Merging into main is the deploy; the checks ran on the PR.
+    # Builds the image on GitHub, pushes it to GHCR, then Dokploy pulls it and redeploys the compose (#314).
+    # Merging into main is the deploy; the checks ran on the PR.
     # Production deploys stay off until the owner sets the repo variable PRODUCTION_DEPLOY_APPROVED=true (launch, #53).
     if: github.event_name == 'push' && vars.PRODUCTION_DEPLOY_APPROVED == 'true'
-    runs-on: [self-hosted, kefken]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
     # Deploys never overlap and never cancel each other: the next one waits.
     concurrency:
       group: deploy-production
@@ -195,10 +184,16 @@ jobs:
     environment: production
     env:
       SITE_ENV: production
+      IMAGE: ghcr.io/senrecep/kefkenahsap-app
     steps:
       - uses: actions/checkout@v4
-      # Built straight into the server's Docker (the runner uses the host socket); Dokploy runs this image.
-      - name: Build app image
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # Only NEXT_PUBLIC_* values and SITE_ENV go in as build args: the GHCR package is public, so no secret may be baked in.
+      - name: Build and push app image
         env:
           PUB_SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL }}
           PUB_GA_ID: ${{ vars.NEXT_PUBLIC_GA_ID }}
@@ -206,7 +201,9 @@ jobs:
           PUB_UMAMI_SRC: ${{ vars.NEXT_PUBLIC_UMAMI_SRC }}
           PUB_TURNSTILE: ${{ vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
         run: |
-          docker build -t "kefkenahsap-app:$SITE_ENV" \
+          docker build -t "$IMAGE:$SITE_ENV" -t "$IMAGE:${{ github.sha }}" \
+            --label org.opencontainers.image.source=https://github.com/senrecep/kefkenahsap \
+            --label org.opencontainers.image.revision=${{ github.sha }} \
             --build-arg SITE_ENV="$SITE_ENV" \
             --build-arg NEXT_PUBLIC_SITE_URL="$PUB_SITE_URL" \
             --build-arg NEXT_PUBLIC_GA_ID="$PUB_GA_ID" \
@@ -214,6 +211,8 @@ jobs:
             --build-arg NEXT_PUBLIC_UMAMI_SRC="$PUB_UMAMI_SRC" \
             --build-arg NEXT_PUBLIC_TURNSTILE_SITE_KEY="$PUB_TURNSTILE" \
             .
+          docker push "$IMAGE:${{ github.sha }}"
+          docker push "$IMAGE:$SITE_ENV"
       - name: Trigger Dokploy deploy
         env:
           DOKPLOY_URL: ${{ secrets.DOKPLOY_URL }}
