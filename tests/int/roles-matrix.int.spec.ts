@@ -60,7 +60,6 @@ describe('editor: content work (decision 86, target and today)', () => {
 })
 
 describe('editor: admin-only rows that are still open today', () => {
-
   it('today: deletes permanently (target admin only; trash with #277, #281, #282)', async () => {
     const g = await newGuide()
     await payload.delete({ collection: 'guides', id: g.id, ...asEditor })

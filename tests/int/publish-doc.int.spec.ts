@@ -109,6 +109,20 @@ describe('editor cannot publish every language', () => {
     expect(await publicTitle(g.id, other)).toBeNull()
   })
 
+  it('local API bulk publish naming TR while req.locale is another language is 403 (bulk update publishes req.locale)', async () => {
+    const g = await guideWithOtherDraft()
+    await expect(
+      payload.update({ collection: 'guides', where: { id: { equals: g.id } }, locale: other, publishSpecificLocale: tr, data: { _status: 'published' }, ...asEditor }),
+    ).rejects.toMatchObject(forbidden)
+    expect(await publicTitle(g.id, other)).toBeNull()
+  })
+
+  it('a system write with an editor req and overrideAccess: true is not limited (decision 70 hero publish)', async () => {
+    const g = await guideWithOtherDraft()
+    const u = await payload.update({ collection: 'guides', id: g.id, locale: tr, data: { excerpt: 'sistem' }, user: editor, overrideAccess: true })
+    expect(u.excerpt).toBe('sistem')
+  })
+
   it('creating a published doc in another language is 403; in TR it is allowed', async () => {
     await expect(payload.create({ collection: 'guides', locale: other, data: { title: `${other} ${stamp}`, _status: 'published' }, ...asEditor })).rejects.toMatchObject(forbidden)
     const g = await payload.create({ collection: 'guides', locale: tr, data: { title: `TR yeni ${stamp}`, _status: 'published' }, ...asEditor })
