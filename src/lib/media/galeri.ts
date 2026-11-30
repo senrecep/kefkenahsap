@@ -106,6 +106,21 @@ export function whereParams(where: Where): string {
   return params.toString()
 }
 
+/** #291: the `?durum=` value for each pill (Turkish, as the surface brief names the URL state). */
+export const FILTER_PARAM: Record<PhotoFilter, string> = {
+  all: 'tumu',
+  pending: 'onay-bekleyen',
+  approved: 'sitede',
+  hidden: 'gizli',
+  uncategorized: 'kategorisiz',
+}
+
+/** #291: a `?durum=` search param → its pill; anything unknown (or repeated) → undefined, so the opening rule applies. */
+export function filterFromParam(value: string | string[] | undefined): PhotoFilter | undefined {
+  if (typeof value !== 'string') return undefined
+  return (Object.keys(FILTER_PARAM) as PhotoFilter[]).find((f) => FILTER_PARAM[f] === value)
+}
+
 /** Karar 91: Fotoğraflar opens on "Onay bekleyen" when anything waits, else on "Tümü". */
 export const openingFilter = (pending: number): PhotoFilter => (pending > 0 ? 'pending' : 'all')
 

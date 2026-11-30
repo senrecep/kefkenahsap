@@ -3,7 +3,7 @@ import { DefaultTemplate } from '@payloadcms/next/templates'
 import { redirect } from 'next/navigation'
 
 import { aiAvailable } from '@/ai/models'
-import { mediaWhere, openingFilter } from '@/lib/media/galeri'
+import { filterFromParam, mediaWhere, openingFilter } from '@/lib/media/galeri'
 import { GaleriClient } from './GaleriClient'
 
 /** /admin/galeri — Fotoğraflar: mobile-first upload, review and ordering of all media (PLAN §4 "Admin deneyimi", karar 68). */
@@ -37,7 +37,8 @@ export async function GaleriView({ initPageResult, params, searchParams }: Admin
     >
       <GaleriClient
         aiEnabled={aiAvailable(aiSettings.enabled)}
-        initialFilter={openingFilter(pending.totalDocs)}
+        // #291: a ?durum= link (editor home cards) picks the pill; otherwise karar 91's opening rule.
+        initialFilter={filterFromParam(searchParams?.durum) ?? openingFilter(pending.totalDocs)}
         categories={categories.docs.map((c) => ({ id: c.id, name: c.name || `#${c.id}` }))}
         projects={projects.docs.map((p) => ({ id: p.id, name: p.title || `#${p.id}` }))}
         tags={tags.docs.map((t) => ({ id: t.id, axis: t.axis, slug: t.slug ?? '', name: t.name }))}
