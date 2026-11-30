@@ -74,6 +74,20 @@ test.describe('admin Kolay shell', () => {
     await context.close()
   })
 
+  test('form fields: labels at the 18px base, input edges at 3:1', async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 360, height: 740 } })
+    const page = await context.newPage()
+    await login({ page, user: editor })
+    await page.goto('/admin/collections/projects/create')
+    const label = page.locator('label.field-label').first()
+    await expect(label).toBeVisible()
+    expect(await label.evaluate((el) => getComputedStyle(el).fontSize)).toBe('18px')
+    // --kp-field-line #8a877f = rgb(138, 135, 127): 3.6:1 on the white field.
+    const input = page.locator('.field-type.text input').first()
+    expect(await input.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe('rgb(138, 135, 127)')
+    await context.close()
+  })
+
   test('editor on a desktop and the admin anywhere: no bar', async ({ browser }) => {
     for (const [user, width] of [
       [editor, 1280],

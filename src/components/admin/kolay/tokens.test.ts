@@ -44,4 +44,13 @@ describe('admin tokens (#273)', () => {
   ])('%s on %s reaches 4.5:1', (fg, bg) => {
     expect(contrast(token(fg), token(bg))).toBeGreaterThanOrEqual(4.5)
   })
+
+  // WCAG 1.4.11: an input's border is its only edge (white field on paper), so it needs 3:1 against both.
+  it.each([
+    ['kp-field-line', 'kp-white'],
+    ['kp-field-line', 'kp-paper'],
+    ['kp-field-line', 'kp-mist'],
+  ])('%s on %s reaches 3:1', (fg, bg) => {
+    expect(contrast(token(fg), token(bg))).toBeGreaterThanOrEqual(3)
+  })
 })

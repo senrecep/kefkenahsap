@@ -25,6 +25,7 @@
   --kp-paper: #fbfaf7;
   --kp-mist: #f2f0eb;
   --kp-line: #e4e1da;
+  --kp-field-line: #8a877f;
   --kp-ink: #1d1f1c;
   --kp-ink-soft: #5c5f58;
   --kp-action: #0b7a3e;
@@ -104,6 +105,22 @@ h4,
 .nav__link {
   font-size: 18px;
   line-height: 1.5;
+}
+
+/* Payload sets labels to 13px explicitly, so they never inherit the base: the most-read text on a form gets it too. */
+.template-default__wrap .field-label:not(.unstyled) {
+  font-size: 18px;
+  line-height: 1.4;
+}
+
+/* A white input on paper has only its border for an edge: --kp-line (1.3:1) under WCAG 1.4.11's 3:1, so inputs get
+   their own darker step (hover darker still). Set as variables on the controls, so Payload's error borders still win;
+   card and table hairlines keep --kp-line. */
+.field-type input,
+.field-type textarea,
+.rs__control {
+  --theme-elevation-150: var(--kp-field-line);
+  --theme-elevation-250: var(--kp-ink-soft);
 }
 
 .nav__link,
