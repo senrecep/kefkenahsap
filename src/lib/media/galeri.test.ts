@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import type { Where } from 'payload'
 
-import { aiReview, aiStalled, fitWithin, initialFilter, isTruncated, localesStatus, MEDIA_LIMIT, mediaBadge, reorder, statusCounts } from './galeri'
+import { aiReview, aiStalled, FILTER_PARAM, filterFromParam, fitWithin, localesStatus, mediaBadge, mediaWhere, openingFilter, PAGE_SIZE, reorder, whereParams } from './galeri'
 import type { TagRef } from './taxonomy'
 
 describe('fitWithin (client downscale to a 2560px long edge, PLAN §4)', () => {
@@ -28,25 +29,25 @@ describe('mediaBadge (status → Turkish badge)', () => {
   const NOW = Date.parse('2026-10-18T12:00:00Z')
   const fresh = { updatedAt: '2026-10-18T11:55:00Z' } // 5 min old: the job may still be running
   const old = { updatedAt: '2026-10-18T11:40:00Z' } // 20 min old: no job is still working on it
-  const failedBadge = { tone: 'bad', label: 'AI önerisi alınamadı' }
+  const failedBadge = { tone: 'bad', label: 'Hazırlanamadı' }
 
   it('maps approved and hidden directly', () => {
-    expect(mediaBadge({ status: 'approved' }, NOW, true)).toEqual({ tone: 'ok', label: 'Yayında' })
+    expect(mediaBadge({ status: 'approved' }, NOW, true)).toEqual({ tone: 'ok', label: 'Sitede' })
     expect(mediaBadge({ status: 'hidden' }, NOW, true)).toEqual({ tone: 'muted', label: 'Gizli' })
   })
 
   it('shows "AI hazırlıyor…" for a fresh pending image with no suggestion and no alt yet', () => {
-    expect(mediaBadge({ status: 'pending', ...fresh }, NOW, true)).toEqual({ tone: 'busy', label: 'AI hazırlıyor…' })
-    expect(mediaBadge({ status: 'pending', aiSuggestion: null, alt: '', ...fresh }, NOW, true)).toEqual({ tone: 'busy', label: 'AI hazırlıyor…' })
+    expect(mediaBadge({ status: 'pending', ...fresh }, NOW, true)).toEqual({ tone: 'busy', label: 'Yapay zekâ hazırlıyor' })
+    expect(mediaBadge({ status: 'pending', aiSuggestion: null, alt: '', ...fresh }, NOW, true)).toEqual({ tone: 'busy', label: 'Yapay zekâ hazırlıyor' })
   })
 
   it('shows "Onay bekliyor" once there is a suggestion or alt text to review', () => {
-    expect(mediaBadge({ status: 'pending', aiSuggestion: { at: '2026-10-14' }, ...old }, NOW, true)).toEqual({ tone: 'wait', label: 'Onay bekliyor' })
-    expect(mediaBadge({ status: 'pending', alt: 'Teras deck', ...old }, NOW, true)).toEqual({ tone: 'wait', label: 'Onay bekliyor' })
+    expect(mediaBadge({ status: 'pending', aiSuggestion: { at: '2026-10-14' }, ...old }, NOW, true)).toEqual({ tone: 'wait', label: 'Onayınızı bekliyor' })
+    expect(mediaBadge({ status: 'pending', alt: 'Teras deck', ...old }, NOW, true)).toEqual({ tone: 'wait', label: 'Onayınızı bekliyor' })
   })
 
   it('treats a missing status as pending (field default)', () => {
-    expect(mediaBadge({ status: null, ...fresh }, NOW, true).label).toBe('AI hazırlıyor…')
+    expect(mediaBadge({ status: null, ...fresh }, NOW, true).label).toBe('Yapay zekâ hazırlıyor')
   })
 
   it('#216: a recorded failure replaces "AI hazırlıyor…" at once', () => {
@@ -55,16 +56,16 @@ describe('mediaBadge (status → Turkish badge)', () => {
 
   it('#216: a photo nothing has touched for 15 minutes cannot say "AI hazırlıyor…" (the job row is gone)', () => {
     expect(mediaBadge({ status: 'pending', ...old }, NOW, true)).toEqual(failedBadge)
-    expect(mediaBadge({ status: 'pending', updatedAt: '2026-10-18T11:45:00Z' }, NOW, true).label).toBe('AI önerisi alınamadı') // exactly 15 min
-    expect(mediaBadge({ status: 'pending', updatedAt: '2026-10-18T11:45:01Z' }, NOW, true).label).toBe('AI hazırlıyor…')
+    expect(mediaBadge({ status: 'pending', updatedAt: '2026-10-18T11:45:00Z' }, NOW, true).label).toBe('Hazırlanamadı') // exactly 15 min
+    expect(mediaBadge({ status: 'pending', updatedAt: '2026-10-18T11:45:01Z' }, NOW, true).label).toBe('Yapay zekâ hazırlıyor')
   })
 
   it('#216: with AI off a pending photo with nothing to review says "AI kapalı", never "hazırlıyor" or the error', () => {
-    const off = { tone: 'muted', label: 'AI kapalı' }
+    const off = { tone: 'muted', label: 'Yapay zekâ kapalı' }
     expect(mediaBadge({ status: 'pending', ...fresh }, NOW, false)).toEqual(off)
     expect(mediaBadge({ status: 'pending', ...old }, NOW, false)).toEqual(off)
     expect(mediaBadge({ status: 'pending', aiFailure: { code: 'x' }, ...old }, NOW, false)).toEqual(off)
-    expect(mediaBadge({ status: 'pending', alt: 'Teras', ...old }, NOW, false).label).toBe('Onay bekliyor')
+    expect(mediaBadge({ status: 'pending', alt: 'Teras', ...old }, NOW, false).label).toBe('Onayınızı bekliyor')
     expect(aiStalled({ status: 'pending', ...old }, NOW, false)).toBe(false)
   })
 
@@ -120,15 +121,6 @@ describe('reorder (optimistic list + Payload /api/reorder request)', () => {
   })
 })
 
-describe('isTruncated (Galeri lists at most MEDIA_LIMIT photos)', () => {
-  it('flags a full page as possibly truncated', () => {
-    expect(MEDIA_LIMIT).toBe(200)
-    expect(isTruncated(200)).toBe(true)
-    expect(isTruncated(199)).toBe(false)
-    expect(isTruncated(0)).toBe(false)
-  })
-})
-
 describe('reorder to the ends (Galeri "En başa" / "En sona")', () => {
   const list = [
     { id: 1, _media_media_order: 'a0' },
@@ -141,26 +133,6 @@ describe('reorder to the ends (Galeri "En başa" / "En sona")', () => {
   })
   it('is a no-op for "En başa" on the first item', () => {
     expect(reorder(list, 0, 0)).toBeNull()
-  })
-})
-
-describe('statusCounts + initialFilter (Galeri filter chips)', () => {
-  // Two pending (one still waiting for AI, one with alt text), one approved, one hidden.
-  const list = [
-    { status: 'pending' as const },
-    { status: 'pending' as const, alt: 'Ahşap pergola' },
-    { status: 'approved' as const },
-    { status: 'hidden' as const },
-  ]
-  it('counts every pending photo, including those the AI is still preparing', () => {
-    expect(statusCounts(list)).toEqual({ pending: 2, approved: 1, hidden: 1, all: 4 })
-  })
-  it('treats a missing status as pending (the collection default)', () => {
-    expect(statusCounts([{}])).toEqual({ pending: 1, approved: 0, hidden: 0, all: 1 })
-  })
-  it('opens on "Onay bekliyor" when something waits, else on "Tümü"', () => {
-    expect(initialFilter({ pending: 2, approved: 1, hidden: 1, all: 4 })).toBe('pending')
-    expect(initialFilter({ pending: 0, approved: 3, hidden: 0, all: 3 })).toBe('all')
   })
 })
 
@@ -217,5 +189,90 @@ describe('localesStatus (#203: the Galeri card line about the other languages)',
   it('nothing pending or stale (or no record at all) is up to date', () => {
     expect(localesStatus(null)).toEqual({ tone: 'ok', label: 'Diller: güncel' })
     expect(localesStatus({ prov: {} })).toEqual({ tone: 'ok', label: 'Diller: güncel' })
+  })
+})
+
+describe('mediaWhere (#284: Fotoğraflar filters → Payload where)', () => {
+  // Expected values written from the issue: Kategorisiz = category exists:false; search = title or tarif (alt).
+  const pending = { or: [{ status: { equals: 'pending' } }, { status: { exists: false } }] }
+
+  it('Tümü with nothing else matches every photo', () => {
+    expect(mediaWhere({ filter: 'all' })).toEqual({})
+  })
+
+  it('Kategorisiz is category exists:false', () => {
+    expect(mediaWhere({ filter: 'uncategorized' })).toEqual({ and: [{ category: { exists: false } }] })
+  })
+
+  it('Onay bekleyen also matches a photo with no status (the field default is pending)', () => {
+    expect(mediaWhere({ filter: 'pending' })).toEqual({ and: [pending] })
+  })
+
+  it('Sitede and Gizli match their status', () => {
+    expect(mediaWhere({ filter: 'approved' })).toEqual({ and: [{ status: { equals: 'approved' } }] })
+    expect(mediaWhere({ filter: 'hidden' })).toEqual({ and: [{ status: { equals: 'hidden' } }] })
+  })
+
+  it('a category narrows the status filter', () => {
+    expect(mediaWhere({ filter: 'pending', category: 7 })).toEqual({ and: [pending, { category: { equals: 7 } }] })
+  })
+
+  it('Kategorisiz ignores a chosen category (the two cannot both hold)', () => {
+    expect(mediaWhere({ filter: 'uncategorized', category: 7 })).toEqual({ and: [{ category: { exists: false } }] })
+  })
+
+  it('a search looks in the title and the tarif (alt), trimmed; a blank search adds nothing', () => {
+    expect(mediaWhere({ filter: 'all', q: '  deck bebek ' })).toEqual({ and: [{ or: [{ title: { like: 'deck bebek' } }, { alt: { like: 'deck bebek' } }] }] })
+    expect(mediaWhere({ filter: 'all', q: '   ' })).toEqual({})
+  })
+
+  it('"Daha fazla göster" leaves out the photos already on screen', () => {
+    expect(mediaWhere({ filter: 'all', exclude: [3, 9] })).toEqual({ and: [{ id: { not_in: '3,9' } }] })
+    expect(mediaWhere({ filter: 'all', exclude: [] })).toEqual({})
+  })
+})
+
+describe('whereParams (Payload REST bracket notation)', () => {
+  it('flattens nested objects and arrays into where[...] keys, URL-encoded', () => {
+    const where: Where = { and: [{ category: { exists: false } }, { or: [{ title: { like: 'çam & iroko' } }] }, { id: { not_in: [3, 9] } }] }
+    expect([...new URLSearchParams(whereParams(where))]).toEqual([
+      ['where[and][0][category][exists]', 'false'],
+      ['where[and][1][or][0][title][like]', 'çam & iroko'],
+      ['where[and][2][id][not_in][0]', '3'],
+      ['where[and][2][id][not_in][1]', '9'],
+    ])
+    expect(whereParams(where)).toContain('%C3%A7am+%26+iroko')
+  })
+
+  it('an empty where gives no parameters', () => {
+    expect(whereParams({})).toBe('')
+  })
+})
+
+describe('openingFilter + PAGE_SIZE (#284, karar 91)', () => {
+  it('opens on Onay bekleyen when anything waits, else on Tümü', () => {
+    expect(openingFilter(1)).toBe('pending')
+    expect(openingFilter(0)).toBe('all')
+  })
+
+  it('shows 48 photos per page (surface brief §2)', () => {
+    expect(PAGE_SIZE).toBe(48)
+  })
+})
+
+describe('filterFromParam (#291: ?durum= deep link into Fotoğraflar)', () => {
+  it('reads the Turkish pill names', () => {
+    expect(['tumu', 'onay-bekleyen', 'sitede', 'gizli', 'kategorisiz'].map(filterFromParam)).toEqual(['all', 'pending', 'approved', 'hidden', 'uncategorized'])
+  })
+
+  it('ignores anything else, including the internal names and repeated params', () => {
+    expect(filterFromParam('pending')).toBeUndefined()
+    expect(filterFromParam('__proto__')).toBeUndefined()
+    expect(filterFromParam(undefined)).toBeUndefined()
+    expect(filterFromParam(['sitede', 'gizli'])).toBeUndefined()
+  })
+
+  it('names each filter back with its param', () => {
+    expect(FILTER_PARAM.pending).toBe('onay-bekleyen')
   })
 })

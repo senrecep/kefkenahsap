@@ -1,3 +1,5 @@
+import type { Where } from 'payload'
+
 import { routing } from '@/i18n/routing'
 
 import type { I18nSync } from './i18nSync'
@@ -29,15 +31,18 @@ export function aiStalled(doc: AiState, nowMs: number, aiEnabled: boolean): bool
   return nowMs - touched >= AI_STALL_MS
 }
 
-/** Status badge shown on each Galeri card. A pending image is "ready to review" once it has an AI suggestion or alt text. */
+/**
+ * Status badge shown on each Fotoğraflar card, worded as in the Kolay Panel state table (surface brief). A pending image
+ * is "ready to review" once it has an AI suggestion or alt text.
+ */
 export function mediaBadge(doc: AiState, nowMs: number, aiEnabled: boolean): { tone: BadgeTone; label: string } {
-  if (doc.status === 'approved') return { tone: 'ok', label: 'Yayında' }
+  if (doc.status === 'approved') return { tone: 'ok', label: 'Sitede' }
   if (doc.status === 'hidden') return { tone: 'muted', label: 'Gizli' }
-  if (doc.aiSuggestion || doc.alt?.trim()) return { tone: 'wait', label: 'Onay bekliyor' }
+  if (doc.aiSuggestion || doc.alt?.trim()) return { tone: 'wait', label: 'Onayınızı bekliyor' }
   // AI is off (setting or no key): no job is coming, so neither "hazırlıyor" nor an error is true.
-  if (!aiEnabled) return { tone: 'muted', label: 'AI kapalı' }
-  if (aiStalled(doc, nowMs, true)) return { tone: 'bad', label: 'AI önerisi alınamadı' }
-  return { tone: 'busy', label: 'AI hazırlıyor…' }
+  if (!aiEnabled) return { tone: 'muted', label: 'Yapay zekâ kapalı' }
+  if (aiStalled(doc, nowMs, true)) return { tone: 'bad', label: 'Hazırlanamadı' }
+  return { tone: 'busy', label: 'Yapay zekâ hazırlıyor' }
 }
 
 type Orderable = { id: number | string; _media_media_order?: string | null }
@@ -65,22 +70,59 @@ export function reorder<T extends Orderable>(
   }
 }
 
-/** Page size of the Galeri media query; a full page means more photos may exist than are listed. */
-export const MEDIA_LIMIT = 200
-export const isTruncated = (count: number) => count >= MEDIA_LIMIT
+/** #284: photos per "Daha fazla göster" page (surface brief §2). */
+export const PAGE_SIZE = 48
 
-export type StatusFilter = MediaStatus | 'all'
-export type StatusCounts = Record<StatusFilter, number>
+/** #284: the Fotoğraflar filter pills. Kategorisiz is a pill of its own, so it cannot combine with a chosen category. */
+export type PhotoFilter = MediaStatus | 'all' | 'uncategorized'
 
-/** Per-status totals for the Galeri filter chips; a missing status is the collection default, pending. */
-export function statusCounts(list: readonly { status?: MediaStatus | null }[]): StatusCounts {
-  const counts: StatusCounts = { pending: 0, approved: 0, hidden: 0, all: list.length }
-  for (const d of list) counts[d.status ?? 'pending']++
-  return counts
+/**
+ * #284: Fotoğraflar view → Payload `where`. Search looks in the title and the tarif (alt text). `exclude` drops the photos
+ * already on screen, so "Daha fazla göster" never skips one that left the filter (approved under "Onay bekleyen") the way
+ * an offset page would.
+ */
+export function mediaWhere({ filter, category, q, exclude }: { filter: PhotoFilter; category?: number; q?: string; exclude?: readonly number[] }): Where {
+  const and: Where[] = []
+  if (filter === 'uncategorized') and.push({ category: { exists: false } })
+  // A missing status is the collection default, pending (as mediaBadge reads it).
+  else if (filter === 'pending') and.push({ or: [{ status: { equals: 'pending' } }, { status: { exists: false } }] })
+  else if (filter !== 'all') and.push({ status: { equals: filter } })
+  if (category && filter !== 'uncategorized') and.push({ category: { equals: category } })
+  const term = q?.trim()
+  if (term) and.push({ or: [{ title: { like: term } }, { alt: { like: term } }] })
+  // One comma list (Payload splits it), not where[...][not_in][n]: ~500 bracket keys would overflow the URL.
+  if (exclude?.length) and.push({ id: { not_in: exclude.join(',') } })
+  return and.length ? { and } : {}
 }
 
-/** Galeri opens on the photos that wait for approval, if any. */
-export const initialFilter = (counts: StatusCounts): StatusFilter => (counts.pending > 0 ? 'pending' : 'all')
+/** A `where` as Payload REST query parameters (`where[and][0][category][exists]=false`). */
+export function whereParams(where: Where): string {
+  const params = new URLSearchParams()
+  const add = (value: unknown, key: string) => {
+    if (value && typeof value === 'object') for (const [k, v] of Object.entries(value)) add(v, `${key}[${k}]`)
+    else params.append(key, String(value))
+  }
+  add(where, 'where')
+  return params.toString()
+}
+
+/** #291: the `?durum=` value for each pill (Turkish, as the surface brief names the URL state). */
+export const FILTER_PARAM: Record<PhotoFilter, string> = {
+  all: 'tumu',
+  pending: 'onay-bekleyen',
+  approved: 'sitede',
+  hidden: 'gizli',
+  uncategorized: 'kategorisiz',
+}
+
+/** #291: a `?durum=` search param → its pill; anything unknown (or repeated) → undefined, so the opening rule applies. */
+export function filterFromParam(value: string | string[] | undefined): PhotoFilter | undefined {
+  if (typeof value !== 'string') return undefined
+  return (Object.keys(FILTER_PARAM) as PhotoFilter[]).find((f) => FILTER_PARAM[f] === value)
+}
+
+/** Karar 91: Fotoğraflar opens on "Onay bekleyen" when anything waits, else on "Tümü". */
+export const openingFilter = (pending: number): PhotoFilter => (pending > 0 ? 'pending' : 'all')
 
 export type AiReview = { confidence?: number; categoryAgrees?: boolean; doubtful: boolean; addTags: string[] }
 

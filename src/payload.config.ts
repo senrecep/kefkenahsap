@@ -51,6 +51,8 @@ const dirname = path.dirname(filename)
 export default buildConfig({
   admin: {
     user: Users.slug,
+    // #273: Kolay Panel is always light (surface brief); hides the theme switch and ignores a stored dark choice.
+    theme: 'light',
     dateFormat: 'd MMMM yyyy HH:mm',
     // #27: installable admin. Manifest is static (public/admin.webmanifest, scope /admin); no service worker (see PR).
     meta: {
@@ -69,6 +71,7 @@ export default buildConfig({
       graphics: { Logo: '/components/admin/Brand#Logo', Icon: '/components/admin/Brand#Icon' },
       beforeDashboard: ['/components/admin/EditorHome#EditorHome'],
       beforeNavLinks: ['/components/admin/GaleriNavLink#GaleriNavLink'],
+      header: ['/components/admin/kolay/TabBar#TabBar'],
       views: {
         galeri: { Component: '/components/admin/GaleriView#GaleriView', path: '/galeri' },
       },
@@ -118,6 +121,21 @@ export default buildConfig({
     translations: {
       tr: {
         version: { publishIn: 'Yayınla: {{locale}}', publishAllLocales: 'Tüm dilleri yayınla' },
+        // #277: Payload's trash/restore Turkish ("taşımayı düşünüyorsunuz", "Onarımı onaylayın") reads as machine translation.
+        general: {
+          // Count strings say "kayıt": Payload passes the plural label, and Turkish takes the singular after a number.
+          aboutToTrash: '{{label}} <1>{{title}}</1> çöp kutusuna taşınacak. Emin misiniz?',
+          aboutToTrashCount: 'Seçilen {{count}} kayıt çöp kutusuna taşınacak.',
+          aboutToRestore: '{{label}} <1>{{title}}</1> geri yüklenecek. Emin misiniz?',
+          aboutToRestoreCount: 'Seçilen {{count}} kayıt geri yüklenecek.',
+          aboutToRestoreAsDraft: '{{label}} <1>{{title}}</1> taslak olarak geri yüklenecek. Emin misiniz?',
+          aboutToRestoreAsDraftCount: 'Seçilen {{count}} kayıt taslak olarak geri yüklenecek.',
+          aboutToPermanentlyDeleteTrash: 'Çöp kutusundaki <0>{{count}}</0> kayıt (<1>{{label}}</1>) kalıcı olarak silinecek. Emin misiniz?',
+          confirmRestoration: 'Geri yüklemeyi onayla',
+          deletePermanently: 'Çöp kutusuna atmadan kalıcı olarak sil',
+          documentIsTrashed: 'Bu {{label}} çöp kutusunda; yalnızca görüntülenebilir.',
+          trash: 'Çöp kutusu',
+        },
         // The redirects plugin ships no Turkish.
         'plugin-redirects': {
           customUrl: 'Adres (URL)',
