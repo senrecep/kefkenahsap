@@ -156,7 +156,7 @@ function AskForm({ admin, api, photos, maxPhotos }: { admin: string; api: string
           <VoiceInputButton value={draft.notes} onChange={(notes) => set({ notes: notes.slice(0, MAX_NOTES_CHARS) })} />
         </div>
         <p id="wizard-notes-help" className="wizard__help">
-          Her satıra bir bilgi yazın ya da söyleyin. Yazıda yalnızca buraya yazdıklarınız ve sitedeki bilgiler kullanılır; fiyat ve yıl uydurulmaz.
+          Her satıra bir bilgi yazın ya da söyleyin. Yazıda yalnızca buraya yazdıklarınız ve sitedeki bilgiler kullanılır. Fiyat ve yıl uydurulmaz.
         </p>
         {error && (
           <p className="wizard__error" role="alert">

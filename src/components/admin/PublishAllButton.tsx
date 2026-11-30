@@ -14,10 +14,10 @@ import {
   useTranslation,
 } from '@payloadcms/ui'
 
+import { useId } from 'react'
+
 import { roleOf } from '@/access'
 import './kolay/confirm.css'
-
-const CONFIRM_SLUG = 'kp-publish-confirm'
 
 /**
  * One publish request: `query` picks the language(s). Hidden without publish permission. With `confirm`, the press opens
@@ -37,6 +37,8 @@ function PublishSubmit({ query, label, confirm }: { query: string; label: string
     title,
   } = useDocumentInfo()
   const { openModal } = useModal()
+  // One card per button: an edit view inside a document drawer renders a second PublishSubmit.
+  const slug = `kp-publish-confirm-${useId()}`
   const { submit } = useForm()
   const modified = useFormModified()
   const { config } = useConfig()
@@ -56,12 +58,12 @@ function PublishSubmit({ query, label, confirm }: { query: string; label: string
 
   return (
     <>
-      <FormSubmit buttonId="action-save" disabled={!canPublish} onClick={confirm ? () => openModal(CONFIRM_SLUG) : publish} size="medium" type="button">
+      <FormSubmit buttonId="action-save" disabled={!canPublish} onClick={confirm ? () => openModal(slug) : publish} size="medium" type="button">
         {label}
       </FormSubmit>
       {confirm && (
         <ConfirmationModal
-          modalSlug={CONFIRM_SLUG}
+          modalSlug={slug}
           className="kp-confirm"
           heading="Yayınlansın mı?"
           body={<p>{title ? `«${title}» Türkçe olarak sitede yayınlanacak.` : 'Bu kayıt Türkçe olarak sitede yayınlanacak.'} Sitede herkes görecek.</p>}
