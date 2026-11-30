@@ -13,7 +13,7 @@ import { slugify } from '@/lib/slug'
 import { cleanWizardGuide, usablePhotoIds } from './guide'
 import { wizardGuideBody, wizardGuideEditorConfig } from './lexical'
 import { withoutPhotos, type SaveInput } from './review'
-import { freeSlug, guideDraftData, runErrorMessage, WIZARD_QUEUE, type GuideRunInput } from './runs'
+import { freeSlug, guideDraftData, runErrorMessage, saveErrorOf, WIZARD_QUEUE, type GuideRunInput } from './runs'
 
 /** Creates the `ai-runs` row (queued) and queues its job. The caller kicks the runner (kickJobs). */
 export function startGuideRun(payload: Payload, a: { userId: number; input: GuideRunInput }): Promise<Result<{ id: number }>> {
@@ -130,9 +130,6 @@ export function saveGuideRun(req: PayloadRequest, run: { status: string; resultR
       await req.payload.update({ collection: 'guides', id, ...as, data: { body, ...(input.rejectCover ? { cover: null } : {}) } as never })
       return { id }
     },
-    (e) =>
-      (e as { status?: number })?.status === 404
-        ? Err.notFound('Run.DraftGone', `guide ${id}`)
-        : Err.unexpected('Run.SaveFailed', String((e as Error)?.message ?? e).slice(0, 300)),
+    (e) => saveErrorOf(e, id),
   )
 }

@@ -46,7 +46,8 @@ export async function YeniYaziView({ initPageResult, params, searchParams }: Adm
       ? { id: runId, status: 'failed', error: 'Bu hazırlık bulunamadı.', input: null, createdAt: '' }
       : !canReadRun(user, doc)
         ? { id: runId, status: 'failed', error: 'Bu hazırlığı yalnızca başlatan kişi görebilir.', input: null, createdAt: '' }
-        : { id: doc.id, status: doc.status, error: doc.status === 'failed' ? (doc.error ?? runErrorMessage('')) : null, input: (doc.input as GuideRunInput) ?? null, createdAt: doc.createdAt }
+        : // Any run that ends on the Failed panel (failed, or ready without a guide) has a sentence to show.
+          { id: doc.id, status: doc.status, error: doc.error ?? runErrorMessage(''), input: (doc.input as GuideRunInput) ?? null, createdAt: doc.createdAt }
     const [collection, docId] = doc?.resultRef?.split(':') ?? []
     if (doc && run.status === 'ready' && collection === 'guides') {
       const guide = await req.payload.findByID({ collection: 'guides', id: Number(docId), locale: lang, draft: true, depth: 1, overrideAccess: false, req, disableErrors: true })
@@ -87,6 +88,7 @@ export async function YeniYaziView({ initPageResult, params, searchParams }: Adm
       <GuideWizard
         admin={admin}
         api={req.payload.config.routes.api}
+        locale={lang}
         photos={photos.docs.map(photo).filter((p) => p.src)}
         maxPhotos={MAX_WIZARD_PHOTOS}
         run={run}

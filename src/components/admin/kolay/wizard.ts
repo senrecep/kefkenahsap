@@ -30,6 +30,9 @@ export function writeDraft(store: Store, d: WizardDraft): void {
   }
 }
 
+/** Keeps only the saved photo ids still on screen: a hidden pick could be neither seen nor unticked, yet it would be sent. */
+export const shownOnly = (d: WizardDraft, shown: readonly { id: number }[]): WizardDraft => ({ ...d, mediaIds: d.mediaIds.filter((id) => shown.some((p) => p.id === id)) })
+
 /** The "preparing" line's fill from elapsed time (surface brief §4: looks determinate, never claims a percentage). */
 export const progressShare = (elapsedMs: number) => Math.min(0.9, Math.max(0, elapsedMs / 60_000))
 

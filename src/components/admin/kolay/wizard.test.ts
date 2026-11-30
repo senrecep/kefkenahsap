@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { costText, DRAFT_KEY, progressShare, readDraft, showCost, writeDraft } from './wizard'
+import { costText, DRAFT_KEY, progressShare, readDraft, shownOnly, showCost, writeDraft } from './wizard'
 
 const memory = () => {
   const m = new Map<string, string>()
@@ -40,6 +40,13 @@ describe('wizard input draft (localStorage)', () => {
     expect(readDraft(s)).toEqual(empty)
     s.setItem(DRAFT_KEY, JSON.stringify({ topic: 5, notes: ['a'], mediaIds: ['x', 2, -1] }))
     expect(readDraft(s)).toEqual({ topic: '', notes: '', mediaIds: [2] })
+  })
+})
+
+describe('shownOnly', () => {
+  it('drops saved photo ids that are not on the screen any more, keeping the order', () => {
+    expect(shownOnly({ topic: 'Deck', notes: 'n', mediaIds: [9, 3, 4] }, [{ id: 4 }, { id: 3 }])).toEqual({ topic: 'Deck', notes: 'n', mediaIds: [3, 4] })
+    expect(shownOnly({ topic: '', notes: '', mediaIds: [1] }, []).mediaIds).toEqual([])
   })
 })
 

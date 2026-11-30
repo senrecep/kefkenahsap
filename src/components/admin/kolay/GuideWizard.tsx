@@ -14,7 +14,7 @@ import { Picture } from '@/components/ui/Picture'
 import type { MediaLike } from '@/lib/media/image'
 import type { BudgetLine } from './home'
 import { VoiceInputButton } from './VoiceInputButton'
-import { progressShare, readDraft, writeDraft, type WizardDraft } from './wizard'
+import { progressShare, readDraft, shownOnly, writeDraft, type WizardDraft } from './wizard'
 import './wizard.css'
 
 export type WizardPhoto = { id: number; src: string; alt: string }
@@ -66,7 +66,7 @@ function Step({ n, title }: { n: number; title: string }) {
  * → Kontrol edin (preview in the site's own rendering, each suggested photo and the cover ticked one by one) →
  * "Taslağı kaydet". There is no publish button here (karar 91).
  */
-export function GuideWizard({ admin, api, photos, maxPhotos, run, budget }: { admin: string; api: string; photos: WizardPhoto[]; maxPhotos: number; run: WizardRun | null; budget: BudgetLine | null }) {
+export function GuideWizard({ admin, api, locale, photos, maxPhotos, run, budget }: { admin: string; api: string; locale: string; photos: WizardPhoto[]; maxPhotos: number; run: WizardRun | null; budget: BudgetLine | null }) {
   return (
     <main className="wizard">
       <h1 className="wizard__title">Yeni yazı</h1>
@@ -81,7 +81,7 @@ export function GuideWizard({ admin, api, photos, maxPhotos, run, budget }: { ad
       ) : run.status === 'queued' || run.status === 'running' ? (
         <Preparing api={api} run={run} />
       ) : run.status === 'ready' && run.guide ? (
-        <Review admin={admin} api={api} runId={run.id} guide={run.guide} />
+        <Review admin={admin} api={api} locale={locale} runId={run.id} guide={run.guide} />
       ) : (
         <Failed admin={admin} run={run} />
       )}
@@ -99,7 +99,7 @@ function AskForm({ admin, api, photos, maxPhotos }: { admin: string; api: string
   const router = useRouter()
   const [draft, setDraft] = useState<WizardDraft>(() => {
     const s = store()
-    return s ? readDraft(s) : { topic: '', notes: '', mediaIds: [] }
+    return s ? shownOnly(readDraft(s), photos) : { topic: '', notes: '', mediaIds: [] }
   })
   const [step, setStep] = useState<1 | 2>(1)
   const [error, setError] = useState<string>()
@@ -224,8 +224,9 @@ function Preparing({ api, run }: { api: string; run: WizardRun }) {
     const tick = setInterval(() => setNow(Date.now()), 1000)
     const poll = setInterval(async () => {
       const res = await fetch(`${api}/ai/runs/${run.id}`, { credentials: 'include' }).catch(() => null)
-      const body = res?.ok ? ((await res.json()) as { status?: string }) : null
-      if (body?.status === 'ready' || body?.status === 'failed') {
+      const body = res?.ok ? ((await res.json().catch(() => null)) as { status?: string } | null) : null
+      // A refusal (signed out, 403, 404) will not change by polling: the server view says why (login or a failed run).
+      if ((res && !res.ok) || body?.status === 'ready' || body?.status === 'failed') {
         clearInterval(poll)
         router.refresh()
       }
@@ -277,7 +278,7 @@ function Failed({ admin, run }: { admin: string; run: WizardRun }) {
   )
 }
 
-function Review({ admin, api, runId, guide }: { admin: string; api: string; runId: number; guide: WizardGuideDraft }) {
+function Review({ admin, api, locale, runId, guide }: { admin: string; api: string; locale: string; runId: number; guide: WizardGuideDraft }) {
   const [rejected, setRejected] = useState<ReadonlySet<number>>(new Set())
   const [coverOn, setCoverOn] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -309,7 +310,7 @@ function Review({ admin, api, runId, guide }: { admin: string; api: string; runI
           <FilePen aria-hidden size={24} strokeWidth={1.75} />
           Taslak kaydedildi — sitede görünmüyor
         </h2>
-        <p className="wizard__help">Yayınlamak için formda açın ve «Yayınla: TR»ye dokunun. Yayından önce bir kez daha sorulur.</p>
+        <p className="wizard__help">Yayınlamak için formda açın ve «Yayınla: {locale.toUpperCase()}» düğmesine dokunun. Yayından önce bir kez daha sorulur.</p>
         <div className="wizard__actions">
           <Link className="wizard__btn wizard__btn--primary" href={form} prefetch={false}>
             Formda aç
@@ -360,7 +361,7 @@ function Review({ admin, api, runId, guide }: { admin: string; api: string; runI
         <h1>{guide.title}</h1>
         {guide.excerpt && <p className="wizard__excerpt">{guide.excerpt}</p>}
         {coverOn && guide.cover && <Picture media={guide.cover.media as MediaLike} sizes="(min-width: 768px) 48rem, 100vw" className="wizard__cover" />}
-        {body && <GuideBody data={body} locale="tr" idOf={noIds} tableLabel="Tablo" publishedHrefs={noHrefs} />}
+        {body && <GuideBody data={body} locale={locale} idOf={noIds} tableLabel="Tablo" publishedHrefs={noHrefs} />}
         {guide.faq.length > 0 && (
           <section aria-labelledby="wizard-faq">
             <h2 id="wizard-faq">Sık sorulan sorular</h2>

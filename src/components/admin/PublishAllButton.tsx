@@ -17,13 +17,14 @@ import {
 import { useId } from 'react'
 
 import { roleOf } from '@/access'
+import { localeName } from '@/i18n/localeNames'
 import './kolay/confirm.css'
 
 /**
  * One publish request: `query` picks the language(s). Hidden without publish permission. With `confirm`, the press opens
  * the confirmation card first and only "Evet, yayınla" publishes (#297, surface brief Signature).
  */
-function PublishSubmit({ query, label, confirm }: { query: string; label: string; confirm?: boolean }) {
+function PublishSubmit({ query, label, confirm }: { query: string; label: string; confirm?: { language: string } }) {
   const {
     collectionSlug,
     globalSlug,
@@ -66,7 +67,7 @@ function PublishSubmit({ query, label, confirm }: { query: string; label: string
           modalSlug={slug}
           className="kp-confirm"
           heading="Yayınlansın mı?"
-          body={<p>{title ? `«${title}» Türkçe olarak sitede yayınlanacak.` : 'Bu kayıt Türkçe olarak sitede yayınlanacak.'} Sitede herkes görecek.</p>}
+          body={<p>{title ? `«${title}» ${confirm.language} olarak sitede yayınlanacak.` : `Bu kayıt ${confirm.language} olarak sitede yayınlanacak.`} Sitede herkes görecek.</p>}
           confirmLabel="Evet, yayınla"
           confirmingLabel="Yayınlanıyor…"
           cancelLabel="Vazgeç"
@@ -102,5 +103,5 @@ export function LocalePublishButton() {
   if (roleOf(user) === 'admin') return <PublishButton />
   if (!config.localization || code !== config.localization.defaultLocale) return null
   // Same words as Payload's button ("Yayınla: TR"); locale labels are the upper-case codes (payload.config localization).
-  return <PublishSubmit confirm query={`locale=${code}&publishSpecificLocale=${code}`} label={t('version:publishIn', { locale: code.toUpperCase() })} />
+  return <PublishSubmit confirm={{ language: localeName(code) }} query={`locale=${code}&publishSpecificLocale=${code}`} label={t('version:publishIn', { locale: code.toUpperCase() })} />
 }
