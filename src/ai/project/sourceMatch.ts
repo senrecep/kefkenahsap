@@ -50,7 +50,9 @@ const UNIT: Record<AreaUnit, RegExp> = {
   m: /\d\s*m\b(?![²2])|\bmetre\b(?! ?kare)/u,
   piece: /\badet\b|\btane\b/u,
 }
-const numbers = (s: string) => [...s.matchAll(/\d+(?:[.,]\d+)?/g)].map((m) => Number(m[0].replace(',', '.')))
+// Turkish numbers: a dot before exactly three digits groups thousands (1.200 = 1200), a comma is the decimal point.
+const numbers = (s: string) =>
+  [...s.matchAll(/\d+(?:[.,]\d+)*/g)].map((m) => Number(m[0].replace(/\.(?=\d{3}(?!\d))/g, '').replace(',', '.')))
 const areaLabel = (value: number, unit: AreaUnit) => `${value} ${{ m2: 'm²', m: 'metre', piece: 'adet' }[unit]}`
 
 const LABEL: Record<FactKey, string> = { city: 'İl', district: 'İlçe', year: 'Yıl', area: 'Alan', wood: 'Ahşap türü' }

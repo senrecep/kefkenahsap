@@ -95,6 +95,16 @@ describe('checkFacts (#299)', () => {
     expect(metre.data).toEqual({ areaValue: 12, areaUnit: 'm' })
   })
 
+  it.each([
+    ['1.200 m²', 1200],
+    ['12,5 m²', 12.5],
+    ['1.200,5 m²', 1200.5],
+    ['2.5 m²', 2.5],
+  ])('Turkish number “%s” reads as %d', (source, value) => {
+    const r = checkFacts({ ...none, area: { value, unit: 'm2', source } }, `${source} deck yaptık.`, woodTags)
+    expect(r.data).toEqual({ areaValue: value, areaUnit: 'm2' })
+  })
+
   it('a wood the site has no tag for is asked, not written', () => {
     const r = checkFacts({ ...none, wood: { value: 'tik', source: 'tik' } }, 'tik deck', woodTags)
     expect(r.data).toEqual({})
