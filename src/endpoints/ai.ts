@@ -57,7 +57,7 @@ export const aiTranslateMediaEndpoint: Endpoint = {
     const id = positiveId((req.data as { id?: unknown } | undefined)?.id)
     if (id === undefined) return aiErrorResponse(Err.validation('Translate.BadRequest', `id=${String((req.data as { id?: unknown })?.id)}`), log)
     try {
-      const r = await syncMediaLocales({ payload: req.payload, req, id, force: true })
+      const r = await syncMediaLocales({ payload: req.payload, req, id, force: true, source: 'button' })
       return r.ok ? Response.json(r.value) : aiErrorResponse(r.errors[0]!, log)
     } catch (e) {
       req.payload.logger.error({ err: e, msg: 'ai translate-media failed' })
