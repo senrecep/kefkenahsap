@@ -101,7 +101,7 @@ Tests never call external services: AI tasks answer from a fake provider.
 
 ## Deployment
 
-Production runs as a Docker Compose stack on Dokploy behind Cloudflare. Merging to `main` builds the image and triggers the deploy; checks run on the pull request on self-hosted GitHub runners. Details are in [docs/RUNBOOK.md](./docs/RUNBOOK.md) and [docs/LAUNCH.md](./docs/LAUNCH.md).
+Production runs as a Docker Compose stack on Dokploy behind Cloudflare. Merging to `main` builds the image on GitHub, pushes it to GHCR and triggers the deploy; checks run on the pull request on GitHub-hosted runners. Details are in [docs/RUNBOOK.md](./docs/RUNBOOK.md) and [docs/LAUNCH.md](./docs/LAUNCH.md).
 
 ## Documentation
 
