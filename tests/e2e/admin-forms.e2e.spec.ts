@@ -60,7 +60,8 @@ test.describe('project edit form', () => {
       }) => {
         await page.setViewportSize({ width, height: 900 })
         await login({ page, user })
-        await page.goto(`/admin/collections/projects/${projectId}`)
+        // The admin remembers the last language per user; the end of this test opens EN.
+        await page.goto(`/admin/collections/projects/${projectId}?locale=tr`)
 
         const panel = page.locator('.locale-status')
         await expect(panel.locator('[data-state="live"]')).toHaveCount(1)
