@@ -30,6 +30,7 @@ services:
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       LEADS_NOTIFY_EMAIL: ${LEADS_NOTIFY_EMAIL:-}
+      PUBLISH_NOTIFY_EMAIL: ${PUBLISH_NOTIFY_EMAIL:-}
       SENTRY_DSN: ${SENTRY_DSN:-}
       DEBUG_ERROR_TOKEN: ${DEBUG_ERROR_TOKEN:-} # leave unset in production (the route also requires SITE_ENV=development)
       NEXT_PUBLIC_GA_ID: ${NEXT_PUBLIC_GA_ID:-}

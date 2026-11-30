@@ -1,6 +1,8 @@
 import type { CollectionConfig } from 'payload'
 
 import { hiddenFromEditor, isAdmin, isStaff, publishedOrStaff } from '@/access'
+import { editorPublishesDefaultLocaleOnly } from '@/access/publish'
+import { notifyOnPublish, rememberLiveLocales } from '@/hooks/publishNotify'
 import { slugFrom, validSlug } from '@/hooks/slug'
 import { adminRestoresOnly, serverTrashTime } from '@/hooks/trash'
 import { trashEndpoints } from '@/endpoints/trash'
@@ -22,6 +24,8 @@ export const Regions: CollectionConfig = {
     defaultColumns: ['name', 'updatedAt', '_status'],
     group: 'İçerik',
     hideAPIURL: true,
+    // #265: the editor gets a Turkish-only publish button (no "Tüm dilleri yayınla"); the admin keeps Payload's.
+    components: { edit: { PublishButton: '/components/admin/PublishAllButton#LocalePublishButton' } },
     description: 'En az 3 yayında proje ve 250 kelimelik kendi metni olan bölge arama motorlarına açılır; diğerleri gizli (noindex) kalır.',
     livePreview: {
       url: ({ data, locale }) => {
@@ -31,7 +35,7 @@ export const Regions: CollectionConfig = {
     },
   },
   endpoints: trashEndpoints({ collection: 'regions', label: 'Bölge' }),
-  hooks: { beforeChange: [adminRestoresOnly, serverTrashTime], afterChange: [revalidateAfterChange('regions')], afterDelete: [revalidateAfterDelete('regions')] },
+  hooks: { beforeOperation: [editorPublishesDefaultLocaleOnly], beforeChange: [adminRestoresOnly, serverTrashTime, rememberLiveLocales], afterChange: [revalidateAfterChange('regions'), notifyOnPublish], afterDelete: [revalidateAfterDelete('regions')] },
   // Drafts: Payload's Delete/Restore stay with the admin (decision 93); staff trash through POST /api/regions/:id/trash (decision 92).
   access: { read: publishedOrStaff, create: isStaff, update: isStaff, delete: isAdmin },
   versions: { drafts: true },

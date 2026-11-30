@@ -2,6 +2,8 @@ import { BlocksFeature, EXPERIMENTAL_TableFeature, FixedToolbarFeature, HeadingF
 import type { Block, CollectionConfig } from 'payload'
 
 import { isAdmin, isStaff, publishedOrStaff } from '@/access'
+import { editorPublishesDefaultLocaleOnly } from '@/access/publish'
+import { notifyOnPublish, rememberLiveLocales } from '@/hooks/publishNotify'
 import { slugFrom, validSlug } from '@/hooks/slug'
 import { adminRestoresOnly, serverTrashTime } from '@/hooks/trash'
 import { trashEndpoints } from '@/endpoints/trash'
@@ -39,6 +41,8 @@ export const Guides: CollectionConfig = {
     defaultColumns: ['title', '_status', 'updatedAt'],
     listSearchableFields: ['title', 'slug'],
     hideAPIURL: true,
+    // #265: the editor gets a Turkish-only publish button (no "Tüm dilleri yayınla"); the admin keeps Payload's.
+    components: { edit: { PublishButton: '/components/admin/PublishAllButton#LocalePublishButton' } },
     group: 'İçerik',
     livePreview: {
       url: ({ data, locale }) => {
@@ -49,7 +53,7 @@ export const Guides: CollectionConfig = {
     },
   },
   endpoints: trashEndpoints({ collection: 'guides', label: 'Yazı' }),
-  hooks: { beforeChange: [adminRestoresOnly, serverTrashTime], afterChange: [revalidateAfterChange('guides')], afterDelete: [revalidateAfterDelete('guides')] },
+  hooks: { beforeOperation: [editorPublishesDefaultLocaleOnly], beforeChange: [adminRestoresOnly, serverTrashTime, rememberLiveLocales], afterChange: [revalidateAfterChange('guides'), notifyOnPublish], afterDelete: [revalidateAfterDelete('guides')] },
   // Drafts: Payload's Delete/Restore stay with the admin (decision 93); staff trash through POST /api/guides/:id/trash (decision 92).
   access: { read: publishedOrStaff, create: isStaff, update: isStaff, delete: isAdmin },
   versions: { drafts: true },
