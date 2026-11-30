@@ -4,6 +4,7 @@ import { ResultAsync } from 'tsentials/result'
 
 import { routing } from '@/i18n/routing'
 import { localizedPathname } from '@/lib/i18n/pathname'
+import { idOf } from '@/lib/media/taxonomy'
 import { notifyPublished } from '@/lib/publish/notify'
 
 import { heroPhotoIds, swapHero } from './hero'
@@ -15,6 +16,17 @@ const home = (payload: Payload, draft: boolean) => payload.findGlobal({ slug: 'h
 /** Decision 70/91: the photo is the hero image/mobileImage of the published homepage or of its latest draft. */
 export const isHomeHeroPhoto = async (payload: Payload, mediaId: number) =>
   (await Promise.all([home(payload, false), home(payload, true)])).some((h) => heroPhotoIds(h.layout as unknown as Layout).includes(mediaId))
+
+/**
+ * The publish re-validates every slide (approved only, not in the trash), even ones it does not change; a slide trashed
+ * (allowed, decision 91) or hidden since would fail it. Checked first so the editor gets a clear message.
+ */
+async function slidesStillValid(payload: Payload, layout: Layout) {
+  const ids = [...new Set(layout.flatMap((b) => (b.blockType === 'hero' && Array.isArray(b.slides) ? b.slides : [])).map(idOf))].filter((id): id is number => id !== undefined)
+  if (!ids.length) return true
+  const { totalDocs } = await payload.count({ collection: 'media', where: { and: [{ id: { in: ids } }, { status: { equals: 'approved' } }] } })
+  return totalDocs === ids.length
+}
 
 /**
  * Decision 70/91 (#278): put `newMediaId` where `mediaId` is the hero photo and publish only that. Stops when the homepage
@@ -35,6 +47,10 @@ export function replaceHero(a: { req: PayloadRequest; mediaId: number; newMediaI
     .andThen(() => ResultAsync.try(() => Promise.all([home(payload, true), home(payload, false)]), failed))
     .ensure(([latest]) => latest._status !== 'draft', Err.conflict('Hero.PendingDraft', 'Ana sayfada yayınlanmamış değişiklik var.'))
     .andThen(([, published]) => swapHero((published.layout ?? []) as unknown as Layout, mediaId, newMediaId))
+    .ensure(
+      ({ layout }) => slidesStillValid(payload, layout),
+      Err.conflict('Hero.StaleSlides', 'Ana sayfa slaytlarında artık görünmeyen bir fotoğraf var. Yönetici ana sayfadan çıkarmadan fotoğraf değiştirilemez.'),
+    )
     .andThen(({ layout, fields }) =>
       ResultAsync.try(
         // One locale: block ids are kept, so the other languages' texts stay on their sections (#213).

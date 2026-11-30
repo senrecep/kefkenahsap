@@ -220,6 +220,18 @@ describe('POST /api/media/:id/replace-hero', () => {
     expect(mail.html).toMatch(/href="[^"]*\/admin\/globals\/homepage"/)
   })
 
+  it('after a slide went to the trash: a clear 409, the slides are never dropped silently', async () => {
+    const [img, slide, next] = [await photo(), await photo(), await photo()]
+    await publishHome({ image: img, slides: [slide] })
+    expect((await trash('editor', slide)).status).toBe(200)
+    const r = await rest('editor', 'POST', `/media/${img}/replace-hero`, { newMediaId: next })
+    expect(r.status).toBe(409)
+    expect(r.json.message).toContain('slaytlarında artık görünmeyen bir fotoğraf var')
+    const pub = await payload.findGlobal({ slug: 'homepage', locale: tr, draft: false, depth: 0 })
+    expect(pub.layout?.[0]).toMatchObject({ image: img, slides: [slide] })
+    expect(send).not.toHaveBeenCalled()
+  })
+
   it('refuses a photo that is not the hero, a missing or same new photo', async () => {
     const [img, slide] = [await photo(), await photo()]
     await publishHome({ image: img, slides: [slide] })
