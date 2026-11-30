@@ -127,6 +127,14 @@ describe('listTrash (#292)', () => {
 })
 
 describe('restore and delete from the trash (#292)', () => {
+  it('editor cannot delete anything in the trash for good (decision 86), whatever its collection', async () => {
+    const all = [['projects', ids.project], ['guides', ids.guide], ['categories', ids.category], ['tags', ids.tag], ['references', ids.reference], ['media', ids.photo]] as const
+    for (const [c, id] of all) {
+      expect((await rest('editor', 'DELETE', `/${c}/${id}?trash=true`)).status, c).toBe(403)
+      expect(await deletedAt(c, id), c).toBeTruthy()
+    }
+  })
+
   it('editor restores a tag and a reference through Payload PATCH ?trash=true (no drafts)', async () => {
     for (const c of ['tags', 'references'] as const) {
       const id = c === 'tags' ? ids.tag : ids.reference
@@ -136,8 +144,6 @@ describe('restore and delete from the trash (#292)', () => {
   })
 
   it('editor cannot delete for good nor empty the trash; admin can, and live documents stay', async () => {
-    expect((await rest('editor', 'DELETE', `/guides/${ids.guide}?trash=true`)).status).toBe(403)
-    expect((await rest('editor', 'DELETE', `/media/${ids.photo}?trash=true`)).status).toBe(403)
     expect((await rest('editor', 'POST', '/trash/empty')).status).toBe(403)
     expect(await exists('guides', ids.guide)).toBe(true)
 
