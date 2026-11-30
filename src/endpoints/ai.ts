@@ -1,7 +1,8 @@
 import { addDataAndFileToRequest, type Endpoint } from 'payload'
-import { Err } from 'tsentials/errors'
+import { Err, type AppError } from 'tsentials/errors'
 import { SystemDateTimeProvider } from 'tsentials/time'
 
+import { roleOf } from '@/access'
 import { aiErrorResponse, aiGate, aiLimiter, isJsonRequest, positiveId } from '@/ai/guard'
 import { isDraftable, parseNotes } from '@/ai/draft/draft'
 import { draftDocument } from '@/ai/draft/run'
@@ -9,6 +10,7 @@ import { aiAvailable } from '@/ai/models'
 import { retryTagImage } from '@/ai/tagMedia'
 import { syncMediaLocales } from '@/ai/translate/media'
 import { translateDocument } from '@/ai/translate/run'
+import { confirmAgentAction } from '@/lib/agent/confirm'
 import { isTranslatable } from '@/ai/translate/segments'
 
 const translateLimiter = aiLimiter()
@@ -116,6 +118,36 @@ export const aiDraftEndpoint: Endpoint = {
     } catch (e) {
       req.payload.logger.error({ err: e, msg: 'ai draft failed' })
       return aiErrorResponse(Err.unexpected('Draft.SaveFailed', 'save failed (see error log)'))
+    }
+  },
+}
+
+const AGENT_STATUS: Partial<Record<AppError['type'], number>> = { Validation: 400, Unauthorized: 401, Forbidden: 403, NotFound: 404, Conflict: 409 }
+/** Edge mapping for "Evet": the error's own Turkish text, except unexpected ones (logged where they happened). */
+function agentFail(e: AppError): Response {
+  const status = AGENT_STATUS[e.type] ?? 500
+  return Response.json({ error: status === 500 ? 'İşlem tamamlanamadı. Tekrar deneyin.' : e.description, code: e.code }, { status, headers: { 'Cache-Control': 'private, no-store' } })
+}
+
+/**
+ * POST /api/ai/agent/confirm { id } (#305, decision 79): "Evet" on an agent card. No model call, so no budget gate:
+ * a full budget never blocks an approval. Only the user the card was opened for can run it, once (src/lib/agent/confirm.ts).
+ */
+export const aiAgentConfirmEndpoint: Endpoint = {
+  path: '/ai/agent/confirm',
+  method: 'post',
+  handler: async (req) => {
+    if (!req.user || !roleOf(req.user)) return agentFail(Err.unauthorized('Auth.Required', 'Bu işlem için yönetim paneline giriş yapın.'))
+    if (!isJsonRequest(req.headers)) return aiErrorResponse(Err.validation('AI.BadContentType', 'non-JSON body'))
+    await addDataAndFileToRequest(req)
+    const id = positiveId((req.data as { id?: unknown } | undefined)?.id)
+    if (id === undefined) return agentFail(Err.validation('Agent.BadRequest', 'Geçersiz onay kartı.'))
+    try {
+      const r = await confirmAgentAction({ req, id, clock: SystemDateTimeProvider })
+      return r.ok ? Response.json(r.value, { headers: { 'Cache-Control': 'private, no-store' } }) : agentFail(r.errors[0]!)
+    } catch (e) {
+      req.payload.logger.error({ err: e, id, msg: 'agent confirm failed' })
+      return agentFail(Err.unexpected('Agent.ConfirmFailed', 'see error log'))
     }
   },
 }

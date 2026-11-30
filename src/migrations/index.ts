@@ -33,6 +33,7 @@ import * as migration_20261021_113137_outgoing_emails from './20261021_113137_ou
 import * as migration_20261021_121236_email_templates from './20261021_121236_email_templates';
 import * as migration_20261130_171013_media_trash from './20261130_171013_media_trash';
 import * as migration_20261130_172652_ai_budget_reservation from './20261130_172652_ai_budget_reservation';
+import * as migration_20261130_211521_agent_actions from './20261130_211521_agent_actions';
 
 export const migrations = [
   {
@@ -208,6 +209,11 @@ export const migrations = [
   {
     up: migration_20261130_172652_ai_budget_reservation.up,
     down: migration_20261130_172652_ai_budget_reservation.down,
-    name: '20261130_172652_ai_budget_reservation'
+    name: '20261130_172652_ai_budget_reservation',
+  },
+  {
+    up: migration_20261130_211521_agent_actions.up,
+    down: migration_20261130_211521_agent_actions.down,
+    name: '20261130_211521_agent_actions'
   },
 ];

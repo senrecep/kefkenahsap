@@ -81,6 +81,7 @@ export interface Config {
     'outgoing-emails': OutgoingEmail;
     'email-templates': EmailTemplate;
     'ai-usage': AiUsage;
+    'agent-actions': AgentAction;
     redirects: Redirect;
     'payload-kv': PayloadKv;
     'payload-jobs': PayloadJob;
@@ -114,6 +115,7 @@ export interface Config {
     'outgoing-emails': OutgoingEmailsSelect<false> | OutgoingEmailsSelect<true>;
     'email-templates': EmailTemplatesSelect<false> | EmailTemplatesSelect<true>;
     'ai-usage': AiUsageSelect<false> | AiUsageSelect<true>;
+    'agent-actions': AgentActionsSelect<false> | AgentActionsSelect<true>;
     redirects: RedirectsSelect<false> | RedirectsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-jobs': PayloadJobsSelect<false> | PayloadJobsSelect<true>;
@@ -802,6 +804,49 @@ export interface AiUsage {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "agent-actions".
+ */
+export interface AgentAction {
+  id: number;
+  status: 'pending' | 'executed' | 'rejected' | 'failed' | 'expired';
+  tool: string;
+  args:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  preview?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  user?: (number | null) | User;
+  conversationId?: string | null;
+  expiresAt: string;
+  argsHash: string;
+  result?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  usage?: (number | null) | AiUsage;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "redirects".
  */
 export interface Redirect {
@@ -1012,6 +1057,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'ai-usage';
         value: number | AiUsage;
+      } | null)
+    | ({
+        relationTo: 'agent-actions';
+        value: number | AgentAction;
       } | null)
     | ({
         relationTo: 'redirects';
@@ -1489,6 +1538,24 @@ export interface AiUsageSelect<T extends boolean = true> {
   user?: T;
   source?: T;
   conversationId?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "agent-actions_select".
+ */
+export interface AgentActionsSelect<T extends boolean = true> {
+  status?: T;
+  tool?: T;
+  args?: T;
+  preview?: T;
+  user?: T;
+  conversationId?: T;
+  expiresAt?: T;
+  argsHash?: T;
+  result?: T;
+  usage?: T;
   updatedAt?: T;
   createdAt?: T;
 }
