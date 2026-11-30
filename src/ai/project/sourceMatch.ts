@@ -7,11 +7,11 @@ export type FactKey = keyof ProjectFacts
 export const FACT_KEYS: FactKey[] = ['city', 'district', 'year', 'area', 'wood']
 type AreaUnit = 'm2' | 'm' | 'piece'
 
-// Case, possessive, plural and -lık endings, longest first; stripped only while at least 3 letters stay.
+// Case, possessive, plural and -lık endings (ı already folded to i), longest first; stripped while 3+ letters stay.
 const SUFFIXES = [
-  'ndaki', 'ndeki', 'daki', 'deki', 'taki', 'teki', 'ndan', 'nden', 'yla', 'yle', 'lar', 'ler', 'lık', 'lik', 'luk', 'lük',
-  'nın', 'nin', 'nun', 'nün', 'dan', 'den', 'tan', 'ten', 'nda', 'nde', 'da', 'de', 'ta', 'te', 'ın', 'in', 'un', 'ün',
-  'yı', 'yi', 'yu', 'yü', 'ya', 'ye', 'la', 'le', 'ı', 'i', 'u', 'ü', 'a', 'e',
+  'ndaki', 'ndeki', 'daki', 'deki', 'taki', 'teki', 'ndan', 'nden', 'yla', 'yle', 'lar', 'ler', 'lik', 'luk', 'lük',
+  'nin', 'nun', 'nün', 'dan', 'den', 'tan', 'ten', 'nda', 'nde', 'da', 'de', 'ta', 'te', 'in', 'un', 'ün',
+  'yi', 'yu', 'yü', 'ya', 'ye', 'la', 'le', 'i', 'u', 'ü', 'a', 'e',
 ]
 
 function stem(word: string): string {
@@ -23,11 +23,15 @@ function stem(word: string): string {
   return word
 }
 
-/** Stems of a phrase: NFC, Turkish lower case, each word cut at its apostrophe (Beykoz'da → beykoz), endings dropped. */
+/**
+ * Stems of a phrase: NFC, Turkish lower case with ı folded to i (a Latin capital I in "Ireko"/"Ipe" lowers to ı), each
+ * word cut at its apostrophe (Beykoz'da → beykoz), endings dropped.
+ */
 const stems = (s: string) =>
   s
     .normalize('NFC')
     .toLocaleLowerCase('tr-TR')
+    .replaceAll('ı', 'i')
     .split(/\s+/)
     .map((w) => w.split(/['’‘`]/)[0]!)
     .flatMap((w) => w.split(/[^\p{L}\p{N}]+/u))

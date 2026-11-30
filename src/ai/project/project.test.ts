@@ -16,7 +16,7 @@ describe('parseProjectRunInput (#299)', () => {
 
   it('needs a narration and 1–24 distinct photos', () => {
     expect(code({ narration: ' ', mediaIds: [1] })).toBe('Wizard.NarrationRequired')
-    expect(code({ narration: 'x'.repeat(4001), mediaIds: [1] })).toBe('Draft.NotesTooLong')
+    expect(code({ narration: 'x'.repeat(4001), mediaIds: [1] })).toBe('Wizard.NarrationTooLong')
     expect(code({ narration: 'deck' })).toBe('Wizard.PhotosRequired')
     expect(code({ narration: 'deck', mediaIds: [] })).toBe('Wizard.PhotosRequired')
     expect(code({ narration: 'deck', mediaIds: [1, 0] })).toBe('Wizard.BadRequest')

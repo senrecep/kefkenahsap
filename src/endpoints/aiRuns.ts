@@ -16,6 +16,7 @@ const WIZARD_MESSAGES: Record<string, { status: number; message: string }> = {
   'Wizard.TopicTooLong': { status: 400, message: 'Konu en çok 200 karakter olabilir. Ayrıntıları notlara yazın.' },
   'Wizard.BadRequest': { status: 400, message: 'Seçilen fotoğraflar okunamadı. Sayfayı yenileyip yeniden seçin.' },
   'Wizard.NarrationRequired': { status: 400, message: 'İşi birkaç cümleyle anlatın.' },
+  'Wizard.NarrationTooLong': { status: 400, message: 'Anlatım en çok 4.000 karakter olabilir. Kısaltıp yeniden deneyin.' },
   'Wizard.PhotosRequired': { status: 400, message: 'Projeye en az bir fotoğraf seçin.' },
   'Run.NotFound': { status: 404, message: 'Bu hazırlık bulunamadı.' },
   'Run.Forbidden': { status: 403, message: 'Bu hazırlığı yalnızca başlatan kişi görebilir.' },

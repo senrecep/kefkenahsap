@@ -18,6 +18,9 @@ describe('valueInSource / sourceInText (#299)', () => {
     ['iroko', 'irokodan', true],
     ['İstanbul', "İSTANBUL'da", true],
     ['Isparta', "ISPARTA'da", true],
+    // Imported wood names are often written with a Latin capital I (Ireko, Ipe); the narration has a dotted i.
+    ['Ireko', 'ireko', true],
+    ['Ipe', 'ipe deck', true],
     ['Şile', "Şile'de", true],
     ['Beykoz', "Riva'da", false],
     ['Ada', 'Adana', false],

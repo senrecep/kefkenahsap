@@ -18,7 +18,7 @@ export function parseProjectRunInput(body: unknown): Result<ProjectRunInput> {
   const b = (body ?? {}) as { narration?: unknown; mediaIds?: unknown }
   const narration = typeof b.narration === 'string' ? b.narration.trim() : ''
   if (!narration) return Result.failure(Err.validation('Wizard.NarrationRequired', 'narration is empty'))
-  if (narration.length > MAX_NOTES_CHARS) return Result.failure(Err.validation('Draft.NotesTooLong', `narration over ${MAX_NOTES_CHARS}`))
+  if (narration.length > MAX_NOTES_CHARS) return Result.failure(Err.validation('Wizard.NarrationTooLong', `narration over ${MAX_NOTES_CHARS}`))
   if (!Array.isArray(b.mediaIds) || !b.mediaIds.length) return Result.failure(Err.validation('Wizard.PhotosRequired', 'no photos'))
   const ids = b.mediaIds.map(positiveId)
   if (ids.length > MAX_WIZARD_PHOTOS || ids.some((id) => id === undefined) || new Set(ids).size !== ids.length)

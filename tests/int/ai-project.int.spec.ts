@@ -19,6 +19,7 @@ let categoryA: number
 let categoryB: number
 const tagIds: number[] = []
 let irokoId: number
+let trashedId: number
 const projectIds: number[] = []
 const runIds: number[] = []
 
@@ -63,6 +64,18 @@ beforeAll(async () => {
     })
     photoIds.push(photo.id)
   }
+  // An eighth photo goes to the trash: picked or not, it never reaches the model or the draft (docs/PLAN.md §15.3).
+  const buf = await sharp({ create: { width: 64, height: 48, channels: 3, background: { r: 10, g: 10, b: 10 } } }).webp().toBuffer()
+  trashedId = (
+    await payload.create({
+      collection: 'media',
+      locale: 'tr',
+      data: { seoFilename: `ai-project-${stamp}-trash`, title: 'Çöpteki', alt: 'Çöpteki deck', status: 'approved' } as never,
+      file: { data: buf, mimetype: 'image/webp', name: `ai-project-${stamp}-trash.webp`, size: buf.length },
+      context: { skipAi: true },
+    })
+  ).id
+  await payload.update({ collection: 'media', id: trashedId, data: { deletedAt: new Date().toISOString() } as never, context: { skipAi: true } })
   await payload.updateGlobal({ slug: 'aiSettings', data: { monthlyBudgetUsd: 1000 } })
 })
 
@@ -70,7 +83,7 @@ afterAll(async () => {
   await payload.delete({ collection: 'ai-usage', where: { docRef: { in: runIds.map((id) => `ai-runs:${id}`) } } }).catch(() => {})
   await payload.delete({ collection: 'ai-runs', where: { id: { in: runIds } } }).catch(() => {})
   if (projectIds.length) await payload.delete({ collection: 'projects', where: { id: { in: projectIds } } }).catch(() => {})
-  await payload.delete({ collection: 'media', where: { id: { in: photoIds } }, trash: true } as never).catch(() => {})
+  await payload.delete({ collection: 'media', where: { id: { in: [...photoIds, trashedId] } }, trash: true } as never).catch(() => {})
   await payload.delete({ collection: 'tags', where: { id: { in: tagIds } } }).catch(() => {})
   await payload.delete({ collection: 'categories', where: { id: { in: [categoryA, categoryB] } } }).catch(() => {})
   await payload.delete({ collection: 'users', where: { id: { in: [admin.id, editor.id] } } })
@@ -82,7 +95,7 @@ describe('draftProject run (#299)', () => {
     // Picked newest first: the gallery must keep this order, not the database's.
     const picked = [...photoIds].reverse()
     const before = fakeCalls.length
-    const res = await start(editor, { kind: 'draftProject', narration: `Beykoz'da 40 m² iroko deck yaptık ${stamp}.`, mediaIds: picked, _status: 'published' })
+    const res = await start(editor, { kind: 'draftProject', narration: `Beykoz'da 40 m² iroko deck yaptık ${stamp}.`, mediaIds: [trashedId, ...picked], _status: 'published' })
     expect(res.status).toBe(202)
     const { id } = (await res.json()) as { id: number }
     runIds.push(id)
