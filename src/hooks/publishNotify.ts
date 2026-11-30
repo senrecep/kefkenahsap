@@ -1,6 +1,7 @@
 import type { CollectionAfterChangeHook, CollectionBeforeChangeHook, PayloadRequest } from 'payload'
 
 import { routing } from '@/i18n/routing'
+import { cmsPagePath } from '@/lib/i18n/cms-pages'
 import { localizedPathname } from '@/lib/i18n/pathname'
 import { liveLocales, newlyLive, notifyPublished } from '@/lib/publish/notify'
 import type { PublishCollection } from '@/lib/publish/publishDoc'
@@ -13,8 +14,7 @@ const PAGE_PATH: Record<PublishCollection, (locale: string, slug: string) => str
   projects: route('/projeler/[slug]'),
   regions: route('/bolgeler/[slug]'),
   categories: (locale, category) => localizedPathname(routing, { locale, href: { pathname: '/[category]', params: { category } } }),
-  // Same convention as the Pages live preview: the CMS pages' slugs are their fixed routes (src/lib/data/pages.ts).
-  pages: (locale, slug) => `/${locale}/${slug}`,
+  pages: cmsPagePath,
 }
 
 const key = (slug: string, id: unknown) => `publishNotify:${slug}:${String(id)}`
@@ -39,6 +39,9 @@ export const rememberLiveLocales: CollectionBeforeChangeHook = async ({ collecti
  * #266 part 2 (decision 72): e-mail the owner when the save made a language live: a first publish, or EN published
  * while TR already was (not a draft → published change). Writes without a user (seed, jobs) send nothing; publishes
  * outside this path call notifyPublished themselves. Never throws: it runs inside the publish transaction.
+ * The read of the main doc must happen here (same transaction); the Resend call is not awaited, so it never holds the
+ * transaction open. shortcut: the e-mail is best effort and starts before commit, so a publish rolled back after this
+ * hook can still mail the owner; upgrade to an after-commit job if that ever happens in practice.
  */
 export const notifyOnPublish: CollectionAfterChangeHook = async ({ collection, data, doc, operation, req }) => {
   if (!req.user || data._status === 'draft' || doc._status !== 'published') return doc
@@ -52,15 +55,16 @@ export const notifyOnPublish: CollectionAfterChangeHook = async ({ collection, d
     if (!locales.length) return doc
     const field = (name: string, l: string) => String((main[name] as Record<string, unknown> | undefined)?.[l] ?? '')
     const label = collection.labels.singular
-    const result = await notifyPublished({
+    void notifyPublished({
       req,
       kind: typeof label === 'string' ? label : slug,
       title: field(titleKey, locales[0]!),
       locales,
       paths: Object.fromEntries(locales.map((l) => [l, PAGE_PATH[slug](l, field('slug', l))])),
       adminPath: `/admin/collections/${slug}/${doc.id}`,
+    }).then((result) => {
+      if (!result.ok) req.payload.logger.error({ err: result.errors[0]?.description, collection: slug, id: doc.id }, 'publish notification failed')
     })
-    if (!result.ok) req.payload.logger.error({ err: result.errors[0]?.description, collection: slug, id: doc.id }, 'publish notification failed')
   } catch (err) {
     req.payload.logger.error({ err, collection: slug, id: doc.id }, 'publish notification failed')
   }

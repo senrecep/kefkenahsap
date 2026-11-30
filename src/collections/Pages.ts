@@ -5,6 +5,7 @@ import { editorPublishesDefaultLocaleOnly } from '@/access/publish'
 import { notifyOnPublish, rememberLiveLocales } from '@/hooks/publishNotify'
 import { slugFrom, validSlug } from '@/hooks/slug'
 import { revalidateAfterChange, revalidateAfterDelete } from '@/hooks/revalidate'
+import { cmsPagePath } from '@/lib/i18n/cms-pages'
 import { aiTranslateField, localeStatusField } from './aiFields'
 import { seoField } from './seoField'
 
@@ -22,7 +23,7 @@ export const Pages: CollectionConfig = {
     group: 'İçerik',
     livePreview: {
       url: ({ data, locale }) =>
-        `${process.env.NEXT_PUBLIC_SITE_URL}/${locale?.code ?? 'tr'}/${data?.slug ?? ''}?preview=1`,
+        `${process.env.NEXT_PUBLIC_SITE_URL}${cmsPagePath(locale?.code ?? 'tr', data?.slug ?? '')}?preview=1`,
     },
   },
   hooks: { beforeOperation: [editorPublishesDefaultLocaleOnly], beforeChange: [rememberLiveLocales], afterChange: [revalidateAfterChange('pages'), notifyOnPublish], afterDelete: [revalidateAfterDelete('pages')] },

@@ -100,6 +100,22 @@ describe('publish notification', () => {
     expect(live.docs[0]?.title).toBe(`Bildirim hata ${stamp}`)
   })
 
+  it('the publish does not wait for the e-mail (no Resend round trip inside the transaction)', async () => {
+    let release!: () => void
+    send.mockReturnValue(new Promise<void>((r) => (release = r)) as never)
+    const g = await draftGuide(`Bildirim bekleme ${stamp}`)
+    try {
+      const outcome = await Promise.race([
+        publishDoc({ req: await reqFor(editor, tr), collection: 'guides', id: g.id }).then((r) => r.ok),
+        new Promise((r) => setTimeout(() => r('waited for the e-mail'), 3000)),
+      ])
+      expect(outcome).toBe(true)
+      expect(send).toHaveBeenCalledTimes(1)
+    } finally {
+      release()
+    }
+  })
+
   it('without a Resend key nothing is sent and the publish goes through', async () => {
     const key = process.env.RESEND_API_KEY
     delete process.env.RESEND_API_KEY
