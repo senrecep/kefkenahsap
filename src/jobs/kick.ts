@@ -1,6 +1,7 @@
 import type { Payload } from 'payload'
 
 import { createKicker } from '@/lib/jobs/kick'
+import { WIZARD_QUEUE } from '@/ai/wizard/runs'
 import { SEO_RENAME_QUEUE } from '@/lib/media/seoName'
 
 /**
@@ -12,6 +13,8 @@ import { SEO_RENAME_QUEUE } from '@/lib/media/seoName'
 export const JOB_QUEUES = [
   { queue: 'default', limit: 5 },
   { queue: SEO_RENAME_QUEUE, limit: 50 },
+  // #296: wizard runs (one paid call each) never wait behind a bulk of photo jobs.
+  { queue: WIZARD_QUEUE, limit: 3 },
 ] as const
 
 /**
@@ -54,3 +57,9 @@ export function startJobKick(payload: Payload): void {
   setInterval(() => void k(), KICK_INTERVAL_MS).unref()
   void k()
 }
+
+/**
+ * #296: asks for a round now instead of at the next tick. Only for jobs queued outside a transaction (e.g. POST
+ * /api/ai/runs), whose row is already committed. A no-op where the runner never started (Vitest, scripts).
+ */
+export const kickJobs = (): void => void g.__jobKick?.()

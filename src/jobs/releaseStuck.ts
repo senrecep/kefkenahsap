@@ -1,6 +1,8 @@
 import type { Payload } from 'payload'
 import type { DateTimeProvider } from 'tsentials/time'
 
+import { runErrorMessage } from '@/ai/wizard/runs'
+
 /** A job still "processing" this long after its last write is stuck (its process died). */
 export const STUCK_AFTER_MS = 15 * 60_000
 
@@ -16,6 +18,22 @@ export async function releaseStuckJobs(payload: Payload, clock: DateTimeProvider
     collection: 'payload-jobs',
     where: { processing: { equals: true }, updatedAt: { less_than: before } },
     data: { processing: false },
+    depth: 0,
+  })
+  return docs.length
+}
+
+/**
+ * #296: a wizard run left `running` by a process that died never finishes, and its job, put back by releaseStuckJobs,
+ * must not pay for it again (it only works on `queued` runs). Marked `failed` with Turkish text; its budget reservation
+ * is closed at the estimate (releaseStuckReservations). Run at startup, with the stuck jobs. Returns how many.
+ */
+export async function releaseStuckRuns(payload: Payload, clock: DateTimeProvider): Promise<number> {
+  const before = new Date(clock.utcNowMs() - STUCK_AFTER_MS).toISOString()
+  const { docs } = await payload.update({
+    collection: 'ai-runs',
+    where: { status: { equals: 'running' }, updatedAt: { less_than: before } },
+    data: { status: 'failed', error: runErrorMessage('Run.Stuck') },
     depth: 0,
   })
   return docs.length

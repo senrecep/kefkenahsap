@@ -1,0 +1,77 @@
+/* #296: Hazırlananlar (Operate mode): plain hairline rows grouped by state; the group heading names the state. */
+.prepared {
+  max-inline-size: 720px;
+  margin-block: 24px 32px;
+}
+
+.prepared__title {
+  margin-block: 0 16px;
+  font-size: 32px;
+  line-height: 1.2;
+}
+
+.prepared__empty {
+  font-size: 18px;
+  color: var(--kp-ink-soft);
+}
+
+.prepared__group {
+  margin-block-end: 24px;
+}
+
+.prepared__heading {
+  margin-block: 0 8px;
+  font-size: 22px;
+}
+
+.prepared__list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.prepared__item {
+  display: grid;
+  gap: 4px;
+  min-block-size: 56px;
+  padding-block: 12px;
+  padding-inline: 16px;
+  border: 1px solid var(--kp-line);
+  border-radius: var(--kp-radius);
+  background: var(--kp-white);
+  color: var(--kp-ink);
+  text-decoration: none;
+}
+
+.prepared__item--link {
+  transition: background-color 150ms ease-out;
+}
+
+.prepared__item--link:hover {
+  background: var(--kp-mist);
+}
+
+.prepared__topic {
+  font-family: var(--kp-font-heading);
+  font-size: 18px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.prepared__when {
+  font-size: 16px;
+  color: var(--kp-ink-soft);
+}
+
+.prepared__error {
+  font-size: 16px;
+  color: var(--kp-error);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .prepared__item--link {
+    transition: none;
+  }
+}

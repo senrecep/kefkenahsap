@@ -23,10 +23,13 @@ import { purgeExpiredLeads } from './jobs/purgeExpiredLeads'
 import { tagImageTask } from './jobs/tagImage'
 import { releaseStuckReservations } from './ai/reserve'
 import { startJobKick } from './jobs/kick'
-import { releaseStuckJobs } from './jobs/releaseStuck'
+import { releaseStuckJobs, releaseStuckRuns } from './jobs/releaseStuck'
 import { translateMediaTask } from './jobs/translateMedia'
 import { seoRenameTask } from './jobs/seoRename'
 import { AiUsage } from './collections/AiUsage'
+import { AiRuns } from './collections/AiRuns'
+import { aiRunStartEndpoint, aiRunStatusEndpoint } from './endpoints/aiRuns'
+import { wizardGuideTask } from './jobs/wizardGuide'
 import { AiSettings } from './globals/AiSettings'
 import { isFakeAi } from './ai/models'
 import { aiDraftEndpoint, aiTranslateEndpoint, aiTagMediaEndpoint, aiTranslateMediaEndpoint } from './endpoints/ai'
@@ -74,6 +77,7 @@ export default buildConfig({
       header: ['/components/admin/kolay/TabBar#TabBar'],
       views: {
         galeri: { Component: '/components/admin/GaleriView#GaleriView', path: '/galeri' },
+        hazirlananlar: { Component: '/components/admin/HazirlananlarView#HazirlananlarView', path: '/hazirlananlar' },
       },
     },
   },
@@ -82,7 +86,7 @@ export default buildConfig({
   csrf: process.env.SITE_ENV && process.env.NEXT_PUBLIC_SITE_URL ? [new URL(process.env.NEXT_PUBLIC_SITE_URL).origin] : [],
   // Nothing uses GraphQL (the site reads through the Local API); off, scanners get a 404 and the duplicate-type schema build never runs.
   graphQL: { disable: true },
-  collections: [Users, Media, Categories, Tags, Projects, References, Pages, Guides, Regions, Leads, LeadPhotos, OutgoingEmails, EmailTemplates, AiUsage],
+  collections: [Users, Media, Categories, Tags, Projects, References, Pages, Guides, Regions, Leads, LeadPhotos, OutgoingEmails, EmailTemplates, AiUsage, AiRuns],
   // Real e-mail only outside tests; without a key Payload logs e-mails to the console.
   email:
     process.env.RESEND_API_KEY && process.env.NODE_ENV !== 'test'
@@ -109,6 +113,8 @@ export default buildConfig({
       },
     },
     aiTranslateEndpoint,
+    aiRunStartEndpoint,
+    aiRunStatusEndpoint,
     aiTranslateMediaEndpoint,
     aiTagMediaEndpoint,
     aiDraftEndpoint,
@@ -173,9 +179,15 @@ export default buildConfig({
       return 0
     })
     if (expired) payload.logger.warn(`ai: closed ${expired} expired budget reservation(s)`)
+    // #296: wizard runs left "running" by that process end "failed", so their job never pays again.
+    const runs = await releaseStuckRuns(payload, SystemDateTimeProvider).catch((err: unknown) => {
+      payload.logger.warn({ err }, 'ai: could not release stuck wizard runs')
+      return 0
+    })
+    if (runs) payload.logger.warn(`ai: marked ${runs} stuck wizard run(s) failed`)
   },
   jobs: {
-    tasks: [purgeExpiredLeads, tagImageTask, translateMediaTask, seoRenameTask],
+    tasks: [purgeExpiredLeads, tagImageTask, translateMediaTask, seoRenameTask, wizardGuideTask],
     // #272: no Payload crons. This hook only starts the in-process job kick (src/jobs/kick.ts): handleSchedules, then each
     // queue with its own limit, every 10 s. Payload calls it exactly where it would
     // start its crons (first admin/REST request after a start; not next build, migrations or scripts). Assumes one app replica (docs/RUNBOOK.md).
