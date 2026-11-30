@@ -115,7 +115,7 @@ export function GaleriClient({
   initialFilter,
   isAdmin,
   projects,
-  tags,
+  tags: initialTags,
 }: {
   aiEnabled: boolean
   categories: Option[]
@@ -131,6 +131,8 @@ export function GaleriClient({
     return () => clearInterval(t)
   }, [])
   // #284: what the grid shows. The upload target below is separate: new photos always get a category.
+  // #300: tags created inline join the list at once (panel checkboxes, every card's "Onaylayınca eklenecek etiketler").
+  const [tags, setTags] = useState(initialTags)
   const [view, setView] = useState<View>({ filter: initialFilter, q: '' })
   const [query, setQuery] = useState('')
   const [reloads, setReloads] = useState(0)
@@ -855,6 +857,8 @@ export function GaleriClient({
               projects={projects}
               tags={tags}
               isAdmin={isAdmin}
+              aiEnabled={aiEnabled}
+              api={api}
               busy={busy === editingItem.id}
               error={cardError[editingItem.id]}
               onClose={() => closeEditor(editingItem.id)}
@@ -866,6 +870,10 @@ export function GaleriClient({
                 if (ok) closeEditor(editingItem.id)
               }}
               onLocalesDone={() => void refresh(editingItem.id)}
+              onTagCreated={(tag) => {
+                setTags((list) => (list.some((t) => t.id === tag.id) ? list : [...list, tag]))
+                void refresh(editingItem.id)
+              }}
             />
           )}
 

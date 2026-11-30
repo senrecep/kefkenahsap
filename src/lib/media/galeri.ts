@@ -179,7 +179,7 @@ export function localesStatus(sync: I18nSync | null | undefined): { tone: BadgeT
 }
 
 // The Tags collection's axis order (src/collections/Tags.ts); labels shortened and in plain Turkish for the editor.
-const AXIS_LABELS: [string, string][] = [
+export const AXIS_LABELS: [string, string][] = [
   ['type', 'Ürün türü'],
   ['wood', 'Ahşap türü'],
   ['setting', 'Mekan'],
