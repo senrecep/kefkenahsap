@@ -40,7 +40,8 @@ export function createJobKick(payload: Payload): () => Promise<void> {
   )
 }
 
-let kick: (() => Promise<void>) | undefined
+// On globalThis, like Payload's own cached instance: a dev HMR re-evaluation of this module must not start a second runner.
+const g = globalThis as { __jobKick?: () => Promise<void> }
 
 /**
  * Starts this process's job runner: a round now and every KICK_INTERVAL_MS. The only caller of `jobs.run` in the app,
@@ -48,8 +49,8 @@ let kick: (() => Promise<void>) | undefined
  * admin/REST request after a start (`initReq` passes `cron: true`); never `next build`, migrations or scripts. Assumes one app replica (docs/PLAN.md §3.3, docs/RUNBOOK.md).
  */
 export function startJobKick(payload: Payload): void {
-  if (kick) return
-  const k = (kick = createJobKick(payload))
+  if (g.__jobKick) return
+  const k = (g.__jobKick = createJobKick(payload))
   setInterval(() => void k(), KICK_INTERVAL_MS).unref()
   void k()
 }
