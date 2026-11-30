@@ -5,7 +5,7 @@ Karar 83'ün uygulama kaydı. Seçim planlamada yapıldı; bu belge seçimi yeni
 ## Karar
 
 - Admin `@payloadcms/ui` 3.90.2 primitive'lerini kullanır: `toast`, `Modal` / `ConfirmationModal`, `Drawer`, `Popup`, `Pill`, `Button`, `Dropzone`, `BulkUpload`, `DraggableSortable`, `ReactSelect`. Stil düz CSS'tir (`src/app/(payload)/custom.scss`, `src/components/admin/*.css`).
-- `toast` her zaman `@payloadcms/ui`'den import edilir. Payload bunu `sonner` 1.7.4'ten aynen re-export ediyor ve `<Toaster>`'ı admin kökünde zaten mount ediyor (`@payloadcms/ui/dist/providers/ToastContainer/index.js`).
+- `toast` her zaman `@payloadcms/ui`'den import edilir. Payload bunu `sonner` 1.7.4'ten (`bun.lock`) aynen re-export ediyor ve `<Toaster>`'ı admin kökünde zaten mount ediyor (`@payloadcms/ui/dist/providers/ToastContainer/index.js`).
 - Tek yeni paket adayı `@ai-sdk/react@4.0.142`. Exact pin, `ai@7.0.139` ile eşleşen sürüm. Sahip onaylı; Faz 6'da (agent sohbeti, `useChat`) kurulur, bu issue'da kurulmadı.
 - `docs/PLAN.md` §3.1'deki UI satırı buna göre güncellendi: shadcn izni kalktı, Tailwind yalnızca public sitede.
 
@@ -24,7 +24,7 @@ Gerekçeler `docs/kolay-panel/spikes/stack.md` §3'ten gelir.
 
 ## Prototip ve bulgular
 
-Prototip yerel olarak `beforeDashboard` bileşeninin (`EditorHome`) içine geçici bir istemci bileşeni olarak takıldı, ekran görüntüleri alındı, sonra geri alındı. Config ve import map değişmedi; repoya yalnızca bu belge ve görüntüler girer. Ortam: Chromium, 1280×900, `bun dev`, boş bir yerel veritabanı.
+Prototip yerel olarak `beforeDashboard` bileşeninin (`EditorHome`) içine geçici bir istemci bileşeni olarak takıldı, ekran görüntüleri alındı, sonra geri alındı. Config ve import map değişmedi; repoya yalnızca bu belge ve görüntüler girer. Ortam: Chromium, 1280×900, `bun dev`, birkaç görselli yerel test veritabanı (`kefken_wt_274`).
 
 Prototipin özü:
 
@@ -61,7 +61,7 @@ Başlık, gövde ve iki buton tamamen bizim Türkçe metnimizle geliyor. Gövde 
 - `action: { label: 'Geri al', onClick }`: tıklama çalıştı, `onClick` ekrandaki durumu değiştirdi.
 - `duration: Infinity`: bildirim 20 saniye sonra hâlâ duruyordu; yalnızca kapatma (×) ile gidiyor. Payload `closeButton: true` veriyor.
 
-![11. saniyede Geri al bildirimi](ui-library/2-toast-12s.png)
+![11. saniyede Geri al bildirimi](ui-library/2-toast-11s.png)
 ![Geri al tıklandı](ui-library/3-geri-al-clicked.png)
 ![Kapatılana kadar duran bildirim, 20. saniye](ui-library/3b-infinity-20s.png)
 
