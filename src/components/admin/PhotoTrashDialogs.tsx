@@ -22,10 +22,13 @@ type Candidate = {
  */
 function Dialog({
   heading,
+  busy,
   onClose,
   children,
 }: {
   heading: string
+  /** While the action runs, Escape does nothing: closing would not stop it (#286 review). */
+  busy: boolean
   onClose: () => void
   children: ReactNode
 }) {
@@ -43,7 +46,7 @@ function Dialog({
       aria-labelledby={id}
       onCancel={(e) => {
         e.preventDefault()
-        onClose()
+        if (!busy) onClose()
       }}
     >
       <h2 id={id} className="galeri-dialog__heading">
@@ -160,6 +163,7 @@ export function DeleteDialog({
           ? 'Fotoğraf çöp kutusuna taşınsın mı?'
           : `${photos.length} fotoğraf çöp kutusuna taşınsın mı?`
       }
+      busy={working}
       onClose={onClose}
     >
       <ul className="galeri__strip">
@@ -264,7 +268,7 @@ export function DeleteDialog({
         >
           {working ? 'Çöpe atılıyor…' : 'Evet, çöpe at'}
         </button>
-        <button type="button" className="galeri__btn" onClick={onClose}>
+        <button type="button" className="galeri__btn" disabled={working} onClick={onClose}>
           Vazgeç
         </button>
       </div>
@@ -287,7 +291,7 @@ export function PurgeDialog({
   const [working, setWorking] = useState(false)
   const ok = typed.trim().toLocaleUpperCase('tr') === 'SİL'
   return (
-    <Dialog heading="Kalıcı olarak silinsin mi?" onClose={onClose}>
+    <Dialog heading="Kalıcı olarak silinsin mi?" busy={working} onClose={onClose}>
       <p>“{photo.name}” ve dosyaları kalıcı olarak silinir. Bu işlem geri alınamaz.</p>
       <label className="galeri__field">
         <span>Onaylamak için SİL yazın</span>
@@ -314,7 +318,7 @@ export function PurgeDialog({
         >
           {working ? 'Siliniyor…' : 'Kalıcı sil'}
         </button>
-        <button type="button" className="galeri__btn" onClick={onClose}>
+        <button type="button" className="galeri__btn" disabled={working} onClick={onClose}>
           Vazgeç
         </button>
       </div>
