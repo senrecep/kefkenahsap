@@ -750,3 +750,8 @@
   max-block-size: 200px;
   overflow-y: auto;
 }
+
+/* The confirmation card renders in Payload's modal container, outside the 48px rule custom.scss sets for the page. */
+.galeri__confirm .btn {
+  min-block-size: 48px;
+}

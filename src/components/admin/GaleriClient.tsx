@@ -747,6 +747,7 @@ export function GaleriClient({
           {readyList && (
             <ConfirmationModal
               modalSlug={APPROVE_ALL_MODAL}
+              className="galeri__confirm"
               heading={`${readyList.ready.length} fotoğraf onaylansın mı?`}
               body={<ApproveAllBody list={readyList} nameOf={nameOf} />}
               confirmLabel="Evet, hepsini onayla"

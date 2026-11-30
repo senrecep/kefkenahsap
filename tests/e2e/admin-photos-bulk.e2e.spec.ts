@@ -127,6 +127,14 @@ test.describe('Fotoğraflar bulk actions (#285)', () => {
       const dialog = page.locator('.confirmation-modal')
       await expect(dialog).toContainText('2 fotoğraf onaylansın mı?')
       await expect(dialog.locator('.galeri__strip img')).toHaveCount(2)
+      // The strip shows real thumbnails, not empty or broken images.
+      await expect
+        .poll(() => dialog.locator('.galeri__strip img').evaluateAll((els) => els.map((el) => (el as HTMLImageElement).naturalWidth > 0)))
+        .toEqual([true, true])
+      for (const h of await dialog.locator('button:visible').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height)))
+        expect(h).toBeGreaterThanOrEqual(48)
+      const { violations } = await new AxeBuilder({ page }).include('.confirmation-modal').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
+      expect(violations.filter((v) => v.impact === 'critical').map((v) => v.id), 'axe critical violations on the Tümünü onayla card').toEqual([])
       await expect(dialog).toContainText(`${typed}: Yapay zekâ metni henüz hazır değil.`)
       await dialog.getByRole('button', { name: 'Evet, hepsini onayla' }).click()
       await expect(status).toContainText('2 fotoğraf onaylandı.')
