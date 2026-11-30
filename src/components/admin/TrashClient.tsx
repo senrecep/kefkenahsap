@@ -33,7 +33,8 @@ export function TrashClient({ rows: initial, failed, isAdmin }: { rows: TrashRow
   const kinds = TRASH_KINDS.filter((k) => rows.some((r) => r.collection === k.collection))
   const active = filter !== 'all' && kinds.some((k) => k.collection === filter) ? filter : 'all'
   const shown = active === 'all' ? rows : rows.filter((r) => r.collection === active)
-  const picked = rows.filter((r) => selected.includes(keyOf(r)))
+  // Only what the filter shows: a hidden selected row is never restored.
+  const picked = shown.filter((r) => selected.includes(keyOf(r)))
 
   async function restore(refs: TrashRef[]) {
     if (!refs.length || busy) return
@@ -176,7 +177,8 @@ export function TrashClient({ rows: initial, failed, isAdmin }: { rows: TrashRow
           <PurgeDialog
             photo={{ name: '' }}
             heading="Çöp kutusu boşaltılsın mı?"
-            body={`Çöp kutusundaki ${rows.length} öğe kalıcı olarak silinir. Bu işlem geri alınamaz.`}
+            // No count: the server empties what is in the trash now, which may be more than this list.
+            body="Çöp kutusundaki her şey kalıcı olarak silinir. Bu işlem geri alınamaz."
             confirm="Çöpü boşalt"
             onPurge={() => purge('all')}
             onClose={() => setPurging(null)}

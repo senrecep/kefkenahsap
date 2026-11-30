@@ -15,7 +15,13 @@ export const trashEmptyEndpoint: Endpoint = {
   method: 'post',
   handler: async (req) => {
     if (roleOf(req.user) !== 'admin') return Response.json({ message: 'Çöpü yalnızca yönetici boşaltabilir.' }, { status: req.user ? 403 : 401, headers: NO_STORE })
-    const deleted = await runPurgeTrash(req.payload, SystemDateTimeProvider, req, { deletedAt: { exists: true } })
-    return Response.json({ deleted }, { headers: NO_STORE })
+    try {
+      const deleted = await runPurgeTrash(req.payload, SystemDateTimeProvider, req, { deletedAt: { exists: true } })
+      return Response.json({ deleted }, { headers: NO_STORE })
+    } catch (e) {
+      // Per-doc delete failures are caught in the job; this is a failed trash read.
+      req.payload.logger.error({ msg: `trash/empty: ${e instanceof Error ? e.message : String(e)}` })
+      return Response.json({ message: 'Çöp kutusu boşaltılamadı. Tekrar deneyin.' }, { status: 500, headers: NO_STORE })
+    }
   },
 }
