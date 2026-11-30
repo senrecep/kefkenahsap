@@ -28,7 +28,7 @@ import { translateMediaTask } from './jobs/translateMedia'
 import { seoRenameTask } from './jobs/seoRename'
 import { AiUsage } from './collections/AiUsage'
 import { AiRuns } from './collections/AiRuns'
-import { aiRunStartEndpoint, aiRunStatusEndpoint } from './endpoints/aiRuns'
+import { aiRunSaveEndpoint, aiRunStartEndpoint, aiRunStatusEndpoint } from './endpoints/aiRuns'
 import { draftProjectTask } from './jobs/draftProject'
 import { wizardGuideTask } from './jobs/wizardGuide'
 import { AiSettings } from './globals/AiSettings'
@@ -79,6 +79,7 @@ export default buildConfig({
       views: {
         galeri: { Component: '/components/admin/GaleriView#GaleriView', path: '/galeri' },
         hazirlananlar: { Component: '/components/admin/HazirlananlarView#HazirlananlarView', path: '/hazirlananlar' },
+        'yeni-yazi': { Component: '/components/admin/YeniYaziView#YeniYaziView', path: '/yeni-yazi' },
       },
     },
   },
@@ -116,6 +117,7 @@ export default buildConfig({
     aiTranslateEndpoint,
     aiRunStartEndpoint,
     aiRunStatusEndpoint,
+    aiRunSaveEndpoint,
     aiTranslateMediaEndpoint,
     aiTagMediaEndpoint,
     aiTagNamesEndpoint,

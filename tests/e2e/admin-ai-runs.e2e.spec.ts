@@ -5,7 +5,7 @@ import { getPayload } from 'payload'
 import config from '../../src/payload.config.js'
 import { login } from '../helpers/login'
 
-// #296: a wizard run survives a closed page. Started through POST /api/ai/runs (the wizard screen is #297), answered by
+// #296: a wizard run survives a closed page. Started through POST /api/ai/runs (the wizard screen's own call), answered by
 // the fake model in the background job; the editor finds it again under "Hazırlananlar" on the home page.
 const run = Date.now()
 const editor = { email: `runs-ed-${run}@local.test`, password: `runs-${run}`, name: 'Ahmet Usta', role: 'editor' as const }
@@ -56,10 +56,10 @@ test.describe('Hazırlananlar (#296)', () => {
     const { violations } = await new AxeBuilder({ page }).include('.prepared').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
     expect(violations.filter((v) => v.impact === 'critical').map((v) => v.id)).toEqual([])
 
-    // Until the wizard screen (#297) registers `yeni-yazi`, a ready run opens its guide draft (with live preview).
+    // The wizard screen (#297) registers `yeni-yazi`: a ready run opens its preview there.
     await ready.click()
-    await expect(page).toHaveURL(/\/admin\/collections\/guides\/\d+/)
-    await expect(page.locator('#field-title')).toHaveValue(topic)
+    await expect(page).toHaveURL(new RegExp(`/admin/yeni-yazi\\?run=${id}$`))
+    await expect(page.locator('.wizard__preview h1')).toHaveText(topic)
 
     // Polling: the run is the editor's own and reports the draft it made.
     const status = await page.request.get(`/api/ai/runs/${id}`)
