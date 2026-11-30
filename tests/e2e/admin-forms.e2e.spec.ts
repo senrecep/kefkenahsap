@@ -113,6 +113,9 @@ test.describe('project edit form', () => {
         await page.goto(`/admin/collections/projects/${projectId}?locale=en`)
         await expect(page.locator('#action-save-draft')).toBeVisible()
         await expect(page.locator('#action-save')).toHaveCount(who === 'admin' ? 1 : 0)
+        // Leave the shared user's remembered language on TR for the specs after this one.
+        await page.goto(`/admin/collections/projects/${projectId}?locale=tr`)
+        await expect(page.locator('#action-save')).toBeVisible()
       })
     }
   }

@@ -31,6 +31,8 @@ export function publishDoc(a: { req: PayloadRequest; collection: PublishCollecti
       const status = (e as { status?: number })?.status
       if (status === 403) return Err.forbidden('Publish.Forbidden', 'Bu dili yayınlama yetkiniz yok.')
       if (status === 404) return Err.notFound('Publish.NotFound', 'Yayınlanacak kayıt bulunamadı.')
+      // A validation error keeps its message so the caller can show what is missing.
+      if (status === 400) return Err.validation('Publish.Invalid', String((e as Error).message))
       a.req.payload.logger.error({ err: e, collection: a.collection, id: a.id }, 'publishDoc failed')
       return Err.unexpected('Publish.Failed', 'Yayınlanamadı.')
     },

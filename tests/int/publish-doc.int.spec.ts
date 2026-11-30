@@ -120,28 +120,47 @@ describe('editor cannot publish every language', () => {
     await expect(payload.updateGlobal({ slug: 'homepage', locale: tr, publishSpecificLocale: tr, data: { _status: 'published' }, ...asEditor })).rejects.toMatchObject(forbidden)
   })
 
-  it('REST: PATCH without publishSpecificLocale is 403 for an editor', async () => {
-    const g = await guideWithOtherDraft()
+  // A real editor account and REST calls with its token: the path the admin UI takes.
+  const rest = async (method: string, path: string, body?: unknown) => {
     // The first account always becomes admin (Users hook): make sure ours is not the first.
     const seat = (await payload.count({ collection: 'users' })).totalDocs
       ? undefined
       : await payload.create({ collection: 'users', data: { email: `pub-ad-${stamp}@example.test`, password: `P-${stamp}-a` } })
-    const user = await payload.create({ collection: 'users', data: { email: `pub-ed-${stamp}@example.test`, password: `P-${stamp}-r`, role: 'editor' } })
+    const email = `pub-ed-${stamp}-${ids.length}@example.test`
+    const user = await payload.create({ collection: 'users', data: { email, password: `P-${stamp}-r`, role: 'editor' } })
     try {
       expect(user.role).toBe('editor')
-      const login = await payload.login({ collection: 'users', data: { email: `pub-ed-${stamp}@example.test`, password: `P-${stamp}-r` } })
-      const request = new Request(`http://localhost/api/guides/${g.id}?locale=${tr}`, {
-        method: 'PATCH',
-        headers: { Authorization: `JWT ${login.token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ _status: 'published' }),
+      const { token } = await payload.login({ collection: 'users', data: { email, password: `P-${stamp}-r` } })
+      const request = new Request(`http://localhost/api${path}`, {
+        method,
+        headers: { Authorization: `JWT ${token}`, 'Content-Type': 'application/json' },
+        ...(body ? { body: JSON.stringify(body) } : {}),
       })
       const res = await handleEndpoints({ config: await config, request })
-      expect(res.status, await res.clone().text()).toBe(403)
-      expect(await publicTitle(g.id, other)).toBeNull()
+      return { status: res.status, text: await res.text() }
     } finally {
       await payload.delete({ collection: 'users', id: user.id })
       if (seat) await payload.delete({ collection: 'users', id: seat.id })
     }
+  }
+
+  it('REST: PATCH without publishSpecificLocale is 403 for an editor', async () => {
+    const g = await guideWithOtherDraft()
+    const res = await rest('PATCH', `/guides/${g.id}?locale=${tr}`, { _status: 'published' })
+    expect(res.status, res.text).toBe(403)
+    expect(await publicTitle(g.id, other)).toBeNull()
+  })
+
+  it('restoring a version (it writes every language) is 403 unless restored as a draft', async () => {
+    await expectPendingDraftStaysHidden(payload, async (id) => {
+      // The newest version holds the pending EN draft; restoring it as published would put that draft live.
+      const v = (await payload.findVersions({ collection: 'guides', where: { parent: { equals: id } }, sort: '-updatedAt', limit: 1, depth: 0 })).docs[0]!
+      await expect(payload.restoreVersion({ collection: 'guides', id: v.id, ...asEditor })).rejects.toMatchObject(forbidden)
+      expect((await rest('POST', `/guides/versions/${v.id}`)).status).toBe(403)
+      // The local API cannot pass `draft` to a restore; the admin's "restore as draft" sends ?draft=true.
+      const asDraft = await rest('POST', `/guides/versions/${v.id}?draft=true`)
+      expect(asDraft.status, asDraft.text).toBe(200)
+    }, ids)
   })
 
   it('every drafts-enabled collection and global carries the guard', async () => {
