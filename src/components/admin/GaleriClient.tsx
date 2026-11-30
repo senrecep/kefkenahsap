@@ -6,7 +6,7 @@ import type { Where } from 'payload'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import type { Media } from '@/payload-types'
-import { aiReview, aiStalled, fitWithin, mediaBadge, mediaWhere, PAGE_SIZE, type PhotoFilter, reorder, whereParams } from '@/lib/media/galeri'
+import { aiReview, aiStalled, fitWithin, mediaBadge, mediaWhere, PAGE_SIZE, type PhotoFilter, reorder, stillQueued, whereParams } from '@/lib/media/galeri'
 import type { I18nSync } from '@/lib/media/i18nSync'
 import type { TagRef } from '@/lib/media/taxonomy'
 import { MediaLocalesSync } from './ai/MediaLocalesSync'
@@ -191,6 +191,7 @@ export function GaleriClient({
       .then(([page, totals]) => {
         if (!live) return
         setItems(page.docs)
+        setJobs(stillQueued)
         setHasMore(page.hasNextPage)
         setCounts(totals)
       })
@@ -234,6 +235,7 @@ export function GaleriClient({
         if (!done.length) return
         const ids = done.map((d) => d.id)
         setReady((r) => [...r, ...ids])
+        // Not cleared on cleanup: busyIds shrinking as this card finishes re-runs the effect, and the flash must still end.
         setTimeout(() => setReady((r) => r.filter((id) => !ids.includes(id))), READY_FLASH_MS)
         setAnnouncement(`${done.map(nameOf).join(', ')}: yapay zekâ önerisi hazır, onayınızı bekliyor.`)
       } catch {

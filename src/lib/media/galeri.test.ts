@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Where } from 'payload'
 
-import { aiReview, aiStalled, fitWithin, localesStatus, mediaBadge, mediaWhere, openingFilter, PAGE_SIZE, reorder, whereParams } from './galeri'
+import { aiReview, aiStalled, fitWithin, localesStatus, mediaBadge, mediaWhere, openingFilter, PAGE_SIZE, reorder, stillQueued, whereParams } from './galeri'
 import type { TagRef } from './taxonomy'
 
 describe('fitWithin (client downscale to a 2560px long edge, PLAN §4)', () => {
@@ -286,5 +286,17 @@ describe('openingFilter + PAGE_SIZE (#284, karar 91)', () => {
 
   it('shows 48 photos per page (surface brief §2)', () => {
     expect(PAGE_SIZE).toBe(48)
+  })
+})
+
+describe('stillQueued (#287: job reads kept across a full grid load)', () => {
+  it('drops "no job" reads so a retried card falls back to the 15-minute clock, keeps "queued" ones so polling goes on', () => {
+    expect(stillQueued({ 1: false, 2: true, 3: false, 4: true })).toEqual({ 2: true, 4: true })
+  })
+
+  it('a card with a stale "no job" read shows Yapay zekâ hazırlıyor again after the reload, not Hazırlanamadı', () => {
+    const fresh = { status: 'pending' as const, updatedAt: '2026-11-30T10:00:00.000Z' }
+    const now = Date.parse('2026-11-30T10:01:00.000Z')
+    expect(mediaBadge(fresh, now, true, stillQueued({ 7: false })[7]).tone).toBe('busy')
   })
 })

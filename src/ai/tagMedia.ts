@@ -8,6 +8,8 @@ import { aiStalled } from '@/lib/media/galeri'
  * #287: which of these photos still have a tagImage job queued or running. A finished job's row is deleted
  * (deleteJobOnComplete), so "no row" never means success; a job that used up its retries keeps its row with hasError.
  * Same filter Payload's runner uses for a job it may still run.
+ * Accepted deviation from Result-returning services: like the other direct Payload calls in this file, a DB error throws
+ * and Payload's endpoint error handler turns it into a 500.
  */
 export async function queuedTagJobs(payload: Payload, req: PayloadRequest, ids: readonly (number | string)[]): Promise<Set<string>> {
   if (!ids.length) return new Set()

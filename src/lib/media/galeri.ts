@@ -46,6 +46,12 @@ export function mediaBadge(doc: AiState, nowMs: number, aiEnabled: boolean, jobQ
   return { tone: 'busy', label: 'Yapay zekâ hazırlıyor' }
 }
 
+/**
+ * #287: the per-photo job reads to keep when the grid reloads in full. A "no job" read may be stale (retried from another
+ * tab), so it is dropped and the card falls back to the clock; a "queued" read only keeps the card polling until corrected.
+ */
+export const stillQueued = (jobs: Record<number, boolean>): Record<number, boolean> => Object.fromEntries(Object.entries(jobs).filter(([, queued]) => queued))
+
 type Orderable = { id: number | string; _media_media_order?: string | null }
 
 /**
