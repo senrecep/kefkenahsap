@@ -1,14 +1,17 @@
 import type { CollectionConfig } from 'payload'
 
-import { hiddenFromEditor, isStaff } from '@/access'
+import { hiddenFromEditor, isStaff, liveOrStaff } from '@/access'
 import { revalidateAfterChange, revalidateAfterDelete } from '@/hooks/revalidate'
+import { serverTrashTime, trashOrAdminDelete } from '@/hooks/trash'
 
 export const References: CollectionConfig = {
   slug: 'references',
+  // #282: delete = to the trash for 7 days (decision 69); no drafts, so Payload's own trash path is safe (as on tags).
+  trash: true,
   labels: { singular: 'Referans', plural: 'Referanslar' },
   admin: { hidden: hiddenFromEditor, useAsTitle: 'name', defaultColumns: ['name', 'location'], group: 'İçerik', hideAPIURL: true },
-  hooks: { afterChange: [revalidateAfterChange('references')], afterDelete: [revalidateAfterDelete('references')] },
-  access: { read: () => true, create: isStaff, update: isStaff, delete: isStaff },
+  hooks: { beforeChange: [serverTrashTime], afterChange: [revalidateAfterChange('references')], afterDelete: [revalidateAfterDelete('references')] },
+  access: { read: liveOrStaff, create: isStaff, update: isStaff, delete: trashOrAdminDelete },
   orderable: true,
   fields: [
     { name: 'name', type: 'text', required: true, label: 'Ad' },

@@ -12,9 +12,9 @@ Tablo erişim katmanını (Payload access) anlatır, menüde görünüp görünm
 |---|---|---|---|
 | Türkçe içeriği yayınla | editör + admin | editör + admin | — (karar 72) |
 | Diğer dilleri yayınla | yalnızca admin | editör de yayınlayabiliyor | #265 “Tüm dilleri yayınla”yı editörden kaldırır; editörün tek başına EN'i yayınlamasını erişim katmanında kapatan issue henüz yok (#264 PR'ında soruldu) |
-| Çöpe at | editör + admin | fotoğraf ve etikette editör + admin (#277, #281); kategoride editör `POST /api/categories/:id/trash` ile (karar 92), Payload'ın Sil'i yalnızca admin'de (karar 93); diğerlerinde çöp kutusu yok | #282 (proje, yazı, sayfa, bölge, referans) |
-| Çöpten geri yükle | editör + admin | fotoğraf ve etikette editör + admin (#277, #281); kategoride yalnızca admin (karar 93; editörün isteğini `adminRestoresOnly` reddeder, Payload'ın butonu editörde görünmeye devam eder, #281 PR'ında soruldu); diğerlerinde çöp kutusu yok | #283 (geri yükleme seam'i), #282 |
-| Kalıcı sil | yalnızca admin | fotoğraf, kategori ve etikette yalnızca admin (#277, #281; `tests/int/media-trash.int.spec.ts`, `tests/int/taxonomy-trash.int.spec.ts`); diğerlerinde editör de kalıcı siliyor (`delete: isStaff`) | #282 (`delete` ikiye ayrılır) |
+| Çöpe at | editör + admin | fotoğraf, etiket ve referansta editör + admin (#277, #281, #282); kategori, proje, yazı, sayfa ve bölgede editör `POST /api/<koleksiyon>/:id/trash` ile (karar 92), Payload'ın Sil'i yalnızca admin'de (karar 93) | — |
+| Çöpten geri yükle | editör + admin | fotoğraf, etiket ve referansta editör + admin (#277, #281, #282); kategori, proje, yazı, sayfa ve bölgede yalnızca admin (karar 93; editörün isteğini `adminRestoresOnly` reddeder, Payload'ın butonu editörde görünmeye devam eder, #281 PR'ında soruldu) | #283 (geri yükleme seam'i) |
+| Kalıcı sil | yalnızca admin | tüm içerik koleksiyonlarında yalnızca admin (#277, #281, #282; `tests/int/media-trash.int.spec.ts`, `tests/int/taxonomy-trash.int.spec.ts`, `tests/int/content-trash.int.spec.ts`) | — |
 | Çöpü boşalt | yalnızca admin | çöp kutusu yok | #292 (Çöp kutusu ekranı; buton yalnızca admin'de) |
 | Etiket oluştur | editör + admin | editör + admin | — |
 | Kategori metni | editör + admin | editör + admin | — |

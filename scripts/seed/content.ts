@@ -87,7 +87,12 @@ for (const cat of SEED_CATEGORIES) {
 
 for (const file of ['hakkimizda', 'iletisim']) {
   const content = load(`pages/${file}.json`, parsePage)
-  const found = await payload.find({ collection: 'pages', locale: 'tr', draft: true, where: { slug: { equals: content.tr.slug } }, limit: 1, depth: 0 })
+  // trash: a trashed page still holds its (unique) slug; it is left alone, never recreated (#282).
+  const found = await payload.find({ collection: 'pages', locale: 'tr', draft: true, trash: true, where: { slug: { equals: content.tr.slug } }, limit: 1, depth: 0 })
+  if (found.docs[0]?.deletedAt) {
+    console.log(`page ${file}: in the trash, skipped`)
+    continue
+  }
   let id = found.docs[0]?.id
   if (!id) {
     const created = await payload.create({ collection: 'pages', locale: 'tr', draft: true, data: { title: content.tr.title, slug: content.tr.slug, body: lexical(content.tr.body), _status: 'draft' } })
@@ -107,9 +112,15 @@ const guideLexical = (markdown: string) => markdownWithBlocks(markdown, (md) => 
 for (const file of guideFiles) {
   const content = load(`guides/${file}`, parseGuide)
   // Match on the TR slug, else the EN slug, so renaming one slug in the admin doesn't create a duplicate draft.
+  // trash: a trashed guide still holds its (unique) slug; it is left alone, never recreated (#282).
   const bySlug = async (locale: 'tr' | 'en') =>
-    (await payload.find({ collection: 'guides', locale, draft: true, where: { slug: { equals: content[locale].slug } }, limit: 1, depth: 0 })).docs[0]?.id
-  let id = (await bySlug('tr')) ?? (await bySlug('en'))
+    (await payload.find({ collection: 'guides', locale, draft: true, trash: true, where: { slug: { equals: content[locale].slug } }, limit: 1, depth: 0 })).docs[0]
+  const found = (await bySlug('tr')) ?? (await bySlug('en'))
+  if (found?.deletedAt) {
+    console.log(`guide ${file}: in the trash, skipped`)
+    continue
+  }
+  let id = found?.id
   if (!id) {
     const cats = await payload.find({ collection: 'categories', locale: 'tr', draft: true, where: { slug: { in: content.relatedCategories } }, limit: 20, depth: 0, select: { slug: true } })
     const relatedCategories = content.relatedCategories.flatMap((s) => cats.docs.filter((c) => c.slug === s).map((c) => c.id))

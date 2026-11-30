@@ -163,7 +163,8 @@ describe('purgeTrash', () => {
   })
 
   it('#281: categories and tags are purged before media, on the same 7-day rule', async () => {
-    expect(purgeOrder(payload.config.collections)).toEqual(['categories', 'tags', 'media'])
+    // Config order (payload.config.ts collections), media moved last (#282 adds the five content collections).
+    expect(purgeOrder(payload.config.collections)).toEqual(['categories', 'tags', 'projects', 'references', 'pages', 'guides', 'regions', 'media'])
     const cat = await payload.create({ collection: 'categories', locale: 'tr', data: { name: `Çöp kategori ${stamp}`, _status: 'published' }, context: { skipAi: true } })
     const tag = await payload.create({ collection: 'tags', locale: 'tr', data: { name: `Çöp etiket ${stamp}`, axis: 'wood' } })
     const req = await createLocalReq({}, payload)
@@ -183,6 +184,34 @@ describe('purgeTrash', () => {
     } finally {
       await payload.delete({ collection: 'categories', id: cat.id, trash: true }).catch(() => {})
       await payload.delete({ collection: 'tags', id: tag.id, trash: true }).catch(() => {})
+    }
+  })
+
+  it('#282: projects, references, pages, guides and regions follow the same 7-day rule', async () => {
+    const req = await createLocalReq({}, payload)
+    const drafted = ['projects', 'pages', 'guides', 'regions'] as const
+    const docs: { collection: (typeof drafted)[number] | 'references'; id: number }[] = []
+    for (const collection of drafted) {
+      const field = collection === 'regions' ? 'name' : 'title'
+      const d = await payload.create({ collection, locale: 'tr', data: { [field]: `Çöp ${collection} ${stamp}`, _status: 'published' } as never, context: { skipAi: true } })
+      docs.push({ collection, id: d.id })
+      const r = await moveToTrash({ req, collection, id: d.id })
+      if (!r.ok) throw new Error(JSON.stringify(r.errors))
+    }
+    const ref = await payload.create({ collection: 'references', data: { name: `Çöp referans ${stamp}` } })
+    docs.push({ collection: 'references', id: ref.id })
+    await payload.update({ collection: 'references', id: ref.id, data: { deletedAt: new Date().toISOString() } })
+    // The latest trash time of the five: the 6 d 23 h run must keep every one of them.
+    const times = await Promise.all(docs.map(async ({ collection, id }) => Date.parse((await payload.findByID({ collection, id, trash: true, depth: 0 })).deletedAt!)))
+    const [first, last] = [Math.min(...times), Math.max(...times)]
+    const left = async () => Promise.all(docs.map(async ({ collection, id }) => (await payload.count({ collection, where: { id: { equals: id } }, trash: true })).totalDocs))
+    try {
+      await runPurgeTrash(payload, at(first + 6 * DAY + 23 * HOUR))
+      expect(await left()).toEqual([1, 1, 1, 1, 1])
+      await runPurgeTrash(payload, at(last + 7 * DAY + HOUR))
+      expect(await left()).toEqual([0, 0, 0, 0, 0])
+    } finally {
+      for (const { collection, id } of docs) await payload.delete({ collection, id, trash: true } as never).catch(() => {})
     }
   })
 

@@ -1,7 +1,9 @@
 import type { CollectionConfig } from 'payload'
 
-import { hiddenFromEditor, isStaff, publishedOrStaff } from '@/access'
+import { hiddenFromEditor, isAdmin, isStaff, publishedOrStaff } from '@/access'
 import { slugFrom, validSlug } from '@/hooks/slug'
+import { adminRestoresOnly, serverTrashTime } from '@/hooks/trash'
+import { pageTrashEndpoints } from '@/endpoints/trash'
 import { revalidateAfterChange, revalidateAfterDelete } from '@/hooks/revalidate'
 import { aiTranslateField, localeStatusField } from './aiFields'
 import { seoField } from './seoField'
@@ -9,6 +11,8 @@ import { seoField } from './seoField'
 /** Simple content pages: Hakkımızda, KVKK, Çerez Politikası, Süreç. */
 export const Pages: CollectionConfig = {
   slug: 'pages',
+  // #282: delete = to the trash for 7 days (decision 69); the purgeTrash job (#280) deletes for good.
+  trash: true,
   labels: { singular: 'Sayfa', plural: 'Sayfalar' },
   admin: {
     hidden: hiddenFromEditor,
@@ -21,8 +25,10 @@ export const Pages: CollectionConfig = {
         `${process.env.NEXT_PUBLIC_SITE_URL}/${locale?.code ?? 'tr'}/${data?.slug ?? ''}?preview=1`,
     },
   },
-  hooks: { afterChange: [revalidateAfterChange('pages')], afterDelete: [revalidateAfterDelete('pages')] },
-  access: { read: publishedOrStaff, create: isStaff, update: isStaff, delete: isStaff },
+  endpoints: pageTrashEndpoints,
+  hooks: { beforeChange: [adminRestoresOnly, serverTrashTime], afterChange: [revalidateAfterChange('pages')], afterDelete: [revalidateAfterDelete('pages')] },
+  // Drafts: Payload's Delete/Restore stay with the admin (decision 93); staff trash through POST /api/pages/:id/trash (decision 92).
+  access: { read: publishedOrStaff, create: isStaff, update: isStaff, delete: isAdmin },
   versions: { drafts: true },
   fields: [
     { name: 'title', type: 'text', localized: true, required: true, label: 'Başlık' },

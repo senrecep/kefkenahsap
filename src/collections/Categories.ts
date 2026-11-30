@@ -1,7 +1,7 @@
 import type { CollectionConfig } from 'payload'
 
 import { isAdmin, isStaff, publishedOrStaff } from '@/access'
-import { categoryTrashEndpoints } from '@/endpoints/categoryTrash'
+import { categoryTrashEndpoints } from '@/endpoints/trash'
 import { slugFrom, validSlug } from '@/hooks/slug'
 import { RESERVED_CATEGORY_SLUGS } from '@/lib/slug'
 import { revalidateAfterChange, revalidateAfterDelete } from '@/hooks/revalidate'

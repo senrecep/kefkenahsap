@@ -1,7 +1,9 @@
 import type { CollectionConfig, FieldAccess } from 'payload'
 
-import { isStaff, publishedOrStaff } from '@/access'
+import { isAdmin, isStaff, publishedOrStaff } from '@/access'
 import { slugFrom, validSlug } from '@/hooks/slug'
+import { adminRestoresOnly, serverTrashTime } from '@/hooks/trash'
+import { trashEndpoints } from '@/endpoints/trash'
 import { revalidateAfterChange, revalidateAfterDelete } from '@/hooks/revalidate'
 import { aiDraftField, aiTranslateField, localeStatusField } from './aiFields'
 
@@ -10,6 +12,8 @@ const consentedOrStaff: FieldAccess = ({ req, siblingData }) => Boolean(req.user
 
 export const Projects: CollectionConfig = {
   slug: 'projects',
+  // #282: delete = to the trash for 7 days (decision 69); the purgeTrash job (#280) deletes for good.
+  trash: true,
   labels: { singular: 'Proje', plural: 'Projeler' },
   admin: {
     useAsTitle: 'title',
@@ -25,8 +29,10 @@ export const Projects: CollectionConfig = {
       },
     },
   },
-  hooks: { afterChange: [revalidateAfterChange('projects', 'references')], afterDelete: [revalidateAfterDelete('projects', 'references')] },
-  access: { read: publishedOrStaff, create: isStaff, update: isStaff, delete: isStaff },
+  endpoints: trashEndpoints({ collection: 'projects', label: 'Proje', revalidate: ['references'] }),
+  hooks: { beforeChange: [adminRestoresOnly, serverTrashTime], afterChange: [revalidateAfterChange('projects', 'references')], afterDelete: [revalidateAfterDelete('projects', 'references')] },
+  // Drafts: Payload's Delete/Restore stay with the admin (decision 93); staff trash through POST /api/projects/:id/trash (decision 92).
+  access: { read: publishedOrStaff, create: isStaff, update: isStaff, delete: isAdmin },
   versions: { drafts: true },
   fields: [
     { name: 'title', type: 'text', localized: true, required: true, label: 'Başlık' },
