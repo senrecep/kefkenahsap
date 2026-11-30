@@ -208,8 +208,10 @@ export function GaleriClient({
   // #285: a new view starts with nothing selected; a selection never reaches photos the editor cannot see.
   useEffect(() => setSelected([]), [view])
 
-  // #285: "Hepsini onayla" covers every pending photo of this view (all pages), split by the same rule the server checks.
+  // #285: "Tümünü onayla" covers every pending photo of this view (all pages), split by the same rule the server checks.
   // `counts` changes after every approve, so the list follows.
+  // shortcut: refetches the whole pending list on every approve/hide, fine at today's volume; if the backlog grows to
+  // hundreds, take the button count from a count query and fetch the list (sizes.w320 only) when the modal opens.
   useEffect(() => {
     if (view.filter !== 'pending') return setReadyList(null)
     let live = true

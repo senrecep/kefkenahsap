@@ -37,12 +37,13 @@ type Approvable = { status?: MediaStatus | null; alt?: string | null; aiSuggesti
 /**
  * #285: may this photo be approved in bulk? Never twice, and only with Turkish alt text (the publish rule). "Tümünü
  * onayla" (`onlyReady`, karar 77) also needs the AI to have finished: tagImage writes `aiSuggestion` last, so a photo
- * without it is still being prepared, or its text was typed by hand and it is approved on its own card.
+ * without it is still being prepared, its AI job failed, or its text was typed by hand; all are approved on their own
+ * card, so the reason is one neutral line (no "henüz": the suggestion may never come).
  */
 export function checkApprovable(doc: Approvable, { onlyReady }: { onlyReady: boolean }): VoidResult {
   if (doc.status === 'approved') return Result.failure(Err.conflict('Media.AlreadyApproved', 'Zaten sitede.'))
   const publishable = checkPublishable({ status: 'approved', alt: { tr: doc.alt } })
   if (Result.isFailure(publishable)) return publishable
-  if (onlyReady && !doc.aiSuggestion) return Result.failure(Err.validation('Media.AiNotReady', 'Yapay zekâ metni henüz hazır değil.'))
+  if (onlyReady && !doc.aiSuggestion) return Result.failure(Err.validation('Media.NoAiSuggestion', 'Yapay zekâ önerisi yok; kendi kartından onaylayın.'))
   return Result.ok()
 }

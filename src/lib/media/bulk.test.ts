@@ -47,9 +47,12 @@ describe('checkApprovable (karar 77: "Tümünü onayla" only for photos whose AI
     expect(codes(checkApprovable({ ...ready, alt: null }, { onlyReady: false }))).toEqual(['Media.AltRequired'])
   })
 
-  it('"Tümünü onayla" skips a photo the AI has not finished (tagImage writes aiSuggestion last); a chosen one is not', () => {
+  it('"Tümünü onayla" skips a photo without an AI suggestion (tagImage writes aiSuggestion last); a chosen one is not', () => {
     const typed = { status: 'pending' as const, alt: 'Elle yazıldı', aiSuggestion: null }
-    expect(codes(checkApprovable(typed, { onlyReady: true }))).toEqual(['Media.AiNotReady'])
+    const skipped = checkApprovable(typed, { onlyReady: true })
+    expect(codes(skipped)).toEqual(['Media.NoAiSuggestion'])
+    // Hand-typed, AI failed or still running: one neutral reason, never "henüz" (it may never come).
+    expect(Result.isFailure(skipped) && skipped.errors[0]!.description).toBe('Yapay zekâ önerisi yok; kendi kartından onaylayın.')
     expect(Result.isSuccess(checkApprovable(typed, { onlyReady: false }))).toBe(true)
   })
 

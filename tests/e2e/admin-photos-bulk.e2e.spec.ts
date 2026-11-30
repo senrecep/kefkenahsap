@@ -135,7 +135,7 @@ test.describe('Fotoğraflar bulk actions (#285)', () => {
         expect(h).toBeGreaterThanOrEqual(48)
       const { violations } = await new AxeBuilder({ page }).include('.confirmation-modal').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
       expect(violations.filter((v) => v.impact === 'critical').map((v) => v.id), 'axe critical violations on the Tümünü onayla card').toEqual([])
-      await expect(dialog).toContainText(`${typed}: Yapay zekâ metni henüz hazır değil.`)
+      await expect(dialog).toContainText(`${typed}: Yapay zekâ önerisi yok; kendi kartından onaylayın.`)
       await dialog.getByRole('button', { name: 'Evet, hepsini onayla' }).click()
       await expect(status).toContainText('2 fotoğraf onaylandı.')
       expect([await statusOf(a), await statusOf(b), await statusOf(typed)]).toEqual(['approved', 'approved', 'pending'])

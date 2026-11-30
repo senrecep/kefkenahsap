@@ -72,7 +72,7 @@ describe('POST /api/media/bulk (#285)', () => {
     expect(report.failed).toEqual([])
     expect(report.skipped.map((s: { id: number; code: string }) => [s.id, s.code])).toEqual([
       [noText.id, 'Media.AltRequired'],
-      [aiBusy.id, 'Media.AiNotReady'],
+      [aiBusy.id, 'Media.NoAiSuggestion'],
       [987_654_321, 'Media.NotFound'],
     ])
     expect(report.skipped.every((s: { reason: string }) => s.reason.length > 0)).toBe(true)

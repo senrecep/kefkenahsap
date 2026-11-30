@@ -10,7 +10,7 @@ const fail = (status: number, code: string, message: string) => Response.json({ 
 type Skip = { id: number; code: string; reason: string }
 
 /**
- * POST /api/media/bulk { action, ids, category? } (#285): Fotoğraflar "Seç" bar and "Hepsini onayla". Staff only, at most
+ * POST /api/media/bulk { action, ids, category? } (#285): Fotoğraflar "Seç" bar and "Tümünü onayla". Staff only, at most
  * 50 photos. Each photo is a normal update with `req`, so access, the publish gate, the approve-time tags (read once per
  * request) and the seoRename/translation jobs behave as on a single save, and one photo failing never undoes another.
  */
