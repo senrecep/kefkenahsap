@@ -152,7 +152,7 @@ export default buildConfig({
   jobs: {
     tasks: [purgeExpiredLeads, tagImageTask, translateMediaTask, seoRenameTask],
     // #272: no Payload crons. This hook only starts the in-process job kick (src/jobs/kick.ts): handleSchedules, then each
-    // queue with its own limit, every 10 s and right after a committed queue. Payload calls it exactly where it would
+    // queue with its own limit, every 10 s. Payload calls it exactly where it would
     // start its crons (a Next server; not next build, migrations or scripts). Assumes one app replica (docs/RUNBOOK.md).
     autoRun: (payload) => {
       startJobKick(payload)

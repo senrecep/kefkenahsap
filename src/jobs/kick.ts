@@ -14,7 +14,10 @@ export const JOB_QUEUES = [
   { queue: SEO_RENAME_QUEUE, limit: 10 },
 ] as const
 
-/** A queued job waits at most this long, plus the round in front of it. */
+/**
+ * A queued job waits at most this long, plus the round in front of it. There is no kick at queue time: jobs are queued
+ * from afterChange hooks, before the save commits, so an immediate round could run a job against the old document.
+ */
 export const KICK_INTERVAL_MS = 10_000
 
 /** Queues due scheduled tasks (KVKK retention), then runs each queue with its own limit. */
@@ -47,9 +50,4 @@ export function startJobKick(payload: Payload): void {
   const k = (kick = createJobKick(payload))
   setInterval(() => void k(), KICK_INTERVAL_MS).unref()
   void k()
-}
-
-/** Run queued jobs now instead of at the next tick. Only for jobs already committed; a no-op where the runner is off. */
-export function kickJobs(): void {
-  void kick?.()
 }

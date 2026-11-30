@@ -28,7 +28,6 @@ import { approvalTags, type TagRef } from '@/lib/media/taxonomy'
 import { applyWatermark, isStampable } from '@/lib/media/watermark'
 import { revalidateAfterChangeIf, revalidateAfterDelete } from '@/hooks/revalidate'
 import { mediaDownloadEndpoint } from '@/endpoints/mediaDownload'
-import { kickJobs } from '@/jobs/kick'
 
 // WebP only: sources are already WebP; AVIF would double storage and encode time (PLAN §3.3).
 // 480: 2-column phone grids render ~184 CSS px, which at DPR 1.75–2.6 needs 322–480 px; without it they fetched 640 (#116).
@@ -305,8 +304,6 @@ const queueTranslation: CollectionAfterChangeHook = async ({ doc, req }) => {
   try {
     // No `req`: a failed insert inside the save's transaction would abort the save itself.
     await req.payload.jobs.queue({ task: 'translateMedia', input: { mediaId: String(doc.id) } })
-    // Committed already (no `req`), so the runner can take it now instead of at the next tick (#272).
-    kickJobs()
   } catch (err) {
     req.payload.logger.warn({ err, media: doc.id }, 'media: could not queue translateMedia')
   }
