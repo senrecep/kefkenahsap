@@ -27,6 +27,7 @@ import { SEO_RENAME_QUEUE, isSeoNamed, needsSeoRename, stemOf } from '@/lib/medi
 import { approvalTags, type TagRef } from '@/lib/media/taxonomy'
 import { applyWatermark, isStampable } from '@/lib/media/watermark'
 import { revalidateAfterChangeIf, revalidateAfterDelete } from '@/hooks/revalidate'
+import { mediaBulkEndpoint } from '@/endpoints/mediaBulk'
 import { mediaDownloadEndpoint } from '@/endpoints/mediaDownload'
 
 // WebP only: sources are already WebP; AVIF would double storage and encode time (PLAN §3.3).
@@ -321,7 +322,7 @@ export const Media: CollectionConfig = {
     pagination: { defaultLimit: 50 },
   },
   defaultSort: '-createdAt',
-  endpoints: [mediaDownloadEndpoint],
+  endpoints: [mediaDownloadEndpoint, mediaBulkEndpoint],
   access: { read: approvedOrStaff, create: isStaff, update: isStaff, delete: isStaff },
   hooks: {
     beforeOperation: [stampUpload],
