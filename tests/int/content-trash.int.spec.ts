@@ -237,6 +237,17 @@ describe('the shared public read rule (src/access) covers the earlier trash coll
       await payload.delete({ collection: 'categories', id: c.id, trash: true }).catch(() => {})
     }
   })
+
+  it('anonymous ?trash=true lists no trashed tag', async () => {
+    const t = await payload.create({ collection: 'tags', locale: 'tr', data: { name: `Çöp etiket ${stamp}`, axis: 'wood' } as never })
+    try {
+      await payload.update({ collection: 'tags', id: t.id, data: { deletedAt: new Date().toISOString() } as never })
+      expect((await rest(null, 'GET', `/tags?trash=true&where[id][equals]=${t.id}&depth=0`)).json.docs).toEqual([])
+      expect(((await rest('editor', 'GET', `/tags?trash=true&where[id][equals]=${t.id}&depth=0`)).json.docs as unknown[]).length).toBe(1)
+    } finally {
+      await payload.delete({ collection: 'tags', id: t.id, trash: true }).catch(() => {})
+    }
+  })
 })
 
 describe('trash warnings: an old WP address that 301s here', () => {

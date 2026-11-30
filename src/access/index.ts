@@ -18,7 +18,7 @@ export const publishedOrStaff: Access = ({ req }) =>
 export const approvedOrStaff: Access = ({ req }) =>
   roleOf(req.user) ? true : ({ and: [{ status: { equals: 'approved' } }, live] } satisfies Where)
 
-/** References: everyone reads them, the public only outside the trash. */
+/** References and tags: everyone reads them, the public only outside the trash. */
 export const liveOrStaff: Access = ({ req }) => (roleOf(req.user) ? true : live)
 
 export const adminOrSelf: Access = ({ req }) =>
