@@ -187,11 +187,11 @@ jobs:
       IMAGE: ghcr.io/senrecep/kefkenahsap-app
     steps:
       - uses: actions/checkout@v4
-      - uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+      # Plain docker login instead of a third-party action: this job's token can write packages (#316).
+      - name: Log in to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
       # Only NEXT_PUBLIC_* values and SITE_ENV go in as build args: the GHCR package is public, so no secret may be baked in.
       - name: Build and push app image
         env:
