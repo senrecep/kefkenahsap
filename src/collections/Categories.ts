@@ -1,10 +1,10 @@
 import type { CollectionConfig } from 'payload'
 
-import { isAdmin, isStaff, publishedOrStaff } from '@/access'
+import { isAdmin, isStaff, publishedOrStaff, staffUpdatesUntrashed } from '@/access'
 import { categoryTrashEndpoints } from '@/endpoints/trash'
 import { editorPublishesDefaultLocaleOnly } from '@/access/publish'
 import { notifyOnPublish, rememberLiveLocales } from '@/hooks/publishNotify'
-import { slugFrom, validSlug } from '@/hooks/slug'
+import { slugFrom, trashedSlugGuard, validSlug } from '@/hooks/slug'
 import { RESERVED_CATEGORY_SLUGS } from '@/lib/slug'
 import { revalidateAfterChange, revalidateAfterDelete } from '@/hooks/revalidate'
 import { adminRestoresOnly, serverTrashTime } from '@/hooks/trash'
@@ -32,13 +32,13 @@ export const Categories: CollectionConfig = {
   endpoints: categoryTrashEndpoints,
   hooks: {
     beforeOperation: [editorPublishesDefaultLocaleOnly],
-    beforeChange: [adminRestoresOnly, serverTrashTime, rememberLiveLocales],
+    beforeChange: [adminRestoresOnly, serverTrashTime, trashedSlugGuard, rememberLiveLocales],
     afterChange: [revalidateAfterChange('categories', 'media'), notifyOnPublish],
     afterDelete: [revalidateAfterDelete('categories', 'media')],
   },
   // Drafts: Payload's trash PATCH re-saves the latest (EN AI) draft into the main row, so its Delete/Restore stay with the
   // admin (decision 93); staff trash through POST /api/categories/:id/trash, which writes only deleted_at (decision 92).
-  access: { read: publishedOrStaff, create: isStaff, update: isStaff, delete: isAdmin },
+  access: { read: publishedOrStaff, create: isStaff, update: staffUpdatesUntrashed, delete: isAdmin },
   orderable: true,
   versions: { drafts: true },
   fields: [

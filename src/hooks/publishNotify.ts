@@ -21,6 +21,7 @@ const key = (slug: string, id: unknown) => `publishNotify:${slug}:${String(id)}`
 /**
  * The main (published) doc in every language, inside the publish transaction (same transactionID). A shallow copy of
  * `req`: the Local API overwrites req.locale ('all' here) and req.context, which the ongoing save still uses.
+ * `trash: true`: the doc may be in the trash; without it an admin's trash PATCH lost its deletedAt (taxonomy-trash int).
  */
 const readMain = (req: PayloadRequest, collection: PublishCollection, id: number | string) =>
   req.payload.findByID({ collection, id, locale: 'all', draft: false, trash: true, depth: 0, overrideAccess: true, req: { ...req } }) as unknown as Promise<Record<string, unknown>>
@@ -49,24 +50,38 @@ export const notifyOnPublish: CollectionAfterChangeHook = async ({ collection, d
   const before = operation === 'create' ? [] : (req.context[key(slug, doc.id)] as string[] | undefined)
   if (!before) return doc
   try {
-    const main = await readMain(req, slug, doc.id)
-    const titleKey = collection.admin.useAsTitle ?? 'title'
-    const locales = newlyLive(before, liveLocales(main, titleKey))
-    if (!locales.length) return doc
-    const field = (name: string, l: string) => String((main[name] as Record<string, unknown> | undefined)?.[l] ?? '')
-    const label = collection.labels.singular
-    void notifyPublished({
-      req,
-      kind: typeof label === 'string' ? label : slug,
-      title: field(titleKey, locales[0]!),
-      locales,
-      paths: Object.fromEntries(locales.map((l) => [l, PAGE_PATH[slug](l, field('slug', l))])),
-      adminPath: `/admin/collections/${slug}/${doc.id}`,
-    }).then((result) => {
-      if (!result.ok) req.payload.logger.error({ err: result.errors[0]?.description, collection: slug, id: doc.id }, 'publish notification failed')
-    })
+    await notifyLocales(req, slug, doc.id, (main, titleKey) => newlyLive(before, liveLocales(main, titleKey)))
   } catch (err) {
     req.payload.logger.error({ err, collection: slug, id: doc.id }, 'publish notification failed')
   }
   return doc
+}
+
+/**
+ * Reads the main doc (inside the caller's transaction) and e-mails the owner about the locales `which` picks from it.
+ * The Resend call is not awaited. Shared by the publish hook and the restore seam (#283), which skips the hooks.
+ */
+export async function notifyLocales(
+  req: PayloadRequest,
+  slug: PublishCollection,
+  id: number | string,
+  which: (main: Record<string, unknown>, titleKey: string) => string[],
+): Promise<void> {
+  const { config } = req.payload.collections[slug]
+  const main = await readMain(req, slug, id)
+  const titleKey = config.admin.useAsTitle ?? 'title'
+  const locales = which(main, titleKey)
+  if (!locales.length) return
+  const field = (name: string, l: string) => String((main[name] as Record<string, unknown> | undefined)?.[l] ?? '')
+  const label = config.labels.singular
+  void notifyPublished({
+    req,
+    kind: typeof label === 'string' ? label : slug,
+    title: field(titleKey, locales[0]!),
+    locales,
+    paths: Object.fromEntries(locales.map((l) => [l, PAGE_PATH[slug](l, field('slug', l))])),
+    adminPath: `/admin/collections/${slug}/${id}`,
+  }).then((result) => {
+    if (!result.ok) req.payload.logger.error({ err: result.errors[0]?.description, collection: slug, id }, 'publish notification failed')
+  })
 }
