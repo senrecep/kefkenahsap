@@ -1,9 +1,13 @@
+import { randomUUID } from 'node:crypto'
+
 import { addDataAndFileToRequest, type Endpoint } from 'payload'
 import { Err, type AppError } from 'tsentials/errors'
 import { SystemDateTimeProvider } from 'tsentials/time'
 
 import { roleOf } from '@/access'
-import { aiErrorResponse, aiGate, aiLimiter, isJsonRequest, positiveId } from '@/ai/guard'
+import { parseAgentBody } from '@/ai/agent/messages'
+import { runAgent } from '@/ai/agent/run'
+import { aiErrorResponse, aiGate, isJsonRequest, positiveId } from '@/ai/guard'
 import { isDraftable, parseNotes } from '@/ai/draft/draft'
 import { draftDocument } from '@/ai/draft/run'
 import { aiAvailable } from '@/ai/models'
@@ -13,11 +17,6 @@ import { translateDocument } from '@/ai/translate/run'
 import { confirmAgentAction } from '@/lib/agent/confirm'
 import { isTranslatable } from '@/ai/translate/segments'
 
-const translateLimiter = aiLimiter()
-const draftLimiter = aiLimiter()
-const mediaLimiter = aiLimiter()
-const tagLimiter = aiLimiter()
-
 /** POST /api/ai/translate { collection, id }: the "AI ile çevir" button. */
 export const aiTranslateEndpoint: Endpoint = {
   path: '/ai/translate',
@@ -25,7 +24,7 @@ export const aiTranslateEndpoint: Endpoint = {
   handler: async (req) => {
     const log = (o: { code: string; detail: string }) => req.payload.logger.warn({ ...o, msg: 'ai translate refused/failed' })
     if (!isJsonRequest(req.headers)) return aiErrorResponse(Err.validation('AI.BadContentType', 'non-JSON body'), log)
-    const gate = await aiGate(req.payload, req, translateLimiter)
+    const gate = await aiGate(req.payload, req)
     if (!gate.ok) return aiErrorResponse(gate.errors[0]!, log)
     await addDataAndFileToRequest(req)
     const { collection, id: rawId } = (req.data ?? {}) as { collection?: unknown; id?: unknown }
@@ -53,7 +52,7 @@ export const aiTranslateMediaEndpoint: Endpoint = {
   handler: async (req) => {
     const log = (o: { code: string; detail: string }) => req.payload.logger.warn({ ...o, msg: 'ai translate-media refused/failed' })
     if (!isJsonRequest(req.headers)) return aiErrorResponse(Err.validation('AI.BadContentType', 'non-JSON body'), log)
-    const gate = await aiGate(req.payload, req, mediaLimiter)
+    const gate = await aiGate(req.payload, req)
     if (!gate.ok) return aiErrorResponse(gate.errors[0]!, log)
     await addDataAndFileToRequest(req)
     const id = positiveId((req.data as { id?: unknown } | undefined)?.id)
@@ -75,7 +74,7 @@ export const aiTagMediaEndpoint: Endpoint = {
   handler: async (req) => {
     const log = (o: { code: string; detail: string }) => req.payload.logger.warn({ ...o, msg: 'ai tag-media refused/failed' })
     if (!isJsonRequest(req.headers)) return aiErrorResponse(Err.validation('AI.BadContentType', 'non-JSON body'), log)
-    const gate = await aiGate(req.payload, req, tagLimiter)
+    const gate = await aiGate(req.payload, req)
     if (!gate.ok) return aiErrorResponse(gate.errors[0]!, log)
     await addDataAndFileToRequest(req)
     const id = positiveId((req.data as { id?: unknown } | undefined)?.id)
@@ -102,7 +101,7 @@ export const aiDraftEndpoint: Endpoint = {
   handler: async (req) => {
     const log = (o: { code: string; detail: string }) => req.payload.logger.warn({ ...o, msg: 'ai draft refused/failed' })
     if (!isJsonRequest(req.headers)) return aiErrorResponse(Err.validation('AI.BadContentType', 'non-JSON body'), log)
-    const gate = await aiGate(req.payload, req, draftLimiter)
+    const gate = await aiGate(req.payload, req)
     if (!gate.ok) return aiErrorResponse(gate.errors[0]!, log)
     await addDataAndFileToRequest(req)
     const { collection, id: rawId, notes, mediaIds } = (req.data ?? {}) as { collection?: unknown; id?: unknown; notes?: unknown; mediaIds?: unknown }
@@ -148,6 +147,38 @@ export const aiAgentConfirmEndpoint: Endpoint = {
     } catch (e) {
       req.payload.logger.error({ err: e, id, msg: 'agent confirm failed' })
       return agentFail(Err.unexpected('Agent.ConfirmFailed', 'see error log'))
+    }
+  },
+}
+
+/**
+ * POST /api/ai/agent { id?, messages } (useChat body, #306): one assistant message as an AI SDK UI message stream.
+ * JSON, staff, rate limit, budget and agent cap are all checked before the stream starts (4xx with a Turkish text);
+ * after that, failures arrive as one fixed `error` part. Read-only tools in this version.
+ */
+export const aiAgentEndpoint: Endpoint = {
+  path: '/ai/agent',
+  method: 'post',
+  handler: async (req) => {
+    const log = (o: { code: string; detail: string }) => req.payload.logger.warn({ ...o, msg: 'ai agent refused/failed' })
+    if (!isJsonRequest(req.headers)) return aiErrorResponse(Err.validation('AI.BadContentType', 'non-JSON body'), log)
+    const gate = await aiGate(req.payload, req)
+    if (!gate.ok) return aiErrorResponse(gate.errors[0]!, log)
+    await addDataAndFileToRequest(req)
+    const body = parseAgentBody(req.data)
+    if (!body.ok) return aiErrorResponse(body.errors[0]!, log)
+    try {
+      const conversationId = body.value.conversationId ?? randomUUID()
+      const r = await runAgent({ req, conversationId, messages: body.value.messages, settings: gate.value.settings })
+      if (!r.ok) return aiErrorResponse(r.errors[0]!, log)
+      return r.value.result.toUIMessageStreamResponse({
+        onError: () => 'Asistan şu an yanıt veremiyor. Biraz sonra tekrar deneyin.',
+        // The chat UI shows why an answer ended early (budget or agent cap reached between steps).
+        messageMetadata: ({ part }) => (part.type === 'finish' ? { conversationId, stoppedBy: r.value.stoppedBy() ?? null } : undefined),
+      })
+    } catch (e) {
+      req.payload.logger.error({ err: e, msg: 'ai agent failed' })
+      return aiErrorResponse(Err.unexpected('AI.AgentFailed', 'agent failed (see error log)'))
     }
   },
 }

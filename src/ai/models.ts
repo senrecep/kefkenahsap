@@ -2,8 +2,8 @@ import { createOpenRouter } from '@openrouter/ai-sdk-provider'
 import type { LanguageModel } from 'ai'
 
 
-export type AiTask = 'tagImage' | 'translate' | 'draftGuide' | 'draftProjectStory'
-export const AI_TASKS: AiTask[] = ['tagImage', 'translate', 'draftGuide', 'draftProjectStory']
+export type AiTask = 'tagImage' | 'translate' | 'draftGuide' | 'draftProjectStory' | 'agent'
+export const AI_TASKS: AiTask[] = ['tagImage', 'translate', 'draftGuide', 'draftProjectStory', 'agent']
 
 /** Defaults verified in the F0 spike (docs/SPIKE.md); admins override per task in aiSettings. */
 export const DEFAULT_CHAINS: Record<AiTask, string[]> = {
@@ -11,6 +11,8 @@ export const DEFAULT_CHAINS: Record<AiTask, string[]> = {
   translate: ['anthropic/claude-sonnet-5.5', 'google/gemini-3.8-flash'],
   draftGuide: ['anthropic/claude-sonnet-5.5', 'google/gemini-3.8-flash'],
   draftProjectStory: ['anthropic/claude-sonnet-5.5', 'google/gemini-3.8-flash'],
+  // Decision 89; tool calling verified for both in the #304 spike.
+  agent: ['anthropic/claude-haiku-5.5', 'google/gemini-3.8-flash'],
 }
 
 /**
@@ -22,6 +24,8 @@ export const MAX_OUTPUT_TOKENS: Record<AiTask, number> = {
   translate: 32000,
   draftGuide: 16000,
   draftProjectStory: 8000,
+  // Per agent step (a tool call or a short answer); the #304 spike's 3-tool command ran within 800.
+  agent: 1500,
 }
 
 /**

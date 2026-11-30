@@ -34,6 +34,7 @@ import * as migration_20261021_121236_email_templates from './20261021_121236_em
 import * as migration_20261130_171013_media_trash from './20261130_171013_media_trash';
 import * as migration_20261130_172652_ai_budget_reservation from './20261130_172652_ai_budget_reservation';
 import * as migration_20261130_211521_agent_actions from './20261130_211521_agent_actions';
+import * as migration_20261130_211937_agent_settings from './20261130_211937_agent_settings';
 
 export const migrations = [
   {
@@ -214,6 +215,11 @@ export const migrations = [
   {
     up: migration_20261130_211521_agent_actions.up,
     down: migration_20261130_211521_agent_actions.down,
-    name: '20261130_211521_agent_actions'
+    name: '20261130_211521_agent_actions',
+  },
+  {
+    up: migration_20261130_211937_agent_settings.up,
+    down: migration_20261130_211937_agent_settings.down,
+    name: '20261130_211937_agent_settings'
   },
 ];

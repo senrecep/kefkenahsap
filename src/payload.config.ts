@@ -30,7 +30,7 @@ import { AgentActions } from './collections/AgentActions'
 import { AiUsage } from './collections/AiUsage'
 import { AiSettings } from './globals/AiSettings'
 import { isFakeAi } from './ai/models'
-import { aiAgentConfirmEndpoint, aiDraftEndpoint, aiTranslateEndpoint, aiTagMediaEndpoint, aiTranslateMediaEndpoint } from './endpoints/ai'
+import { aiAgentConfirmEndpoint, aiAgentEndpoint, aiDraftEndpoint, aiTranslateEndpoint, aiTagMediaEndpoint, aiTranslateMediaEndpoint } from './endpoints/ai'
 import { resendAdapter } from '@payloadcms/email-resend'
 import { redirectsPlugin } from '@payloadcms/plugin-redirects'
 import { hiddenFromEditor, isStaff } from './access'
@@ -111,6 +111,7 @@ export default buildConfig({
     aiTagMediaEndpoint,
     aiAgentConfirmEndpoint,
     aiDraftEndpoint,
+    aiAgentEndpoint,
   ],
   // The admin is Turkish only (one editor, one language); content localization below is separate.
   i18n: {
