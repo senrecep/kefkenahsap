@@ -5,7 +5,7 @@ import { categoryTrashEndpoints } from '@/endpoints/categoryTrash'
 import { slugFrom, validSlug } from '@/hooks/slug'
 import { RESERVED_CATEGORY_SLUGS } from '@/lib/slug'
 import { revalidateAfterChange, revalidateAfterDelete } from '@/hooks/revalidate'
-import { serverTrashTime } from '@/hooks/trash'
+import { adminRestoresOnly, serverTrashTime } from '@/hooks/trash'
 import { aiTranslateField, localeStatusField } from './aiFields'
 import { seoField } from './seoField'
 
@@ -27,7 +27,7 @@ export const Categories: CollectionConfig = {
   },
   endpoints: categoryTrashEndpoints,
   hooks: {
-    beforeChange: [serverTrashTime],
+    beforeChange: [adminRestoresOnly, serverTrashTime],
     afterChange: [revalidateAfterChange('categories', 'media')],
     afterDelete: [revalidateAfterDelete('categories', 'media')],
   },
