@@ -1,0 +1,41 @@
+// Rehber sihirbazı (#295): pure checks on the model output, before it becomes a draft.
+
+export type PhotoCandidate = { id: number; status?: string | null; deletedAt?: string | null }
+
+/** Photos the wizard may place: server candidates that are approved and not in the trash (karar 74). */
+export const usablePhotoIds = (candidates: PhotoCandidate[]) =>
+  new Set(candidates.filter((m) => m.status === 'approved' && !m.deletedAt).map((m) => m.id))
+
+const IMAGE = /!\[([^\]]*)\]\(([^)]*)\)/g // any Markdown image, a superset of Payload's `![relationTo:id]()` upload placeholder
+const PLACEHOLDER = /(!\[media:\d+\]\(\))/
+const LINK = /(?<!!)\[([^\]]+)\]\([^)]*\)/g
+
+/**
+ * Body Markdown the converter may see: only `![media:N]()` with an allowed N survives (the AI makes no images); links
+ * become their text; a photo inside a sentence moves to its own line, since Payload's upload transformer replaces the
+ * whole paragraph it sits in. Table rows keep their photos in place.
+ */
+export function cleanBodyMarkdown(markdown: string, allowed: Set<number>): string {
+  return markdown
+    .replace(IMAGE, (m, alt: string, url: string) => (url === '' && /^media:\d+$/.test(alt) && allowed.has(Number(alt.slice(6))) ? m : ''))
+    .replace(LINK, '$1')
+    .split('\n')
+    .map((line) =>
+      PLACEHOLDER.test(line) && !line.trimStart().startsWith('|')
+        ? line.split(PLACEHOLDER).map((p) => p.trim()).filter(Boolean).join('\n\n')
+        : line,
+    )
+    .join('\n')
+}
+
+const NUM = String.raw`\d(?:[\d.,]*\d)?`
+const CLAIM = new RegExp(String.raw`₺\s?${NUM}|${NUM}\s?(?:(?:bin|milyon)\s)?(?:TL(?![A-Za-zÇĞİÖŞÜçğıöşü])|₺)|\b(?:19|20)\d{2}\b`, 'g')
+
+/**
+ * Claims to warn about in the preview: a TL/₺ amount, or a year the input never gave. `input` is everything the model
+ * saw (prompt, notes, site facts, today), so a year the editor wrote is not flagged.
+ */
+export function claimFlags(text: string, input: string): string[] {
+  const found = [...text.matchAll(CLAIM)].map((m) => m[0]).filter((c) => !/^\d{4}$/.test(c) || !input.includes(c))
+  return [...new Set(found)]
+}
