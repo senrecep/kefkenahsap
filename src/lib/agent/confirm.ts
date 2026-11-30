@@ -17,6 +17,10 @@ export type Target = { collection: string; id: number; title: string }
 export type TargetResult = { id: number; ok: boolean; error?: string }
 
 const db = (payload: Payload) => (payload.db as unknown as PostgresAdapter).drizzle
+const readFailed = (payload: Payload, e: unknown) => {
+  payload.logger.error({ err: e }, 'agent action open failed')
+  return Err.unexpected('Agent.OpenFailed', 'Onay kartı açılamadı. Tekrar deneyin.')
+}
 const notSignedIn = () => Result.failure(Err.unauthorized('Auth.Required', 'Bu işlem için yönetim paneline giriş yapın.'))
 
 /** The targets as the user sees them (their access): every id must be there, or the card does not open. */
@@ -24,17 +28,22 @@ async function readTargets(req: PayloadRequest, call: AgentCall): Promise<Result
   const { collection, ids } = call.args
   const restore = call.tool === 'restoreFromTrash'
   const titleKey = req.payload.collections[collection].config.admin.useAsTitle ?? 'id'
-  const { docs } = await req.payload.find({
+  const found = await Result.tryAsync(
+    () =>
+      req.payload.find({
     collection,
     where: { and: [{ id: { in: ids } }, ...(restore ? [{ deletedAt: { exists: true } }] : [])] },
     ...(restore ? { trash: true } : {}),
     ...(call.tool === 'publish' ? { draft: true, locale: call.args.locale } : { locale: routing.defaultLocale }),
     depth: 0,
     pagination: false,
-    overrideAccess: false,
-    req,
-  })
-  const byId = new Map(docs.map((d) => [d.id as number, String((d as unknown as Record<string, unknown>)[titleKey] ?? '')]))
+        overrideAccess: false,
+        req,
+      }),
+    (e) => readFailed(req.payload, e),
+  )
+  if (!found.ok) return found
+  const byId = new Map(found.value.docs.map((d) => [d.id as number, String((d as unknown as Record<string, unknown>)[titleKey] ?? '')]))
   const missing = ids.filter((id) => !byId.has(id))
   if (missing.length) return Result.failure(Err.notFound('Agent.TargetNotFound', `Bulunamayan kayıt: ${missing.join(', ')}`))
   return Result.success(ids.map((id) => ({ collection, id, title: byId.get(id)! })))
@@ -59,10 +68,12 @@ export async function openAgentAction(a: {
   const preview = await readTargets(a.req, call.value)
   if (!preview.ok) return preview
   const until = expiresAt(a.clock.utcNow()).toISOString()
-  const row = await a.req.payload.create({
-    collection: 'agent-actions',
-    depth: 0,
-    data: {
+  const row = await Result.tryAsync(
+    () =>
+      a.req.payload.create({
+        collection: 'agent-actions',
+        depth: 0,
+        data: {
       status: 'pending',
       tool: call.value.tool,
       args: call.value.args,
@@ -71,10 +82,13 @@ export async function openAgentAction(a: {
       user,
       conversationId: a.conversationId,
       usage: a.usageId,
-      expiresAt: until,
-    },
-  })
-  return Result.success({ id: row.id, preview: preview.value, expiresAt: until })
+          expiresAt: until,
+        },
+      }),
+    (e) => readFailed(a.req.payload, e),
+  )
+  if (!row.ok) return row
+  return Result.success({ id: row.value.id, preview: preview.value, expiresAt: until })
 }
 
 /** pending → `to`, only if still pending (and `extra` holds): one conditional UPDATE, so only one caller ever wins. */
@@ -95,9 +109,12 @@ async function recheck(payload: Payload, call: AgentCall): Promise<Result<void>>
     : Result.success(undefined)
 }
 
-const message = (e: unknown) => {
-  const err = e as { status?: number; message?: string }
-  return err?.status && err.status < 500 && err.message ? err.message : 'İşlem tamamlanamadı.'
+/** The card shows Turkish only: our hooks' public 4xx messages (e.g. the hero guard), fixed texts for Payload's own. */
+const targetError = (e: unknown) => {
+  const err = e as { status?: number; message?: string; isPublic?: boolean }
+  if (err?.status === 404) return 'Kayıt bulunamadı; silinmiş ya da çöpte olabilir.'
+  if (err?.status === 403) return 'Bu işlem için yetkiniz yok.'
+  return err?.isPublic && err.status && err.status < 500 && err.message ? err.message : 'İşlem tamamlanamadı.'
 }
 
 /** Runs the card with the user's own access; each target on its own, so one failure does not hide the others. */
@@ -105,20 +122,21 @@ async function run(req: PayloadRequest, call: AgentCall, now: Date): Promise<Tar
   if (call.tool === 'publish') req.locale = call.args.locale
   const out: TargetResult[] = []
   for (const id of call.args.ids) {
-    try {
-      if (call.tool === 'publish') {
-        const r = await publishDoc({ req, collection: call.args.collection, id })
-        out.push(r.ok ? { id, ok: true } : { id, ok: false, error: r.errors[0]!.description })
-        continue
-      }
-      const trash = call.tool === 'trashDocs'
-      // Media: Payload's own trash path (decision 96); its hooks (server time, hero guard) still run.
-      await req.payload.update({ collection: 'media', id, trash: !trash, data: { deletedAt: trash ? now.toISOString() : null }, req, overrideAccess: false })
-      out.push({ id, ok: true })
-    } catch (e) {
-      req.payload.logger.warn({ err: e, tool: call.tool, id }, 'agent action target failed')
-      out.push({ id, ok: false, error: message(e) })
-    }
+    const done =
+      call.tool === 'publish'
+        ? await publishDoc({ req, collection: call.args.collection, id })
+        : // Media: Payload's own trash path (decision 96); its hooks (server time, hero guard) still run.
+          await Result.tryAsync(
+            () => {
+              const trash = call.tool === 'trashDocs'
+              return req.payload.update({ collection: 'media', id, trash: !trash, data: { deletedAt: trash ? now.toISOString() : null }, req, overrideAccess: false })
+            },
+            (e) => {
+              req.payload.logger.warn({ err: e, tool: call.tool, id }, 'agent action target failed')
+              return Err.failure('Agent.TargetFailed', targetError(e))
+            },
+          )
+    out.push(done.ok ? { id, ok: true } : { id, ok: false, error: done.errors[0]!.description })
   }
   return out
 }

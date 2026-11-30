@@ -176,6 +176,21 @@ describe('POST /api/ai/agent/confirm', () => {
     expect(await trashedAt(m2)).toBeTruthy()
   })
 
+  it('a multi-target card runs every target on its own: one failure marks it failed, the others still go', async () => {
+    const [a, b] = [await photo(), await photo()]
+    const { id } = await open('editor', 'trashDocs', { collection: 'media', ids: [b, a] })
+    await payload.update({ collection: 'media', id: b, data: { deletedAt: new Date().toISOString() } as never, context: { skipAi: true } })
+    const r = await confirm('editor', id)
+    expect(r.status).toBe(200)
+    expect(r.json.status).toBe('failed')
+    expect(r.json.targets).toEqual([
+      { id: b, ok: false, error: 'Kayıt bulunamadı; silinmiş ya da çöpte olabilir.' },
+      { id: a, ok: true },
+    ])
+    expect(await trashedAt(a)).toBeTruthy()
+    expect((await action(id)).status).toBe('failed')
+  })
+
   it('a restore card brings a trashed photo back (media, decision 96)', async () => {
     const m = await photo()
     expect((await confirm('editor', (await open('editor', 'trashDocs', { collection: 'media', ids: [m] })).id)).status).toBe(200)
