@@ -1,6 +1,7 @@
 'use client'
 
 import {
+  ConfirmationModal,
   FormSubmit,
   PublishButton,
   useAuth,
@@ -9,13 +10,20 @@ import {
   useForm,
   useFormModified,
   useLocale,
+  useModal,
   useTranslation,
 } from '@payloadcms/ui'
 
 import { roleOf } from '@/access'
+import './kolay/confirm.css'
 
-/** One publish request: `query` picks the language(s). Hidden without publish permission. */
-function PublishSubmit({ query, label }: { query: string; label: string }) {
+const CONFIRM_SLUG = 'kp-publish-confirm'
+
+/**
+ * One publish request: `query` picks the language(s). Hidden without publish permission. With `confirm`, the press opens
+ * the confirmation card first and only "Evet, yayınla" publishes (#297, surface brief Signature).
+ */
+function PublishSubmit({ query, label, confirm }: { query: string; label: string; confirm?: boolean }) {
   const {
     collectionSlug,
     globalSlug,
@@ -26,7 +34,9 @@ function PublishSubmit({ query, label }: { query: string; label: string }) {
     setHasPublishedDoc,
     setUnpublishedVersionCount,
     setMostRecentVersionIsAutosaved,
+    title,
   } = useDocumentInfo()
+  const { openModal } = useModal()
   const { submit } = useForm()
   const modified = useFormModified()
   const { config } = useConfig()
@@ -45,9 +55,23 @@ function PublishSubmit({ query, label }: { query: string; label: string }) {
   }
 
   return (
-    <FormSubmit buttonId="action-save" disabled={!canPublish} onClick={publish} size="medium" type="button">
-      {label}
-    </FormSubmit>
+    <>
+      <FormSubmit buttonId="action-save" disabled={!canPublish} onClick={confirm ? () => openModal(CONFIRM_SLUG) : publish} size="medium" type="button">
+        {label}
+      </FormSubmit>
+      {confirm && (
+        <ConfirmationModal
+          modalSlug={CONFIRM_SLUG}
+          className="kp-confirm"
+          heading="Yayınlansın mı?"
+          body={<p>{title ? `«${title}» Türkçe olarak sitede yayınlanacak.` : 'Bu kayıt Türkçe olarak sitede yayınlanacak.'} Sitede herkes görecek.</p>}
+          confirmLabel="Evet, yayınla"
+          confirmingLabel="Yayınlanıyor…"
+          cancelLabel="Vazgeç"
+          onConfirm={publish}
+        />
+      )}
+    </>
   )
 }
 
@@ -66,7 +90,7 @@ export function PublishAllButton() {
 /**
  * #265 (decisions 72, 86): the admin keeps Payload's button (active language, "Tüm dilleri yayınla" in its menu). The
  * editor publishes only the default language: one plain button there, none on another language's tab, where he can
- * still save a draft. The server enforces the same rule (src/access/publish.ts).
+ * still save a draft. The server enforces the same rule (src/access/publish.ts). #297: the editor's press asks first.
  */
 export function LocalePublishButton() {
   const { user } = useAuth()
@@ -76,5 +100,5 @@ export function LocalePublishButton() {
   if (roleOf(user) === 'admin') return <PublishButton />
   if (!config.localization || code !== config.localization.defaultLocale) return null
   // Same words as Payload's button ("Yayınla: TR"); locale labels are the upper-case codes (payload.config localization).
-  return <PublishSubmit query={`locale=${code}&publishSpecificLocale=${code}`} label={t('version:publishIn', { locale: code.toUpperCase() })} />
+  return <PublishSubmit confirm query={`locale=${code}&publishSpecificLocale=${code}`} label={t('version:publishIn', { locale: code.toUpperCase() })} />
 }
