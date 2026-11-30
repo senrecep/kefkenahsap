@@ -56,6 +56,11 @@ describe('MAX_OUTPUT_TOKENS (every task has a cap; a cap that truncates is a bil
   it('draftGuide leaves room for a long guide (spike: ~4k output tokens)', () => {
     expect(MAX_OUTPUT_TOKENS.draftGuide).toBeGreaterThanOrEqual(8000)
   })
+  it('wizardGuide (#295) is a task with Sonnet first (spike ai-infra: ~4k output with tables and FAQ)', () => {
+    expect(AI_TASKS).toContain('wizardGuide')
+    expect(resolveChain('wizardGuide', {}, {})).toEqual(['anthropic/claude-sonnet-5.5', 'google/gemini-3.8-flash'])
+    expect(MAX_OUTPUT_TOKENS.wizardGuide).toBeGreaterThanOrEqual(8000)
+  })
 })
 
 // OpenRouter checks the balance against max_tokens × completion price before the call (402 when short), so a short

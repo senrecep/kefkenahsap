@@ -35,7 +35,7 @@ afterAll(async () => {
 })
 
 describe('tagImage job', () => {
-  // Flake in PR #191's CI: the every-minute autoRun cron ran inside this process too. When a tick landed between a
+  // Flake in PR #191's CI: the then every-minute autoRun cron (now the 10 s kick, #272) ran inside this process too. When a tick landed between a
   // test's queue() and run(), the cron took the job, run() found nothing and returned, and the assertion read the photo
   // before the cron's run had written it. Tests run the queue themselves only.
   it('the autoRun cron never runs jobs under test', async () => {
@@ -230,7 +230,7 @@ describe('tagImage job', () => {
       }
       expect(tr.aiSuggestion ?? null).toBeNull()
       expect((tr.aiFailure as { code: string; at: string }).code).toBe('Media.StorageReadFailed')
-      expect(mediaBadge(tr, NOW, true).label).toBe('AI önerisi alınamadı')
+      expect(mediaBadge(tr, NOW, true).label).toBe('Hazırlanamadı')
       const usage = await payload.find({ collection: 'ai-usage', where: { docRef: { equals: `media:${m.id}` } } })
       expect(usage.totalDocs).toBe(0)
     })
@@ -246,7 +246,7 @@ describe('tagImage job', () => {
         delete fakeHooks.beforeAnswer
       }
       expect((tr.aiFailure as { code: string }).code).toBeTruthy()
-      expect(mediaBadge(tr, NOW, true).label).toBe('AI önerisi alınamadı')
+      expect(mediaBadge(tr, NOW, true).label).toBe('Hazırlanamadı')
       const usage = await payload.find({ collection: 'ai-usage', where: { docRef: { equals: `media:${m.id}` } } })
       usage.docs.forEach((d) => created.push({ collection: 'ai-usage', id: d.id }))
       expect(usage.docs.map((d) => d.ok)).toEqual([false])

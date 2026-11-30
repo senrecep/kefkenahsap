@@ -73,10 +73,6 @@
   text-overflow: ellipsis;
 }
 
-html[data-theme='dark'] .galeri .galeri__field select {
-  --galeri-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20' fill='none' stroke='%23ddd' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 8 5 5 5-5'/%3E%3C/svg%3E");
-}
-
 .galeri .galeri__field select:dir(rtl) {
   background-position: left 12px center;
 }
@@ -333,7 +329,7 @@ html[data-theme='dark'] .galeri .galeri__field select {
   display: inline-block;
   padding-block: 2px;
   padding-inline: 10px;
-  font-size: 15px;
+  font-size: 16px;
 }
 
 .galeri__badge[data-tone='ok'] {
@@ -550,4 +546,60 @@ html[data-theme='dark'] .galeri .galeri__field select {
     grid-column: auto;
     grid-template-columns: auto var(--galeri-tap) var(--galeri-tap) auto;
   }
+}
+
+/* #284: search box with its button, then the filter pills and the category filter on one wrapping row. */
+.galeri__search {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: end;
+  gap: 8px;
+  margin-block-end: 16px;
+}
+
+.galeri__search .galeri__btn {
+  padding-inline: 24px;
+}
+
+.galeri__filter-category {
+  flex: 1 1 220px;
+  max-inline-size: 360px;
+}
+
+.galeri__more-btn {
+  display: flex;
+  inline-size: 100%;
+  margin-block: 24px 8px;
+}
+
+.galeri__shown {
+  margin-block-start: 8px;
+  text-align: center;
+}
+
+/* "Daha fazla" sits next to Onayla; its menu is Payload's Popup (portal), so the 48px rows come from custom.scss. */
+/* Visually hidden, still read: names which photo a card's "Daha fazla" belongs to. */
+.galeri__sr {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.galeri__more {
+  display: flex;
+  flex: 1 1 auto;
+}
+
+.galeri__more .popup-button {
+  flex: 1 1 auto;
+}
+
+.galeri__menu .popup-button-list__button {
+  display: flex;
+  align-items: center;
+  font-size: 18px;
+  text-decoration: none;
 }

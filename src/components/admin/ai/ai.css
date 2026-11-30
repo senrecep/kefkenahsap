@@ -112,7 +112,7 @@
   padding: 16px;
   border: 1px solid var(--theme-elevation-150);
   border-radius: var(--style-radius-m);
-  font-size: 15px;
+  font-size: 16px;
   line-height: 1.45;
 }
 
@@ -183,7 +183,7 @@
   padding: 16px;
   border: 1px solid var(--theme-elevation-150);
   border-radius: var(--style-radius-m);
-  font-size: 15px;
+  font-size: 16px;
   line-height: 1.45;
 }
 
