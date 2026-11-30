@@ -45,7 +45,7 @@ describe('mergeTranscript', () => {
 
 describe('micErrorMessage', () => {
   it('tells the editor how to allow the microphone when permission is refused', () => {
-    const text = 'Mikrofon izni verilmedi. Adres çubuğundaki kilit simgesine dokunup mikrofona izin verin.'
+    const text = 'Mikrofon izni verilmedi. Adres çubuğunun başındaki simgeye dokunup mikrofona izin verin.'
     expect(micErrorMessage('not-allowed')).toBe(text)
     expect(micErrorMessage('service-not-allowed')).toBe(text)
   })

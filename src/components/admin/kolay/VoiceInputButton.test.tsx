@@ -85,7 +85,7 @@ describe('VoiceInputButton', () => {
       FakeRecognition.last!.onerror?.({ error: 'not-allowed' })
       FakeRecognition.last!.onend?.({})
     })
-    expect(screen.getByRole('status').textContent).toBe('Mikrofon izni verilmedi. Adres çubuğundaki kilit simgesine dokunup mikrofona izin verin.')
+    expect(screen.getByRole('status').textContent).toBe('Mikrofon izni verilmedi. Adres çubuğunun başındaki simgeye dokunup mikrofona izin verin.')
   })
 
   it('aborts the recognition when the box goes away', () => {
