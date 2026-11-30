@@ -2,7 +2,7 @@
 
 İlk spike (`trash.md`) davranışın çoğunu Payload 3.90.2 kaynağından doğruladı. Bu rapor orada [doğrulanmadı] kalan maddeleri yerel denemeyle kapatır.
 
-**Ortam.** Payload 3.90.2, Next 16.4.0. Worktree'ye özel Postgres veritabanı (`kefken_wt_275`) kullanıldı. Denemeler için `media` ve `guides` koleksiyonlarında geçici olarak `trash: true` açıldı. Merge edilen şema değişmez; deneme kodunun tamamı `trash-2-prototype.patch` dosyasında. `P:` kısaltması `node_modules/payload/dist`, `UI:` kısaltması `node_modules/@payloadcms/ui/dist` demek.
+**Ortam.** Payload 3.90.2, Next 16.4.0. Worktree'ye özel Postgres veritabanı (`kefken_wt_275`) kullanıldı. Denemeler için `media` ve `guides` koleksiyonlarında geçici olarak `trash: true` açıldı. Merge edilen şema değişmez. Prototip kodu (proxy/resolver değişikliği, endpoint, int testi, seed script'i) `trash-2-prototype.patch` dosyasında; patch tek başına yeterli değil, tekrar üretmek için: (1) `git apply`, (2) `Media.ts` ve `Guides.ts`'e `trash: true` ekleyip `bun run migrate:create trash_spike && bun run migrate`, (3) `create table spike_tombstones (seed_key text primary key, seo_filename text, category_id int)`, (4) seed script'indeki görsel yolunu kendi geçici dizininize çevirip `bun run payload run scripts/spike-275-seed.ts`. `P:` kısaltması `node_modules/payload/dist`, `UI:` kısaltması `node_modules/@payloadcms/ui/dist` demek.
 
 **Deneme yöntemi.** İstekler admin'in gerçekte gönderdiği biçimde kuruldu: `?locale` yok, `?draft` yok.
 - Payload'ın `handleEndpoints` fonksiyonu gerçek bir `Request` ile çağrıldı.
@@ -19,6 +19,7 @@
 | İstemcinin gönderdiği `deletedAt` | Olduğu gibi yazılıyor (geri tarih dahil) | doğrulandı |
 | Tombstone okuma yolu | Proxy (Node runtime), uygulamanın kendi iç endpoint'ini 30 sn TTL'li bellek önbelleğiyle okuyor; tek hop | doğrulandı (`next dev`) |
 | Çöpteki fotoğraf sayfası | Proxy'de 302 → kategori; kalıcı silinince 301; kategori yoksa `/<locale>/galeri` | doğrulandı (`next dev`) |
+| Yeni bulgu: kategori sayfası çöpte fotoğraf varken 500 | `media` join'i çöptekini getiriyor, populate onu `null` yapıyor, `withDefaultAlt` patlıyor | doğrulandı (dev log) |
 | og-image / `llms.ts` | Null'a dayanıklı; `llms.ts` raw SQL kullanmıyor | doğrulandı (kod okuma) |
 | Seed `seedKey` çakışması | Çöpteki kayıt `find`'da görünmüyor; yeniden create `seedKey` doğrulama hatası veriyor | doğrulandı |
 
@@ -57,7 +58,7 @@ Son sürüm yayındakinden yeni bir taslaksa sonuç şu olur:
 
 ### Kanıt
 
-Prototip testi: `tests/int/trash-spike.int.spec.ts` (patch içinde). Satırlar ham SQL ile okundu.
+Aşağıdaki bloklar test çıktısının **özetidir** (alanlar kısaltıldı; ham satırlar PR açıklamasında). Prototip testi: `tests/int/trash-spike.int.spec.ts` (patch içinde). Satırlar ham SQL ile okundu.
 
 ```
 [published+EN draft] before   main _status=published  locales=[tr]          versions: published, draft(latest, EN "[EN] AI draft 15")
@@ -165,7 +166,7 @@ Next 16'da proxy varsayılan olarak Node.js runtime'ında çalışır ve `runtim
   - TTL 30 sn. Süre dolunca `fetch('http://127.0.0.1:${PORT}/api/media/tombstones', { cache: 'no-store' })` ile yeniler.
   - Hata olursa eski veri kalır (fail open). Bu bugünkü davranıştır: harita → CDN dosyası.
   - İstek `127.0.0.1`'e gider, çünkü proxy arkasında `req.url` iç host'u taşır (`src/app/og.jpg/route.ts:33` notu).
-- **Kendi endpoint'ine dönen istek.** Bu istek proxy'ye geri girer ve `/api` dalından (`src/proxy.ts:59`) geçer.
+- **Kendi endpoint'ine dönen istek.** Bu istek proxy'ye geri girer ve `/api` dalından (`src/proxy.ts:59-60`) geçer.
   - Dev ortamındaki Basic auth kapısı (`src/proxy.ts:45-55`) bu isteğe de uygulanır. Prod'da kapı yok, ancak dev için endpoint `/api/health` gibi muaf tutulmalı ya da Authorization başlığı iletilmeli.
 - **Çözümleme sırası.**
   - `resolveLegacy`'ye `tombstones` parametresi eklenir ve fonksiyon saf kalır.
@@ -187,11 +188,11 @@ Next 16'da proxy varsayılan olarak Node.js runtime'ında çalışır ve `runtim
 Her satır: ilk yanıt → `Location` → `Location`'ın yanıtı.
 
 ```
-302 /wp-content/uploads/2015/09/12841420_…_o.jpg                  -> /tr/pergola-ve-kamelyalar [private, no-store]
-302 /wp-content/uploads/2015/09/12841420_…_o-1024x683.jpg         -> /tr/pergola-ve-kamelyalar [private, no-store]
-302 /pergola-ve-kamelyalar/12841420_…_o/                          -> /tr/pergola-ve-kamelyalar [private, no-store]
-302 /tr/galeri/teras-ahsap-pergola-sundurma                       -> /tr/pergola-ve-kamelyalar [private, no-store]
-302 /en/gallery/teras-ahsap-pergola-sundurma                      -> /en/pergolas-and-gazebos  [private, no-store]
+302 /wp-content/uploads/2015/09/12841420_…_o.jpg                  -> /tr/pergola-ve-kamelyalar [private, no-store] -> final 500
+302 /wp-content/uploads/2015/09/12841420_…_o-1024x683.jpg         -> /tr/pergola-ve-kamelyalar [private, no-store] -> final 500
+302 /pergola-ve-kamelyalar/12841420_…_o/                          -> /tr/pergola-ve-kamelyalar [private, no-store] -> final 500
+302 /tr/galeri/teras-ahsap-pergola-sundurma                       -> /tr/pergola-ve-kamelyalar [private, no-store] -> final 500
+302 /en/gallery/teras-ahsap-pergola-sundurma                      -> /en/pergolas-and-gazebos  [private, no-store] -> final 500
 301 /wp-content/uploads/2015/09/11882343_…_o-1.jpg                -> /tr/korkuluk-ve-cit [public, max-age=86400] -> final 200
 301 /korkuluk-ve-cit/11882343_…_o-4/                              -> /tr/korkuluk-ve-cit [public, max-age=86400] -> final 200
 301 /tr/galeri/ahsap-korkuluk-bahce-kapisi-teras                  -> /tr/korkuluk-ve-cit [private, no-store]     -> final 200
@@ -200,8 +201,8 @@ Her satır: ilk yanıt → `Location` → `Location`'ın yanıtı.
 301 /ciceklik-ve-oturma-grubu/14457265_…_n-jpg1/                  -> /tr/galeri [public, max-age=86400] -> final 200
 ```
 
-- Hepsi tek hop.
-- Pergola hedef sayfası dev'de 500 döndü. Nedeni proxy değil: dev modunda next-intl'in `INVALID_KEY` mesaj anahtarı kontrolü (`Calc.Required` … `Calculator.ui.errors`) o sayfayı düşürüyor. `Location` doğru.
+- Hepsi tek hop; `Location` doğru.
+- Pergola kategori sayfasının 500'ü proxy'den değil, **ayrı bir sızıntıdan** (aşağıda "Yeni bulgu"). Aynı yapıdaki `/tr/korkuluk-ve-cit` (çöpte fotoğrafı yok) 200 döndü. Dev log'daki next-intl `INVALID_KEY` uyarıları her sayfada çıkıyor ve sayfayı düşürmüyor.
 - Fotoğraf geri yüklendikten sonra (`deleted_at = null`) aynı upload URL'i yine eski davranışa döndü: `301 → http://localhost:9000/kefken-media/teras-ahsap-pergola-sundurma.webp`. Gecikme en fazla TTL kadar.
 - 301 dalında galeri sayfası prototipte `private, no-store` ile gitti. Gerçek işte kalıcı tombstone'a `legacyRedirect` kullanılabilir.
 
@@ -214,6 +215,24 @@ Her satır: ilk yanıt → `Location` → `Location`'ın yanıtı.
 ### Seed haritaları için not
 
 `scripts/seed/legacy-maps.ts:25-31`, `mediaBySeedKey` → `payload.find` kullanır ve çöpteki ya da silinen fotoğrafları görmez. Bu yüzden çöpte veya tombstone'da fotoğraf varken script `unresolved` ile **exit 1** verir. Çözüm için tombstone'daki seedKey'ler "çözülmüş" sayılmalı ve harita girişi korunmalı. Tombstone anahtarı seedKey olduğu için harita girişinin silinmemesi şart; giriş düşerse URL 410'a döner.
+
+### Yeni bulgu: kategori sayfası çöpte fotoğraf varken 500 veriyor
+
+Dev log (pergola istekleri):
+
+```
+⨯ TypeError: Cannot read properties of null (reading 'alt')
+    at withDefaultAlt (src/lib/data/media-alt.ts:19:25)
+    at <unknown> (src/lib/data/categories.ts:50:42)
+    at async categoryOrRedirect (src/app/(frontend)/[locale]/[category]/view.tsx:41:16)
+GET /tr/pergola-ve-kamelyalar 500 · GET /en/pergolas-and-gazebos 500 · GET /tr/korkuluk-ve-cit 200
+```
+
+- `getCategory` `joins: { media: { where: approved } }` ile okuyor (`src/lib/data/categories.ts:31-38`). Drizzle join'inde trash filtresi yok (ilk spike 2.5), çöpteki fotoğraf join'e giriyor.
+- `depth: 1` populate çöpteki dokümanı `null` yapıyor (`P:fields/hooks/afterRead/relationshipPopulationPromise.js:43-46`).
+- `typeof null === 'object'` olduğu için `categories.ts:50` filtresi `null`'ı geçiriyor; `withDefaultAlt` `m.alt`'ta patlıyor.
+- Sonuç: kategorideki tek bir fotoğraf çöpe atılınca **kategori sayfası 7 gün 500** verir. İlk spike bunu yalnız "sayı eksik kalır" diye öngörmüştü.
+- Düzeltme (media trash ile aynı deploy'da): join `where`'ine `deletedAt: { exists: false }` ve filtrede `m !== null`. Diğer `joins:` kullanımları da aynı kontrolden geçmeli (ör. References.projects).
 
 ## 6. og-image ve `llms.ts`
 
@@ -244,6 +263,20 @@ second create with same seedKey: ValidationError: Lütfen geçersiz alanı düze
 - `seed.ts:68-69` `usedNames` kümesi çöpteki `seoFilename` değerlerini görmez. İlk spikede belirtildiği gibi S3 kontrolü çakışmayı yakalıyor.
 - `legacy-maps.ts` için 5. bölümdeki nota bakın.
 
+## Bulguların gideceği issue'lar
+
+Hepsi mevcut planlı işlere düşüyor; yeni iş yok (issue'lara yorum olarak da yazıldı).
+
+| Bulgu | Issue |
+|---|---|
+| Kategori join'i çöptekini getiriyor → sayfa 500 (join `where` + null filtresi) | #277 kp-media-trash (aynı deploy) |
+| publishGate `findByID(..., trash: true)` | #277 kp-media-trash (restore `locale='en'` kabul ölçütü zaten var) |
+| `seed.ts:111`, `archive.ts:57` `find`'larına `trash: true`; çöptekini atla | #277 kp-media-trash |
+| İstemcinin `deletedAt`'i yok sayılır | #277 kp-media-trash (zaten kapsamda) |
+| `legacy-maps.ts` çöpte/tombstone'da fotoğraf varken exit 1 | #279 kp-legacy-tombstone |
+| Tombstone endpoint'inin dev Basic auth muafiyeti; `resolveLegacy` sırası; 302'de `no-store` | #279 kp-legacy-tombstone |
+| Diğer koleksiyonların join'leri (References.projects) | #282 kp-trash-content-schema |
+
 ## Plan için açık soru (sahibe)
 
 Seam seçimi şu issue'ların kapsamını değiştirir:
@@ -251,3 +284,7 @@ Seam seçimi şu issue'ların kapsamını değiştirir:
 - Geri yükleme/slug issue'su: Payload RestoreButton yerine seam kullanılır.
 
 Draft'lı koleksiyonlarda Payload'ın kendi Sil/Restore girişleri için iki seçenek var: (a) editörden gizlemek, (b) seam dışı çöp denemesini reddeden guard. Bu rapor yalnız öneri getirir; plan dosyası PR'da değiştirilmedi.
+
+Ayrıca sahibin onayı gereken iki davranış (karar 88 yalnız fotoğraf sayfasını söylüyor):
+- Çöpteyken (dosya CDN'de dururken) eski WP upload ve attachment adresleri de kategoriye **302** mi dönsün, yoksa purge'e kadar dosyaya 301 mi kalsın? Prototip 302 veriyor (öneri: 302; çöpteki fotoğraf görünmesin).
+- Kategori var ama o dilde slug'ı yoksa hedef o dilin galeri sayfası mı olsun? Prototip öyle yapıyor (öneri: evet, karar 91'in "kategori yoksa galeri" kuralının uzantısı).
