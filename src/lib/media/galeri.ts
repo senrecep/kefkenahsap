@@ -5,6 +5,7 @@ import { TRASH_DAYS } from '@/lib/trash/time'
 
 import type { I18nSync } from './i18nSync'
 import type { MediaStatus } from './publish'
+import type { MediaUse } from './whereUsed'
 import { approvalTags, type TagRef } from './taxonomy'
 
 /** Target size for the client-side downscale: long edge ≤ max, never upscaled. */
@@ -115,8 +116,30 @@ const DAY_MS = 86_400_000
 export function trashLabel(deletedAt: string | null | undefined, nowMs: number): string {
   const at = deletedAt ? Date.parse(deletedAt) : NaN
   if (Number.isNaN(at)) return ''
-  const days = Math.ceil((at + TRASH_DAYS * DAY_MS - nowMs) / DAY_MS)
+  // Capped: the page's clock ticks once a minute, so a photo trashed just now can look slightly in the future.
+  const days = Math.min(TRASH_DAYS, Math.ceil((at + TRASH_DAYS * DAY_MS - nowMs) / DAY_MS))
   return days > 0 ? `${days} gün sonra silinecek` : 'Bugün silinecek'
+}
+
+const USE_KIND: Record<string, string> = {
+  categories: 'Kategori',
+  projects: 'Proje',
+  guides: 'Rehber yazısı',
+  pages: 'Sayfa',
+  regions: 'Bölge',
+  references: 'Referans',
+}
+const GLOBAL_LINE: Record<string, string> = { homepage: 'Ana sayfa', siteSettings: 'Site bilgileri (paylaşım görseli)' }
+
+/** #286: the Sil dialog's "Bu fotoğraf şu sayfalarda kullanılıyor" lines, one per page (several fields of a page are one line). */
+export function whereUsedLines(uses: readonly MediaUse[]): string[] {
+  const lines = uses.map((u) => {
+    if (GLOBAL_LINE[u.collection]) return GLOBAL_LINE[u.collection]!
+    const title = u.title || `#${u.id}`
+    // media.category: the photo is shown in its own category's gallery.
+    return u.field === 'media.category' ? `Kategori galerisi: ${title}` : `${USE_KIND[u.collection] ?? u.collection}: ${title}`
+  })
+  return [...new Set(lines)]
 }
 
 /** Karar 91: Fotoğraflar opens on "Onay bekleyen" when anything waits, else on "Tümü". */
