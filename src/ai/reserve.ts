@@ -108,7 +108,7 @@ export async function budgetedRun<S extends z.ZodType>(
 
 /**
  * #271: e-mails the owner (LEADS_NOTIFY_EMAIL) when this month's spend reaches 80 % / 100 % of the budget, once per
- * month and threshold. The send is claimed first with one conditional UPDATE on aiSettings.alertsSent, so parallel
+ * month, threshold and budget. The send is claimed first with one conditional UPDATE on aiSettings.alertsSent, so parallel
  * calls send it once; a failed send gives the claim back. Without Resend or a recipient nothing is claimed (logged).
  */
 export async function notifyBudget(payload: Payload, budgetUsd: number | null | undefined, clock: DateTimeProvider, refused = false): Promise<number> {
@@ -124,7 +124,7 @@ export async function notifyBudget(payload: Payload, budgetUsd: number | null | 
   if (!(await db(payload).execute(sql`SELECT 1 FROM "ai_settings" LIMIT 1`)).rows.length) await payload.updateGlobal({ slug: 'aiSettings', data: {} })
   let sent = 0
   for (const t of due) {
-    const key = alertKey(clock, t)
+    const key = alertKey(clock, t, budgetUsd)
     const claim = await db(payload).execute(sql`
       UPDATE "ai_settings" SET "alerts_sent" = COALESCE("alerts_sent", '{}'::jsonb) || jsonb_build_object(${key}::text, ${clock.utcNow().toISOString()}::text)
       WHERE NOT (COALESCE("alerts_sent", '{}'::jsonb) ? ${key}::text) RETURNING "id"`)

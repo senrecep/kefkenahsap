@@ -77,7 +77,7 @@ describe('monthly budget alerts (#271)', () => {
     expect(sent()).toEqual(['AI bütçesinin %80’i kullanıldı (Mart 2099)'])
     expect(send.mock.calls[0]![0]).toMatchObject({ to: OWNER })
     expect((send.mock.calls[0]![0] as { text: string }).text).toContain('Mart 2099 AI harcaması: 0,81 $ / 1,00 $ (%81).')
-    expect(Object.keys(await alertsSent())).toContain('2099-03:80')
+    expect(Object.keys(await alertsSent())).toContain('2099-03:80:1')
 
     expect(Result.isSuccess(await run(0.01, clock))).toBe(true)
     expect(send).toHaveBeenCalledTimes(1)
@@ -111,7 +111,7 @@ describe('monthly budget alerts (#271)', () => {
     const clock = createFakeDateTimeProvider(new Date('2099-06-10T09:00:00Z'))
     expect(Result.isSuccess(await run(0.85, clock))).toBe(true)
     expect(send).not.toHaveBeenCalled()
-    expect(Object.keys(await alertsSent())).not.toContain('2099-06:80')
+    expect(Object.keys(await alertsSent())).not.toContain('2099-06:80:1')
     expect(warn).toHaveBeenCalledWith(expect.anything(), expect.stringContaining('RESEND_API_KEY'))
     warn.mockRestore()
   })
@@ -120,19 +120,34 @@ describe('monthly budget alerts (#271)', () => {
     send.mockRejectedValueOnce(new Error('resend down'))
     const clock = createFakeDateTimeProvider(new Date('2099-07-10T09:00:00Z'))
     expect(Result.isSuccess(await run(0.85, clock))).toBe(true)
-    expect(Object.keys(await alertsSent())).not.toContain('2099-07:80')
+    expect(Object.keys(await alertsSent())).not.toContain('2099-07:80:1')
     expect(Result.isSuccess(await run(0.01, clock))).toBe(true)
     expect(send).toHaveBeenCalledTimes(2)
-    expect(Object.keys(await alertsSent())).toContain('2099-07:80')
+    expect(Object.keys(await alertsSent())).toContain('2099-07:80:1')
+  })
+
+  it('raising the budget mid-month re-arms the alerts for the new budget', async () => {
+    const clock = createFakeDateTimeProvider(new Date('2099-09-10T09:00:00Z'))
+    expect(Result.isSuccess(await run(0.85, clock))).toBe(true)
+    expect(sent()).toEqual(['AI bütçesinin %80’i kullanıldı (Eylül 2099)'])
+    // Budget 1 → 2: 0.85 + 0.8 = 1.65 is 82 % of the new budget.
+    const r = await budgetedRun(
+      payload,
+      { task: 'translate', source: 'job', docRef, budgetUsd: 2, clock },
+      { chain: ['m'], getModel: () => model(0.8), schema: z.object({ title: z.string() }), system: 'x'.repeat(400), maxOutputTokens: 10, prices },
+    )
+    expect(Result.isSuccess(r)).toBe(true)
+    expect(send).toHaveBeenCalledTimes(2)
+    expect(Object.keys(await alertsSent())).toEqual(expect.arrayContaining(['2099-09:80:1', '2099-09:80:2']))
   })
 
   it('a stale admin save of AI Ayarları cannot wipe the send record', async () => {
     const clock = createFakeDateTimeProvider(new Date('2099-08-10T09:00:00Z'))
     await run(0.85, clock)
-    expect(Object.keys(await alertsSent())).toContain('2099-08:80')
+    expect(Object.keys(await alertsSent())).toContain('2099-08:80:1')
     const admin = await payload.findByID({ collection: 'users', id: adminId })
     const req = await createLocalReq({ user: { ...admin, collection: 'users' } }, payload)
     await payload.updateGlobal({ slug: 'aiSettings', data: { alertsSent: {} }, req, overrideAccess: false })
-    expect(Object.keys(await alertsSent())).toContain('2099-08:80')
+    expect(Object.keys(await alertsSent())).toContain('2099-08:80:1')
   })
 })
