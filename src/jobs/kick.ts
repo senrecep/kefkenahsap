@@ -54,3 +54,8 @@ export function startJobKick(payload: Payload): void {
   setInterval(() => void k(), KICK_INTERVAL_MS).unref()
   void k()
 }
+
+/** #287: one more round now (coalesced with a pending one), when this process's runner has started. No-op otherwise. */
+export function kickJobs(): void {
+  void g.__jobKick?.()
+}

@@ -603,3 +603,22 @@
   font-size: 18px;
   text-decoration: none;
 }
+
+/* #287: a card whose AI suggestion just arrived glows once in the "waiting for approval" colour. */
+.galeri__card[data-ready] {
+  animation: galeri-ready 4s ease-out;
+}
+
+@keyframes galeri-ready {
+  from {
+    border-color: var(--theme-warning-500);
+    box-shadow: 0 0 0 4px var(--theme-warning-100);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .galeri__card[data-ready] {
+    animation: none;
+    border-color: var(--theme-warning-500);
+  }
+}

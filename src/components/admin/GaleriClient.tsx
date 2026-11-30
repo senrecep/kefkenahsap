@@ -23,6 +23,9 @@ type View = { filter: PhotoFilter; category?: number; q: string }
 type Page = { docs: Item[]; hasNextPage: boolean }
 
 const MAX_EDGE = 2560
+// #287: while a card says "Yapay zekâ hazırlıyor", its state is re-read this often (only while the tab is visible).
+const POLL_MS = 5_000
+const READY_FLASH_MS = 4_000
 const percent = new Intl.NumberFormat('tr', { style: 'percent' })
 const STORE_KEY = 'galeri.secim'
 const NETWORK_ERROR = 'Bağlantı kurulamadı. İnternetinizi kontrol edip tekrar deneyin.'
@@ -86,6 +89,8 @@ async function prepare(file: File): Promise<File> {
   return new File([blob], `${file.name.replace(/\.[^.]+$/, '') || 'foto'}.${ext}`, { type: blob.type })
 }
 
+const nameOf = (m: Item) => m.title || m.filename || `Görsel ${m.id}`
+
 function readStored(): { category?: number; project?: number } {
   try {
     return JSON.parse(localStorage.getItem(STORE_KEY) ?? '{}')
@@ -107,7 +112,7 @@ export function GaleriClient({
   projects: Option[]
   tags: TagRef[]
 }) {
-  // #216: re-read every minute so a card whose job vanished flips to the failed state without a reload.
+  // #216: the clock moves on every minute, so a card whose job is stuck past 15 minutes flips to the failed state.
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 60_000)
@@ -118,6 +123,10 @@ export function GaleriClient({
   const [query, setQuery] = useState('')
   const [reloads, setReloads] = useState(0)
   const [items, setItems] = useState<Item[]>([])
+  // #287: per photo, whether a tagImage job is still queued (from /api/media/ai-status); unknown until the first poll.
+  const [jobs, setJobs] = useState<Record<number, boolean>>({})
+  const [ready, setReady] = useState<number[]>([])
+  const [announcement, setAnnouncement] = useState('')
   const [hasMore, setHasMore] = useState(false)
   const [counts, setCounts] = useState<Record<PhotoFilter, number> | null>(null)
   const [loading, setLoading] = useState(false)
@@ -200,6 +209,39 @@ export function GaleriClient({
         // The pill numbers are a hint; the next view change reads them again.
       })
   }, [])
+
+  // #287: the cards still waiting for the AI; polling runs only while there is one.
+  const busyIds = items.filter((m) => mediaBadge(m, now, aiEnabled, jobs[m.id]).tone === 'busy').map((m) => m.id).join(',')
+  useEffect(() => {
+    if (!busyIds) return
+    let live = true
+    const poll = async () => {
+      if (document.visibilityState !== 'visible') return
+      try {
+        const { docs } = await api<{ docs: (Item & { jobQueued: boolean })[] }>(`/api/media/ai-status?ids=${busyIds}`)
+        if (!live) return
+        setJobs((j) => ({ ...j, ...Object.fromEntries(docs.map((d) => [d.id, d.jobQueued])) }))
+        setItems((list) => list.map((m) => docs.find((d) => d.id === m.id) ?? m))
+        const done = docs.filter((d) => mediaBadge(d, Date.now(), aiEnabled, d.jobQueued).tone === 'wait')
+        if (!done.length) return
+        const ids = done.map((d) => d.id)
+        setReady((r) => [...r, ...ids])
+        setTimeout(() => setReady((r) => r.filter((id) => !ids.includes(id))), READY_FLASH_MS)
+        setAnnouncement(`${done.map(nameOf).join(', ')}: yapay zekâ önerisi hazır, onayınızı bekliyor.`)
+      } catch {
+        // Offline for a moment: the next tick tries again.
+      }
+    }
+    // Right away too: a new upload's job is committed by now, and this request kicks the job runner (see the endpoint).
+    void poll()
+    const timer = setInterval(poll, POLL_MS)
+    document.addEventListener('visibilitychange', poll)
+    return () => {
+      live = false
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', poll)
+    }
+  }, [busyIds, aiEnabled])
 
   /** "Daha fazla göster": the next page, minus what is already on screen (see mediaWhere `exclude`). */
   async function showMore() {
@@ -288,6 +330,7 @@ export function GaleriClient({
     setCardError((errs) => ({ ...errs, [id]: '' }))
     try {
       await api('/api/ai/tag-media', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) })
+      setJobs((j) => ({ ...j, [id]: true }))
       await refresh(id)
     } catch (e) {
       setCardError((errs) => ({ ...errs, [id]: (e as Error).message }))
@@ -396,7 +439,6 @@ export function GaleriClient({
       dragFrom.current = null
     },
   })
-  const nameOf = (m: Item) => m.title || m.filename || `Görsel ${m.id}`
   const filtered = view.filter !== 'all' || !!view.category || !!view.q
   const emptyText = view.q
     ? `“${view.q}” için fotoğraf bulunamadı.`
@@ -507,6 +549,11 @@ export function GaleriClient({
         )}
       </section>
 
+      {/* #287: one region for every card that turns ready, so a screen reader hears it once. */}
+      <p className="galeri__sr" role="status" aria-live="polite">
+        {announcement}
+      </p>
+
       {loadError && <p className="galeri__error">{loadError}</p>}
 
       {sortCat ? (
@@ -523,7 +570,7 @@ export function GaleriClient({
           <ol className="galeri__sortlist">
             {sortItems.map((m, i) => {
               const label = nameOf(m)
-              const badge = mediaBadge(m, now, aiEnabled)
+              const badge = mediaBadge(m, now, aiEnabled, jobs[m.id])
               const src = m.sizes?.w320?.url || m.url || ''
               const last = sortItems.length - 1
               return (
@@ -635,12 +682,12 @@ export function GaleriClient({
           )}
           <ol className="galeri__grid">
             {items.map((m) => {
-              const badge = mediaBadge(m, now, aiEnabled)
+              const badge = mediaBadge(m, now, aiEnabled, jobs[m.id])
               const src = m.sizes?.w640?.url || m.url || ''
               const label = nameOf(m)
               const cat = typeof m.category === 'number' ? m.category : m.category?.id
               return (
-                <li key={m.id} className="galeri__card" data-id={m.id}>
+                <li key={m.id} className="galeri__card" data-id={m.id} data-ready={ready.includes(m.id) || undefined}>
                   <button
                     type="button"
                     className="galeri__thumb"
@@ -697,7 +744,7 @@ export function GaleriClient({
 
                   {/* #284: one primary action; the rest sit under "Daha fazla". No Sil here: it comes with #286. */}
                   <div className="galeri__actions">
-                    {aiStalled(m, now, aiEnabled) && (
+                    {aiStalled(m, now, aiEnabled, jobs[m.id]) && (
                       <button type="button" className="galeri__btn" disabled={busy === m.id} onClick={() => void retryAi(m.id)}>
                         {busy === m.id ? 'Sıraya alınıyor…' : 'Tekrar dene'}
                       </button>

@@ -21,12 +21,13 @@ type AiState = { status?: MediaStatus | null; aiSuggestion?: unknown; alt?: stri
 
 /**
  * #216: a pending photo with nothing to review (no suggestion, no alt text) whose tagImage job failed (aiFailure, written
- * by the job) or is gone (the row is deleted on completion, so only the clock can tell): shows "AI önerisi alınamadı"
- * and the retry button instead of waiting forever.
+ * by the job) or is gone: shows "Hazırlanamadı" and the retry button instead of waiting forever. #287: `jobQueued` is
+ * whether a tagImage job row is still queued or running (a success deletes the row); when nobody asked, only the clock
+ * can tell. A photo untouched for 15 minutes is stuck even with a job row left (its process died).
  */
-export function aiStalled(doc: AiState, nowMs: number, aiEnabled: boolean): boolean {
+export function aiStalled(doc: AiState, nowMs: number, aiEnabled: boolean, jobQueued?: boolean): boolean {
   if (!aiEnabled || doc.status === 'approved' || doc.status === 'hidden' || doc.aiSuggestion || doc.alt?.trim()) return false
-  if (doc.aiFailure) return true
+  if (doc.aiFailure || jobQueued === false) return true
   const touched = doc.updatedAt ? Date.parse(doc.updatedAt) : NaN
   return nowMs - touched >= AI_STALL_MS
 }
@@ -35,13 +36,13 @@ export function aiStalled(doc: AiState, nowMs: number, aiEnabled: boolean): bool
  * Status badge shown on each Fotoğraflar card, worded as in the Kolay Panel state table (surface brief). A pending image
  * is "ready to review" once it has an AI suggestion or alt text.
  */
-export function mediaBadge(doc: AiState, nowMs: number, aiEnabled: boolean): { tone: BadgeTone; label: string } {
+export function mediaBadge(doc: AiState, nowMs: number, aiEnabled: boolean, jobQueued?: boolean): { tone: BadgeTone; label: string } {
   if (doc.status === 'approved') return { tone: 'ok', label: 'Sitede' }
   if (doc.status === 'hidden') return { tone: 'muted', label: 'Gizli' }
   if (doc.aiSuggestion || doc.alt?.trim()) return { tone: 'wait', label: 'Onayınızı bekliyor' }
   // AI is off (setting or no key): no job is coming, so neither "hazırlıyor" nor an error is true.
   if (!aiEnabled) return { tone: 'muted', label: 'Yapay zekâ kapalı' }
-  if (aiStalled(doc, nowMs, true)) return { tone: 'bad', label: 'Hazırlanamadı' }
+  if (aiStalled(doc, nowMs, true, jobQueued)) return { tone: 'bad', label: 'Hazırlanamadı' }
   return { tone: 'busy', label: 'Yapay zekâ hazırlıyor' }
 }
 
