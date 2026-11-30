@@ -29,7 +29,8 @@ export const GROUPS: Group[] = [
     table: 'categories_locales',
     parent: 'categories',
     doc: `search_norm(coalesce(l."name", '') || ' ' || coalesce(l."short_desc", ''))`,
-    visible: `p."_status" = 'published'`,
+    // Trash filter before LIMIT, so a trashed category never takes a result slot (#281).
+    visible: `p."_status" = 'published' AND p."deleted_at" IS NULL`,
   },
   {
     collection: 'media',
@@ -54,7 +55,7 @@ export const GROUPS: Group[] = [
     visible: `p."_status" = 'published'`,
     select: { title: true, excerpt: true, slug: true },
   },
-  { collection: 'tags', table: 'tags_locales', parent: 'tags', doc: `search_norm(coalesce(l."name", ''))`, visible: 'true' },
+  { collection: 'tags', table: 'tags_locales', parent: 'tags', doc: `search_norm(coalesce(l."name", ''))`, visible: `p."deleted_at" IS NULL` },
 ]
 
 /**
