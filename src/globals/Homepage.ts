@@ -1,6 +1,7 @@
 import type { Block, GlobalConfig } from 'payload'
 
 import { hiddenFromEditor, isStaff } from '@/access'
+import { editorPublishesDefaultLocaleOnly } from '@/access/publish'
 import { revalidateGlobal } from '@/hooks/revalidate'
 import { MAX_SLIDES } from '@/lib/home/slides'
 
@@ -97,7 +98,7 @@ export const Homepage: GlobalConfig = {
   hooks: {
     // Sections are shared rows with per-language text. Payload merges a one-language publish row by row by POSITION,
     // so after a reorder the other languages' headings would land on the wrong sections: always publish every language.
-    beforeOperation: [({ args, operation }) => (operation === 'update' ? { ...args, publishSpecificLocale: undefined } : args)],
+    beforeOperation: [({ args, operation }) => (operation === 'update' ? { ...args, publishSpecificLocale: undefined } : args), editorPublishesDefaultLocaleOnly],
     afterChange: [revalidateGlobal('homepage')],
   },
   access: { read: () => true, update: isStaff },

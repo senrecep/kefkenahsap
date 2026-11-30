@@ -72,6 +72,8 @@ test.describe('project edit form', () => {
 
         // An AI draft must not go live with a Turkish edit: the main button names the language it publishes.
         await expect(page.locator('#action-save')).toHaveText('Yayınla: TR')
+        // #265: only the admin has the menu with "Tüm dilleri yayınla"; on another language the editor has no publish button.
+        await expect(page.locator('.btn--withPopup #action-save')).toHaveCount(who === 'admin' ? 1 : 0)
 
         // Order in the main column: title < Diller < AI ile çevir < tabs; not in the sidebar.
         const [title, status, translate, tabs] = await Promise.all(
@@ -106,6 +108,10 @@ test.describe('project edit form', () => {
           path: `docs/screens/admin-158-project-${who}-${width}.png`,
           fullPage: width === 390,
         })
+
+        await page.goto(`/admin/collections/projects/${projectId}?locale=en`)
+        await expect(page.locator('#action-save-draft')).toBeVisible()
+        await expect(page.locator('#action-save')).toHaveCount(who === 'admin' ? 1 : 0)
       })
     }
   }
