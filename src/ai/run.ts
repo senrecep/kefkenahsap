@@ -98,7 +98,9 @@ export async function runStructured<S extends z.ZodType>(args: Args<S>): Promise
       const usage = NoObjectGeneratedError.isInstance(err) ? err.usage : undefined
       const costUsd = usage ? estimateCost(usage.inputTokens ?? 0, usage.outputTokens ?? 0) : estimateCost(estimateInputTokens(args), 0)
       // Repair pass: an almost-valid answer is already paid for; fixing it beats paying the next model for the same work.
-      const repaired = NoObjectGeneratedError.isInstance(err) && err.text ? repairJson(err.text, args.schema) : undefined
+      // Never for finishReason "length": a token-limit cut means content may be missing, so the next model is asked.
+      const repaired =
+        NoObjectGeneratedError.isInstance(err) && err.text && err.finishReason !== 'length' ? repairJson(err.text, args.schema) : undefined
       if (repaired && Result.isSuccess(repaired)) {
         attempts.push({ model: id, ok: true, repaired: true, costUsd })
         return Result.success({ output: repaired.value, model: id, costUsd: total(attempts), inputTokens: usage?.inputTokens, outputTokens: usage?.outputTokens, attempts })

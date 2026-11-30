@@ -5,7 +5,8 @@ import type { z } from 'zod'
 
 /**
  * Best-effort fix of a model's almost-JSON (decision 53, PLAN §8 repair pass): drops code fences and text around the
- * value, trailing commas, and closes a cut-off answer (open string, dangling comma or key, open brackets).
+ * value, trailing commas, and closes missing brackets (dangling comma or key, open brackets). A value cut off inside a
+ * string is partial content, not a missing bracket, so it is left unparseable and the chain moves on.
  */
 function closeJson(text: string): string {
   const start = text.search(/[{[]/)
@@ -31,7 +32,7 @@ function closeJson(text: string): string {
     }
     out += ch
   }
-  if (inString) out = (escaped ? out.slice(0, -1) : out) + '"'
+  if (inString) return text
   // Cut off after a key or a comma: drop the dangling part so the closed value parses.
   out = out.replace(/,?\s*"(?:[^"\\]|\\.)*"\s*:\s*$/, '').replace(/,\s*$/, '')
   return out + stack.reverse().join('')

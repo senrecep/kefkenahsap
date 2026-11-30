@@ -20,6 +20,10 @@ const reply = (text: string, cost?: number) =>
       ...(cost !== undefined ? { providerMetadata: { openrouter: { usage: { cost } } } } : {}),
     } as never,
   })
+const truncated = (text: string) =>
+  new MockLanguageModelV4({
+    doGenerate: { content: [{ type: 'text', text }], finishReason: { unified: 'length', raw: 'length' }, usage, warnings: [] } as never,
+  })
 const failing = (status: number) =>
   new MockLanguageModelV4({
     doGenerate: async () => {
@@ -107,6 +111,17 @@ describe('runStructured repair pass (#270)', () => {
 
   it('an unrepairable answer still moves on to the next model', async () => {
     const models: Record<string, MockLanguageModelV4> = { a: reply('{"title" "x"}'), b: reply('{"title":"ok"}') }
+    const r = await runStructured({ ...base, chain: ['a', 'b'], getModel: (id) => models[id]! })
+    expect(Result.isSuccess(r) && r.value.model).toBe('b')
+    expect(Result.isSuccess(r) && r.value.attempts.map((a) => [a.model, a.ok, a.repaired])).toEqual([
+      ['a', false, undefined],
+      ['b', true, undefined],
+    ])
+  })
+
+  it('never repairs an answer cut off by the token limit: the next model is asked', async () => {
+    // Structurally repairable (only the closing brace is missing), but finishReason "length" means content may be missing too.
+    const models: Record<string, MockLanguageModelV4> = { a: truncated('{"title":"Iroko deck"'), b: reply('{"title":"ok"}') }
     const r = await runStructured({ ...base, chain: ['a', 'b'], getModel: (id) => models[id]! })
     expect(Result.isSuccess(r) && r.value.model).toBe('b')
     expect(Result.isSuccess(r) && r.value.attempts.map((a) => [a.model, a.ok, a.repaired])).toEqual([
