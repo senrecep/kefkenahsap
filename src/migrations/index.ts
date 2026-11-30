@@ -31,6 +31,7 @@ import * as migration_20261018_143027_ai_failure from './20261018_143027_ai_fail
 import * as migration_20261019_092522_google_review from './20261019_092522_google_review';
 import * as migration_20261021_113137_outgoing_emails from './20261021_113137_outgoing_emails';
 import * as migration_20261021_121236_email_templates from './20261021_121236_email_templates';
+import * as migration_20261130_171013_media_trash from './20261130_171013_media_trash';
 import * as migration_20261130_172652_ai_budget_reservation from './20261130_172652_ai_budget_reservation';
 
 export const migrations = [
@@ -198,6 +199,11 @@ export const migrations = [
     up: migration_20261021_121236_email_templates.up,
     down: migration_20261021_121236_email_templates.down,
     name: '20261021_121236_email_templates',
+  },
+  {
+    up: migration_20261130_171013_media_trash.up,
+    down: migration_20261130_171013_media_trash.down,
+    name: '20261130_171013_media_trash',
   },
   {
     up: migration_20261130_172652_ai_budget_reservation.up,

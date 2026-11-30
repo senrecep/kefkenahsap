@@ -14,7 +14,7 @@ import { publicError } from '@/lib/http/public-error'
 import { Result } from 'tsentials/result'
 import { SystemDateTimeProvider } from 'tsentials/time'
 
-import { approvedOrStaff, isStaff, roleOf } from '@/access'
+import { approvedOrStaff, isAdmin, isStaff, roleOf } from '@/access'
 import { isFakeAi } from '@/ai/models'
 import { routing } from '@/i18n/routing'
 import { changedFields, type I18nSync } from '@/lib/media/i18nSync'
@@ -26,8 +26,11 @@ import { changeIsPublic, checkPublishable, type MediaStatus } from '@/lib/media/
 import { SEO_RENAME_QUEUE, isSeoNamed, needsSeoRename, stemOf } from '@/lib/media/seoName'
 import { approvalTags, type TagRef } from '@/lib/media/taxonomy'
 import { applyWatermark, isStampable } from '@/lib/media/watermark'
+import { trashTimestamp } from '@/lib/trash/time'
 import { revalidateAfterChangeIf, revalidateAfterDelete } from '@/hooks/revalidate'
 import { mediaDownloadEndpoint } from '@/endpoints/mediaDownload'
+import { mediaReplaceHeroEndpoint, mediaWhereUsedEndpoint } from '@/endpoints/mediaWhereUsed'
+import { isHomeHeroPhoto } from '@/lib/home/heroSwap'
 
 // WebP only: sources are already WebP; AVIF would double storage and encode time (PLAN §3.3).
 // 480: 2-column phone grids render ~184 CSS px, which at DPR 1.75–2.6 needs 322–480 px; without it they fetched 640 (#116).
@@ -209,12 +212,32 @@ const publishGate: CollectionBeforeChangeHook = async ({ data, req, originalDoc,
   else if (req.locale === 'tr') trAlt = data.alt ?? originalDoc?.alt
   if (trAlt === undefined && operation === 'update' && originalDoc?.id) {
     // No `req` here: Payload would switch req.locale to 'tr' and the rest of this write would land in the Turkish row.
-    const tr = await req.payload.findByID({ collection: 'media', id: originalDoc.id, locale: 'tr', depth: 0 })
+    // trash: a restore (RestoreButton sends no ?locale) reads a photo that is still in the trash.
+    const tr = await req.payload.findByID({ collection: 'media', id: originalDoc.id, locale: 'tr', depth: 0, trash: true })
     trAlt = tr.alt
   }
   const r = checkPublishable({ status, alt: { tr: trAlt ?? '' } })
   if (Result.isFailure(r)) throw publicError(r.errors[0]!.description, 'alt')
   return data
+}
+
+/**
+ * Decisions 70/91 (#278): the homepage hero photo (image/mobileImage of the published or the latest draft homepage) is
+ * never trashed; a new one is picked first (POST /api/media/:id/replace-hero). Slides may go: the hero skips them.
+ */
+const keepHeroPhoto: CollectionBeforeChangeHook = async ({ data, originalDoc, req }) => {
+  if (!data.deletedAt || originalDoc?.deletedAt || typeof originalDoc?.id !== 'number') return data
+  // No `req`: Payload would switch req.locale (see publishGate).
+  const isHero = await isHomeHeroPhoto(req.payload, originalDoc.id)
+  if (!isHero.ok) throw new APIError(isHero.errors[0]!.description, 500, null, true)
+  if (isHero.value) throw publicError('Önce yeni ana sayfa fotoğrafı seçin.', 'deletedAt')
+  return data
+}
+
+/** #277: the purge clock starts at the server time, never a client-sent (possibly backdated) one (src/lib/trash/time.ts). */
+const serverTrashTime: CollectionBeforeChangeHook = ({ data, operation, originalDoc }) => {
+  const deletedAt = trashTimestamp({ operation, sent: data.deletedAt, previous: originalDoc?.deletedAt, clock: SystemDateTimeProvider })
+  return deletedAt === undefined ? data : { ...data, deletedAt }
 }
 
 /** #183: a photo becoming approved gets the existing tags its AI suggestion names, in the same write (add-only). */
@@ -312,6 +335,8 @@ const queueTranslation: CollectionAfterChangeHook = async ({ doc, req }) => {
 
 export const Media: CollectionConfig = {
   slug: 'media',
+  // #277: delete = to the trash for 7 days (decision 69); the purgeTrash job (#280) deletes for good.
+  trash: true,
   labels: { singular: 'Görsel', plural: 'Görseller' },
   admin: {
     useAsTitle: 'title',
@@ -321,12 +346,13 @@ export const Media: CollectionConfig = {
     pagination: { defaultLimit: 50 },
   },
   defaultSort: '-createdAt',
-  endpoints: [mediaDownloadEndpoint],
-  access: { read: approvedOrStaff, create: isStaff, update: isStaff, delete: isStaff },
+  endpoints: [mediaDownloadEndpoint, mediaWhereUsedEndpoint, mediaReplaceHeroEndpoint],
+  // Payload asks delete access with the trash PATCH's data: staff may trash, only the admin deletes for good (decision 86).
+  access: { read: approvedOrStaff, create: isStaff, update: isStaff, delete: (args) => (args.data?.deletedAt ? isStaff(args) : isAdmin(args)) },
   hooks: {
     beforeOperation: [stampUpload],
     afterOperation: [sendCdnPurge],
-    beforeChange: [truthfulWatermark, placeholder, publishGate, attachSuggestedTags, trackTranslations],
+    beforeChange: [keepHeroPhoto, serverTrashTime, truthfulWatermark, placeholder, publishGate, attachSuggestedTags, trackTranslations],
     afterChange: [cacheNewFiles, purgeReplacedFile, revalidateAfterChangeIf(changeIsPublic, 'media', 'categories', 'projects'), queueAiSuggestion, queueTranslation, queueSeoRename],
     afterDelete: [revalidateAfterDelete('media', 'categories', 'projects'), purgeDeletedFile],
   },
