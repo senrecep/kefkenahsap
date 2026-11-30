@@ -906,6 +906,7 @@
   border-end-start-radius: 0;
   border-end-end-radius: 0;
   padding-block-end: max(24px, env(safe-area-inset-bottom));
+  --galeri-sheet-from: 0 24px;
 }
 
 @media (min-width: 1024px) {
@@ -916,6 +917,12 @@
     margin-block: 0;
     margin-inline: auto 0;
     border-radius: 0;
+    /* The side sheet slides in from the inline end. */
+    --galeri-sheet-from: 24px 0;
+  }
+
+  .galeri-sheet:dir(rtl) {
+    --galeri-sheet-from: -24px 0;
   }
 }
 
@@ -927,7 +934,7 @@
 
 @keyframes galeri-sheet-in {
   from {
-    transform: translateY(24px);
+    translate: var(--galeri-sheet-from);
     opacity: 0;
   }
 }

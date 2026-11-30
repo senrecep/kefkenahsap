@@ -15,6 +15,7 @@ const categoryName = `E2E Düzenle ${run}`
 const otherCategory = `E2E Düzenle B ${run}`
 const tagName = `E2E Etiket ${run}`
 let photoId: number
+let suggestedId: number
 let categoryIds: number[] = []
 let tagId: number
 let projectId: number
@@ -45,13 +46,30 @@ test.describe('Fotoğraflar düzenleme paneli ve Görseller yönlendirmesi (#289
         file: { data, mimetype: 'image/jpeg', name: `duzenle-${run}.jpg`, size: data.length },
       })
     ).id
+    // A pending photo already carrying the tag its AI suggestion names (#183 attaches such tags on approval).
+    suggestedId = (
+      await payload.create({
+        collection: 'media',
+        locale: 'tr',
+        context: { skipAi: true },
+        data: {
+          title: `Öneri ${run}`,
+          alt: `Öneri ${run} için tarif`,
+          status: 'pending',
+          category: categoryIds[0],
+          tags: [tagId],
+          aiSuggestion: { promptVersion: 'tagImage@4', model: 'fake/model', at: '2026-10-17T09:00:00.000Z', tags: { type: [tagName], wood: [], setting: [], finish: [], stage: [] }, confidence: 0.9, categoryAgrees: true },
+        },
+        file: { data, mimetype: 'image/jpeg', name: `oneri-${run}.jpg`, size: data.length },
+      })
+    ).id
   })
 
   test.afterAll(async () => {
     const payload = await getPayload({ config })
     await payload.delete({ collection: 'projects', id: projectId }).catch(() => null)
     await payload.delete({ collection: 'guides', id: guideId }).catch(() => null)
-    await payload.delete({ collection: 'media', where: { or: [{ id: { equals: photoId } }, { filename: { in: uploaded } }] }, trash: true }).catch(() => null)
+    await payload.delete({ collection: 'media', where: { or: [{ id: { in: [photoId, suggestedId] } }, { filename: { in: uploaded } }] }, trash: true }).catch(() => null)
     await payload.delete({ collection: 'tags', id: tagId }).catch(() => null)
     await payload.delete({ collection: 'categories', where: { id: { in: categoryIds } } }).catch(() => null)
     await payload.delete({ collection: 'users', where: { email: { in: [owner.email, user.email] } } })
@@ -108,6 +126,22 @@ test.describe('Fotoğraflar düzenleme paneli ve Görseller yönlendirmesi (#289
     await expect(panel.getByLabel(tagName)).toBeChecked()
     await page.keyboard.press('Escape')
     await expect(panel).toHaveCount(0)
+    await page.context().close()
+  })
+
+  test('editor: a suggested tag he unticks stays off when he saves and approves at once', async ({ browser }) => {
+    const payload = await getPayload({ config })
+    const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage()
+    await login({ page, user })
+    await page.goto('/admin/galeri')
+    await page.getByRole('combobox', { name: 'Kategori', exact: true }).selectOption({ label: categoryName })
+    await page.getByRole('button', { name: new RegExp(`^Öneri ${run}, .*: düzenle$`) }).click()
+    const panel = page.getByRole('dialog', { name: 'Fotoğrafı düzenle' })
+    await panel.getByRole('group', { name: 'Ürün türü' }).getByLabel(tagName).uncheck()
+    await panel.getByRole('button', { name: 'Kaydet ve onayla' }).click()
+    await expect(panel).toHaveCount(0)
+    const saved = await payload.findByID({ collection: 'media', id: suggestedId, locale: 'tr', depth: 0 })
+    expect([saved.status, saved.tags]).toEqual(['approved', []])
     await page.context().close()
   })
 

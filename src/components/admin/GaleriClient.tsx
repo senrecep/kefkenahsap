@@ -859,7 +859,11 @@ export function GaleriClient({
               error={cardError[editingItem.id]}
               onClose={() => closeEditor(editingItem.id)}
               onSave={async (data) => {
-                if (await patch(editingItem.id, data)) closeEditor(editingItem.id)
+                // Approving attaches the AI's suggested tags (#183): tags the editor set go in a second write, so one he unticked stays off.
+                const { tags, ...rest } = data
+                const split = tags !== undefined && data.status === 'approved'
+                const ok = split ? (await patch(editingItem.id, rest)) && (await patch(editingItem.id, { tags })) : await patch(editingItem.id, data)
+                if (ok) closeEditor(editingItem.id)
               }}
               onLocalesDone={() => void refresh(editingItem.id)}
             />
