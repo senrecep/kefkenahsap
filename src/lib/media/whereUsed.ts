@@ -78,6 +78,9 @@ export function loadWhereUsed(payload: Payload, mediaId: number): ResultAsync<Me
       if (category) uses.push({ collection: 'categories', id: category.id, title: category.name ?? '', field: 'media.category' })
       return uses
     },
-    (e) => Err.unexpected('Media.WhereUsedFailed', String((e as Error)?.message ?? e)),
+    (e) => {
+      payload.logger.error({ err: e, mediaId }, 'where used failed')
+      return Err.unexpected('Media.WhereUsedFailed', 'Fotoğrafın kullanıldığı yerler okunamadı.')
+    },
   ).andThen((uses) => (uses ? Result.success(uses) : Result.failure(Err.notFound('Media.NotFound', 'Fotoğraf bulunamadı; silinmiş olabilir.'))))
 }

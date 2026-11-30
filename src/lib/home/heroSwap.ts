@@ -14,8 +14,14 @@ const tr = routing.defaultLocale
 const home = (payload: Payload, draft: boolean) => payload.findGlobal({ slug: 'homepage', locale: tr, draft, depth: 0 })
 
 /** Decision 70/91: the photo is the hero image/mobileImage of the published homepage or of its latest draft. */
-export const isHomeHeroPhoto = async (payload: Payload, mediaId: number) =>
-  (await Promise.all([home(payload, false), home(payload, true)])).some((h) => heroPhotoIds(h.layout as unknown as Layout).includes(mediaId))
+export const isHomeHeroPhoto = (payload: Payload, mediaId: number): ResultAsync<boolean> =>
+  ResultAsync.try(
+    () => Promise.all([home(payload, false), home(payload, true)]),
+    (e) => {
+      payload.logger.error({ err: e, mediaId }, 'hero photo check failed')
+      return Err.unexpected('Hero.ReadFailed', 'Ana sayfa fotoğrafı okunamadı.')
+    },
+  ).map((homes) => homes.some((h) => heroPhotoIds(h.layout as unknown as Layout).includes(mediaId)))
 
 /**
  * The publish re-validates every slide (approved only, not in the trash), even ones it does not change; a slide trashed

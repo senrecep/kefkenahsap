@@ -52,3 +52,19 @@ describe('whereUsedIn', () => {
     ])
   })
 })
+
+describe('loadWhereUsed', () => {
+  it('logs a read failure and returns Media.WhereUsedFailed without the raw message', async () => {
+    const { loadWhereUsed } = await import('./whereUsed')
+    const logged: unknown[] = []
+    const boom = new Error('db down')
+    const payload = { findByID: async () => { throw boom }, logger: { error: (...a: unknown[]) => logged.push(a) } }
+    const r = await loadWhereUsed(payload as never, 7)
+    expect(r.ok).toBe(false)
+    if (!r.ok) {
+      expect(r.errors[0]!.code).toBe('Media.WhereUsedFailed')
+      expect(r.errors[0]!.description).not.toContain('db down')
+    }
+    expect(logged).toEqual([[{ err: boom, mediaId: 7 }, 'where used failed']])
+  })
+})

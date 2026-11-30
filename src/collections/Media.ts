@@ -228,7 +228,9 @@ const publishGate: CollectionBeforeChangeHook = async ({ data, req, originalDoc,
 const keepHeroPhoto: CollectionBeforeChangeHook = async ({ data, originalDoc, req }) => {
   if (!data.deletedAt || originalDoc?.deletedAt || typeof originalDoc?.id !== 'number') return data
   // No `req`: Payload would switch req.locale (see publishGate).
-  if (await isHomeHeroPhoto(req.payload, originalDoc.id)) throw publicError('Önce yeni ana sayfa fotoğrafı seçin.', 'deletedAt')
+  const isHero = await isHomeHeroPhoto(req.payload, originalDoc.id)
+  if (!isHero.ok) throw new APIError(isHero.errors[0]!.description, 500, null, true)
+  if (isHero.value) throw publicError('Önce yeni ana sayfa fotoğrafı seçin.', 'deletedAt')
   return data
 }
 
