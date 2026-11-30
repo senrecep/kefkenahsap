@@ -10,6 +10,7 @@ import { siteFacts } from '@/ai/draft/draft'
 import { positiveId } from '@/ai/guard'
 import type { CategoryRunInput, CategoryRunOutput } from '@/ai/wizard/category'
 import { claimFlags } from '@/ai/wizard/guide'
+import { siteConverters } from '@/components/richtext/converters'
 import { routing } from '@/i18n/routing'
 import { hasRichText } from '@/lib/category/category'
 import { RunWatcher, SaveDraft, StartForm } from './kolay/KategoriMetniClient'
@@ -114,7 +115,7 @@ export async function KategoriMetniView({ initPageResult, params, searchParams }
         <article className="kp-wizard__preview" aria-label="Önizleme">
           <h2>{category?.name ?? input?.topic}</h2>
           <p className="kp-wizard__short">{output.shortDesc}</p>
-          <RichText data={output.body as SerializedEditorState} disableContainer />
+          <RichText data={output.body as SerializedEditorState} converters={siteConverters(lang)} disableContainer />
           <h2>Sık sorulan sorular</h2>
           <dl className="kp-wizard__faq">
             {output.faq.map((f, i) => (
