@@ -162,7 +162,8 @@ export async function confirmAgentAction(a: { req: PayloadRequest; id: number; c
   }
   const rules = await recheck(payload, checked.value)
   if (!rules.ok) {
-    await leavePending(payload, a.id, 'rejected', now, { error: rules.errors[0]!.code })
+    // Only a broken rule closes the card; a failed read (e.g. Hero.ReadFailed) leaves it pending so a retry can work.
+    if (rules.errors[0]!.type === 'Conflict') await leavePending(payload, a.id, 'rejected', now, { error: rules.errors[0]!.code })
     return rules
   }
   const claimed = await leavePending(payload, a.id, 'executed', now, null, sql`AND "user_id" = ${userId} AND "expires_at" > ${now.toISOString()}`)

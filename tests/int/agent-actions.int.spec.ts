@@ -212,6 +212,20 @@ describe('POST /api/ai/agent/confirm', () => {
     expect(await trashedAt(m)).toBeNull()
   })
 
+  it('a failed homepage read at confirm leaves the card pending, so the retry the message invites works', async () => {
+    const m = await photo()
+    const { id } = await open('editor', 'trashDocs', { collection: 'media', ids: [m] })
+    const real = payload.findGlobal.bind(payload)
+    const spy = vi.spyOn(payload, 'findGlobal').mockImplementation(((args: { slug: string }) =>
+      args.slug === 'homepage' ? Promise.reject(new Error('db down')) : real(args as never)) as never)
+    const r = await confirm('editor', id).finally(() => spy.mockRestore())
+    expect(r.status).toBe(500)
+    expect((await action(id)).status).toBe('pending')
+    expect(await trashedAt(m)).toBeNull()
+    expect((await confirm('editor', id)).status).toBe(200)
+    expect(await trashedAt(m)).not.toBeNull()
+  })
+
   it('a card whose args changed after it was shown is refused and nothing runs', async () => {
     const [m, other] = [await photo(), await photo()]
     const { id } = await open('editor', 'trashDocs', { collection: 'media', ids: [m] })
