@@ -895,6 +895,118 @@
   min-block-size: 56px;
 }
 
+/* #289: the photo's edit panel. The same native <dialog>, as a bottom sheet on phones and a side sheet from the inline end
+   on desktop (surface brief §2 "Single photo"). */
+.galeri-sheet {
+  inline-size: 100%;
+  max-inline-size: 100%;
+  max-block-size: 90dvh;
+  margin-block: auto 0;
+  margin-inline: 0;
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+  padding-block-end: max(24px, env(safe-area-inset-bottom));
+}
+
+@media (min-width: 1024px) {
+  .galeri-sheet {
+    inline-size: 520px;
+    block-size: 100dvh;
+    max-block-size: 100dvh;
+    margin-block: 0;
+    margin-inline: auto 0;
+    border-radius: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .galeri-sheet[open] {
+    animation: galeri-sheet-in 200ms ease-out;
+  }
+}
+
+@keyframes galeri-sheet-in {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+
+.galeri-sheet__img {
+  display: block;
+  inline-size: 100%;
+  max-block-size: 320px;
+  border-radius: var(--kp-radius);
+  object-fit: contain;
+  background: var(--kp-mist);
+}
+
+.galeri-sheet__group {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.galeri-sheet__group > legend,
+.galeri-sheet__tags > legend {
+  padding: 0;
+  margin-block-end: 6px;
+  font-weight: 600;
+}
+
+.galeri-sheet__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.galeri-sheet__tags > legend {
+  inline-size: 100%;
+  font-size: 16px;
+  color: var(--kp-ink-soft);
+}
+
+.galeri-sheet__choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-block-size: var(--galeri-tap);
+  padding-inline: 14px;
+  border: 2px solid var(--theme-elevation-150);
+  border-radius: var(--kp-radius);
+  cursor: pointer;
+}
+
+.galeri-sheet__choice:has(input:checked) {
+  border-color: var(--galeri-action);
+  background: var(--kp-mist);
+}
+
+.galeri-sheet__choice:has(input:focus-visible) {
+  outline: 3px solid var(--galeri-action);
+  outline-offset: 2px;
+}
+
+.galeri-sheet__choice input {
+  inline-size: 20px;
+  block-size: 20px;
+  margin: 0;
+  accent-color: var(--galeri-action);
+}
+
+.galeri-sheet__advanced {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--galeri-tap);
+  font-weight: 600;
+  color: var(--theme-text);
+}
+
 /* The undo toast lives in Payload's toaster (outside .galeri): its "Geri al" is a 48px button (surface brief §3). */
 .galeri-toast__undo {
   min-block-size: 48px;

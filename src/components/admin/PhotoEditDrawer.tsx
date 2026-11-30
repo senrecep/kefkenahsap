@@ -1,0 +1,182 @@
+'use client'
+
+import { useState } from 'react'
+
+import type { Media } from '@/payload-types'
+import { tagGroups } from '@/lib/media/galeri'
+import type { I18nSync } from '@/lib/media/i18nSync'
+import type { TagRef } from '@/lib/media/taxonomy'
+import { MediaLocalesSync } from './ai/MediaLocalesSync'
+import { Dialog } from './PhotoTrashDialogs'
+
+type Option = { id: number; name: string }
+type Status = NonNullable<Media['status']>
+export type PhotoEdit = Pick<Media, 'title' | 'alt' | 'caption' | 'category' | 'project' | 'tags'> & { status: Status }
+export type EditablePhoto = Pick<Media, 'id' | 'status' | 'title' | 'alt' | 'caption' | 'category' | 'project' | 'tags' | 'i18nSync' | 'url' | 'sizes'>
+
+const idOf = (v: number | { id: number } | null | undefined) => (v == null ? undefined : typeof v === 'number' ? v : v.id)
+// The Kolay Panel state table's words for the three statuses.
+const STATUSES: [Status, string][] = [
+  ['pending', 'Onay bekliyor'],
+  ['approved', 'Sitede'],
+  ['hidden', 'Gizli'],
+]
+
+/**
+ * #289 (decision 68): the photo's edit panel inside Fotoğraflar, so the editor never needs Payload's Görseller form.
+ * A side sheet on desktop, a bottom sheet on phones (galeri.css). The other languages' state and "Diğer dillere yeniden
+ * çevir" live here too (#203). Only the admin gets "Gelişmiş düzenle", Payload's full form.
+ */
+export function PhotoEditDrawer({
+  item,
+  name,
+  categories,
+  projects,
+  tags,
+  isAdmin,
+  busy,
+  error,
+  onSave,
+  onClose,
+  onLocalesDone,
+}: {
+  item: EditablePhoto
+  name: string
+  categories: Option[]
+  projects: Option[]
+  tags: TagRef[]
+  isAdmin: boolean
+  busy: boolean
+  error?: string
+  onSave: (data: PhotoEdit) => Promise<void>
+  onClose: () => void
+  onLocalesDone: () => void
+}) {
+  const initial = {
+    title: item.title ?? '',
+    alt: item.alt ?? '',
+    caption: item.caption ?? '',
+    category: idOf(item.category),
+    project: idOf(item.project),
+    tags: (item.tags ?? []).map((t) => idOf(t)!),
+    status: item.status ?? 'pending',
+  }
+  const [form, setForm] = useState(initial)
+  const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => setForm((f) => ({ ...f, [key]: value }))
+  const dirty = JSON.stringify(form) !== JSON.stringify(initial)
+  const save = (status: Status) => void onSave({ ...form, status, category: form.category ?? null, project: form.project ?? null })
+  const src = item.sizes?.w640?.url || item.url || ''
+
+  return (
+    <Dialog heading="Fotoğrafı düzenle" busy={busy} onClose={onClose} className="galeri-dialog galeri-sheet">
+      {src && <img className="galeri-sheet__img" src={src} alt={name} decoding="async" />}
+      <form
+        className="galeri__editor"
+        onSubmit={(e) => {
+          e.preventDefault()
+          save(form.status)
+        }}
+      >
+        <label className="galeri__field">
+          <span>Başlık</span>
+          {/* showModal() puts the focus here, the dialog's first field. */}
+          <input value={form.title} onChange={(e) => set('title', e.target.value)} />
+        </label>
+        <label className="galeri__field">
+          <span>Tarif (fotoğrafta ne görünüyor?)</span>
+          <textarea value={form.alt} maxLength={125} rows={3} onChange={(e) => set('alt', e.target.value)} />
+          <small>Görme engelliler ve Google için. {form.alt.length} / 125</small>
+        </label>
+        <label className="galeri__field">
+          <span>Açıklama</span>
+          <textarea value={form.caption} rows={3} onChange={(e) => set('caption', e.target.value)} />
+        </label>
+        <label className="galeri__field">
+          <span>Kategori</span>
+          <select value={form.category ?? ''} onChange={(e) => set('category', e.target.value ? Number(e.target.value) : undefined)}>
+            <option value="">Kategorisiz</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="galeri__field">
+          <span>Proje</span>
+          <select value={form.project ?? ''} onChange={(e) => set('project', e.target.value ? Number(e.target.value) : undefined)}>
+            <option value="">Proje yok</option>
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <fieldset className="galeri-sheet__group">
+          <legend>Etiketler</legend>
+          {tagGroups(tags).map((g) => (
+            <fieldset key={g.axis} className="galeri-sheet__tags">
+              <legend>{g.label}</legend>
+              {g.tags.map((t) => (
+                <label key={t.id} className="galeri-sheet__choice">
+                  <input
+                    type="checkbox"
+                    checked={form.tags.includes(t.id)}
+                    onChange={(e) => set('tags', e.target.checked ? [...form.tags, t.id] : form.tags.filter((x) => x !== t.id))}
+                  />
+                  {t.name}
+                </label>
+              ))}
+            </fieldset>
+          ))}
+        </fieldset>
+        <fieldset className="galeri-sheet__group galeri-sheet__tags">
+          <legend>Durum</legend>
+          {STATUSES.map(([value, label]) => (
+            <label key={value} className="galeri-sheet__choice">
+              <input type="radio" name="status" value={value} checked={form.status === value} onChange={() => set('status', value)} />
+              {label}
+            </label>
+          ))}
+        </fieldset>
+
+        <div className="galeri__langs">
+          <MediaLocalesSync
+            id={item.id}
+            sync={item.i18nSync as I18nSync | null}
+            // Translating now would use the saved Turkish text, not the one in the form.
+            blocked={dirty ? 'Önce metni kaydedin ya da vazgeçin.' : null}
+            buttonClassName="galeri__btn"
+            statusClassName="galeri__langs-status"
+            onDone={onLocalesDone}
+          />
+        </div>
+
+        {error && (
+          <p className="galeri__error" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="galeri-dialog__buttons">
+          {form.status !== 'approved' && (
+            <button type="button" className="galeri__btn galeri__btn--primary" disabled={busy} onClick={() => save('approved')}>
+              Kaydet ve onayla
+            </button>
+          )}
+          <button type="submit" className={form.status === 'approved' ? 'galeri__btn galeri__btn--primary' : 'galeri__btn'} disabled={busy}>
+            {busy ? 'Kaydediliyor…' : 'Kaydet'}
+          </button>
+          <button type="button" className="galeri__btn" disabled={busy} onClick={onClose}>
+            Vazgeç
+          </button>
+        </div>
+        {isAdmin && (
+          <a className="galeri-sheet__advanced" href={`/admin/collections/media/${item.id}`}>
+            Gelişmiş düzenle
+          </a>
+        )}
+      </form>
+    </Dialog>
+  )
+}

@@ -177,3 +177,21 @@ export function localesStatus(sync: I18nSync | null | undefined): { tone: BadgeT
   const label = parts.filter(([l]) => l.length).map(([l, text]) => `${text}: ${l.join(', ')}`).join(' · ')
   return label ? { tone: 'wait', label } : { tone: 'ok', label: 'Diller: güncel' }
 }
+
+// The Tags collection's axis order and labels (src/collections/Tags.ts), shortened for the panel.
+const AXIS_LABELS: [string, string][] = [
+  ['type', 'Ürün türü'],
+  ['wood', 'Ahşap türü'],
+  ['setting', 'Mekan'],
+  ['finish', 'Renk / finish'],
+  ['stage', 'Aşama'],
+]
+
+/** #289: the edit panel's tag checkboxes, under their axis; names sorted the Turkish way, empty axes left out. */
+export function tagGroups(tags: readonly TagRef[]): { axis: string; label: string; tags: TagRef[] }[] {
+  return AXIS_LABELS.map(([axis, label]) => ({
+    axis,
+    label,
+    tags: tags.filter((t) => t.axis === axis).sort((a, b) => a.name.localeCompare(b.name, 'tr')),
+  })).filter((g) => g.tags.length > 0)
+}
