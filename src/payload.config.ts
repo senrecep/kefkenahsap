@@ -50,6 +50,8 @@ const dirname = path.dirname(filename)
 export default buildConfig({
   admin: {
     user: Users.slug,
+    // #273: Kolay Panel is always light (surface brief); hides the theme switch and ignores a stored dark choice.
+    theme: 'light',
     dateFormat: 'd MMMM yyyy HH:mm',
     // #27: installable admin. Manifest is static (public/admin.webmanifest, scope /admin); no service worker (see PR).
     meta: {
@@ -68,6 +70,7 @@ export default buildConfig({
       graphics: { Logo: '/components/admin/Brand#Logo', Icon: '/components/admin/Brand#Icon' },
       beforeDashboard: ['/components/admin/EditorHome#EditorHome'],
       beforeNavLinks: ['/components/admin/GaleriNavLink#GaleriNavLink'],
+      header: ['/components/admin/kolay/TabBar#TabBar'],
       views: {
         galeri: { Component: '/components/admin/GaleriView#GaleriView', path: '/galeri' },
       },

@@ -1,0 +1,64 @@
+import { expect, test } from '@playwright/test'
+import { getPayload } from 'payload'
+
+import config from '../../src/payload.config.js'
+import { login } from '../helpers/login'
+
+// #273: the editor's phone bottom bar (surface brief §1) and the always-light theme.
+const run = Date.now()
+const editor = { email: `shell-ed-${run}@local.test`, password: `shell-${run}`, name: 'E2E Shell', role: 'editor' as const }
+const admin = { email: `shell-ad-${run}@local.test`, password: `shell-${run}`, name: 'E2E Shell Admin', role: 'admin' as const }
+
+test.describe('admin Kolay shell', () => {
+  test.beforeAll(async () => {
+    const payload = await getPayload({ config })
+    for (const data of [editor, admin]) await payload.create({ collection: 'users', data })
+  })
+
+  test.afterAll(async () => {
+    const payload = await getPayload({ config })
+    await payload.delete({ collection: 'users', where: { email: { in: [editor.email, admin.email] } } })
+  })
+
+  test('editor on a phone: four tabs, Ekle opens three rows, targets ≥56px, light under a dark device', async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 360, height: 740 }, colorScheme: 'dark' })
+    const page = await context.newPage()
+    await login({ page, user: editor })
+    expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe('light')
+
+    const bar = page.getByRole('navigation', { name: 'Ana menü' })
+    await expect(bar).toBeVisible()
+    await expect(bar.locator('.kp-tabbar__cell')).toHaveText(['Ana sayfa', 'Fotoğraflar', 'Ekle', 'Talepler'])
+    await expect(bar.getByRole('link', { name: 'Ana sayfa' })).toHaveAttribute('aria-current', 'page')
+    for (const box of await bar.locator('.kp-tabbar__cell').evaluateAll((els) => els.map((e) => e.getBoundingClientRect())))
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(56)
+    // The bar never covers the end of the page.
+    const last = await page.evaluate(() => document.scrollingElement!.scrollHeight)
+    await page.mouse.wheel(0, last)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+
+    await bar.getByRole('button', { name: 'Ekle' }).click()
+    const sheet = page.getByRole('dialog', { name: 'Ne eklemek istiyorsunuz?' })
+    await expect(sheet.getByRole('link')).toHaveText(['Fotoğraf ekle', 'Yeni proje', 'Yeni yazı'])
+    await page.keyboard.press('Escape')
+    await expect(sheet).toBeHidden()
+
+    await bar.getByRole('link', { name: 'Fotoğraflar' }).click()
+    await page.waitForURL('**/admin/galeri')
+    await expect(bar.getByRole('link', { name: 'Fotoğraflar' })).toHaveAttribute('aria-current', 'page')
+    await context.close()
+  })
+
+  test('editor on a desktop and the admin anywhere: no bar', async ({ browser }) => {
+    for (const [user, width] of [
+      [editor, 1280],
+      [admin, 360],
+    ] as const) {
+      const context = await browser.newContext({ viewport: { width, height: 800 } })
+      const page = await context.newPage()
+      await login({ page, user })
+      await expect(page.locator('.kp-tabbar')).toBeHidden()
+      await context.close()
+    }
+  })
+})
