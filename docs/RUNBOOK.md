@@ -33,11 +33,48 @@ Production Dokploy holds the compose as a raw copy (image `kefkenahsap-app:${SIT
 
 ## Deploys
 
-PRs to `main` run CI (`test` = typecheck, lint, generated files, unit + integration; `e2e` in 2 shards). A push to `main` (the merge) runs only the `deploy` job: it builds the image, pushes it to GHCR and calls Dokploy `compose.deploy` with the `production` environment's `DOKPLOY_API_KEY` secret and `DOKPLOY_COMPOSE_ID` variable. Deploys queue and never overlap. The dev environment and the `development` branch are retired (2026-10-19).
+PRs to `main` run CI (`test` = typecheck, lint, generated files, unit + integration; `e2e` in 2 shards). A push to `main` (the merge) runs only the `deploy` job: it builds the image, takes a DB dump when the deploy carries a migration (below), pushes it to GHCR and calls Dokploy `compose.deploy` with the `production` environment's `DOKPLOY_API_KEY` secret and `DOKPLOY_COMPOSE_ID` variable. Deploys queue and never overlap. The dev environment and the `development` branch are retired (2026-10-19).
 
 **Recommended branch protection on `main` (owner, Settings → Branches):** require status checks `test`, `e2e (1)`, `e2e (2)`, and enable "Require branches to be up to date before merging" (the merge itself does not re-run tests, so a stale branch would deploy untested). Optionally require a PR review.
 
 Lighthouse CI runs weekly (Mondays) and on demand against production: `.github/workflows/lighthouse.yml`, report in the run's artifacts.
+
+### Pre-deploy dump (decision 91, #263)
+
+Migrations run when the app boots (`prodMigrations`), so a merge that adds one changes the prod schema with no human in between. The `deploy` job therefore takes a DB dump first, **only when the deploy carries a change under `src/migrations/`**, and stops when the dump fails.
+
+- Which deploys: `scripts/ops/predeploy-dump-needed.sh` diffs `src/migrations/` between the revision of the current GHCR `:production` image (label `org.opencontainers.image.revision`) and the merged commit. A deploy stopped by the gate leaves `:production` on the old image, so the next deploy still sees that migration. Unknown revision = dump. The step log says `skipped, no change under src/migrations/ since <sha>` or `needed, migrations changed since <sha>:` plus the files.
+- How: Dokploy `POST /api/schedule.runManually` with the existing `DOKPLOY_API_KEY`. Dokploy runs the schedule's command with `docker exec` in `kefken-backup`, waits for it and answers 500 when it exits non-zero (checked in Dokploy's source, `schedule.runManually` → `runCommand`, 2026-11-30; not yet proven on our Dokploy). No SSH key from CI to the server.
+- Order in the job: build → push `:<sha>` → dump → push `:production` → `compose.deploy`. `:production` is pushed only after the dump, because compose pulls it (`pull_policy: always`) and migrates on boot.
+- Result: `/var/lib/kefken-backups/production/pre-deploy-YYYYmmdd-HHMMSS.dump` (temp name + `pg_restore -l` check like the nightly dump). It stays local, is not uploaded to R2, and is deleted after 30 days by the next pre-deploy dump. The nightly prune never touches it.
+- Failure: the job ends red with `Pre-deploy dump failed; deploy stopped`; the site keeps running the old image. Dokploy → production → `app` → Schedules → "pre-deploy dump" → logs has the `pg_dump` error. Fix it, then re-run the failed job (Actions → Re-run jobs). `DOKPLOY_PREDEPLOY_SCHEDULE_ID` unset counts as a failure for a migration deploy.
+
+**One-time setup (owner):**
+1. Dokploy → project `kefkenahsap` / `production` → compose `app` → Schedules → Create: name `pre-deploy dump`, type Compose, service `kefken-backup`, shell `sh`, any cron expression with the schedule **disabled** (it only runs when CI asks), command = the whole content of `scripts/ops/predeploy-dump.sh`. When that file changes, paste it again.
+2. Run it once from the Dokploy UI and check its log ends with `wrote /backups/pre-deploy-….dump (…)`.
+3. Copy the schedule id (Dokploy API `schedule.list`, or the URL) into the repo variable `DOKPLOY_PREDEPLOY_SCHEDULE_ID` (Settings → Environments → production → Variables).
+4. Prove the stop once: temporarily change the schedule command to `exit 1`, merge a PR with a migration (or re-run its deploy job), see the job stop before `Push the environment tag`, put the command back, re-run the job. Paste both logs into #263.
+
+### Migration rehearsal
+
+A migration that changes data (backfill, move, delete) is rehearsed on a copy of the latest prod dump before its PR merges; the row-count output goes into the PR (PR template).
+
+```bash
+docker exec <project>-kefken-backup-1 rclone cat r2:kefkenahsap-backups/production/<newest kefken-*.dump> > /tmp/prod.dump   # on the server
+scp senrecep:/tmp/prod.dump ~/kefken-prod.dump && ssh senrecep rm /tmp/prod.dump    # personal data: never into the repo
+docker compose --profile local up -d postgres
+bun scripts/ops/rehearse-migration.ts ~/kefken-prod.dump    # restore into kefken_restore_test, bun run migrate, counts before/after
+rm ~/kefken-prod.dump
+```
+
+It refuses any target but the scratch DB `kefken_restore_test` (`REHEARSE_DATABASE_URL`, container `PG_CONTAINER`, defaults: local compose) and drops it at the end (`--keep` keeps it). Tables marked `DOWN` or `GONE` lost rows: explain each in the PR or fix the migration.
+
+### Rollback after a migration deploy
+
+Migrations are additive (PLAN §15.3), so the old image usually runs on the new schema.
+1. **Code only** (data fine, the new release misbehaves): `docker pull ghcr.io/senrecep/kefkenahsap-app:<previous sha>`, re-tag it as `:production`, push, and redeploy in Dokploy (CI runner section). The previous sha is the "deployed revision" line in the failed deploy's log. The schema stays migrated; the old code ignores the new columns.
+2. **Data damaged** (the migration broke or lost rows): roll the image back as in 1, then restore the pre-deploy dump written by that deploy (`F=$(ls -1t /var/lib/kefken-backups/production/pre-deploy-*.dump | head -1)`) with the Restore steps under Backups (rehearse into the scratch DB first). Writes made between the dump and the restore are lost: check `leads` in the live DB first and re-enter them by hand.
+3. Fix forward in a new PR (a new migration); never edit a migration that already ran in prod.
 
 ### Development environment (retired 2026-10-19; kept as history)
 
