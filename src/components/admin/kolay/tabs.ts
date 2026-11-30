@@ -4,29 +4,34 @@ export type TabKey = 'home' | 'photos' | 'add' | 'assistant' | 'leads'
 export type SheetItem = { label: string; href: string }
 export type ShellTab = { key: TabKey; label: string; href: string | null; items: SheetItem[] }
 
-const ADMIN = '/admin'
-const firstView = (views: readonly string[], candidates: string[]) => candidates.find((v) => views.includes(v))
+export type AdminViews = Record<string, { path?: string } | undefined>
+
+/** The route of the first registered view among `keys`, under the admin route. */
+const viewHref = (views: AdminViews, keys: string[], admin: string) => {
+  const path = keys.map((k) => views[k]?.path).find(Boolean)
+  return path ? `${admin}${path}` : undefined
+}
 
 /**
  * The editor's phone bottom bar (surface brief §1): Ana sayfa · Fotoğraflar · (+) Ekle · Asistan · Talepler.
  * A tab whose admin view is not registered yet is left out, so later issues only register the view.
- * `views` are the keys of `admin.components.views`. The admin keeps the full Payload nav and gets no bar.
+ * `views` is `admin.components.views`, `admin` is `routes.admin`. The admin role keeps the full Payload nav and gets no bar.
  */
-export function shellTabs(user: unknown, views: readonly string[]): ShellTab[] {
+export function shellTabs(user: unknown, views: AdminViews, admin = '/admin'): ShellTab[] {
   if (roleOf(user) !== 'editor') return []
-  const photos = firstView(views, ['fotograflar', 'galeri'])
-  const assistant = firstView(views, ['asistan'])
+  const photos = viewHref(views, ['fotograflar', 'galeri'], admin)
+  const assistant = viewHref(views, ['asistan'], admin)
   const items: SheetItem[] = [
-    ...(photos ? [{ label: 'Fotoğraf ekle', href: `${ADMIN}/${photos}` }] : []),
-    { label: 'Yeni proje', href: `${ADMIN}/collections/projects/create` },
-    { label: 'Yeni yazı', href: `${ADMIN}/collections/guides/create` },
+    ...(photos ? [{ label: 'Fotoğraf ekle', href: photos }] : []),
+    { label: 'Yeni proje', href: `${admin}/collections/projects/create` },
+    { label: 'Yeni yazı', href: `${admin}/collections/guides/create` },
   ]
   const tabs: (ShellTab | false)[] = [
-    { key: 'home', label: 'Ana sayfa', href: ADMIN, items: [] },
-    !!photos && { key: 'photos', label: 'Fotoğraflar', href: `${ADMIN}/${photos}`, items: [] },
+    { key: 'home', label: 'Ana sayfa', href: admin, items: [] },
+    !!photos && { key: 'photos', label: 'Fotoğraflar', href: photos, items: [] },
     { key: 'add', label: 'Ekle', href: null, items },
-    !!assistant && { key: 'assistant', label: 'Asistan', href: `${ADMIN}/${assistant}`, items: [] },
-    { key: 'leads', label: 'Talepler', href: `${ADMIN}/collections/leads`, items: [] },
+    !!assistant && { key: 'assistant', label: 'Asistan', href: assistant, items: [] },
+    { key: 'leads', label: 'Talepler', href: `${admin}/collections/leads`, items: [] },
   ]
   return tabs.filter((t): t is ShellTab => t !== false)
 }

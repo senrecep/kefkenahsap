@@ -75,6 +75,11 @@
 :focus-visible {
   outline: var(--accessibility-outline);
   outline-offset: var(--accessibility-outline-offset);
+}
+
+/* The white halo only on links and buttons: inputs keep Payload's own focus and validation shadows. */
+a:focus-visible,
+button:focus-visible {
   box-shadow: 0 0 0 2px var(--kp-white);
 }
 

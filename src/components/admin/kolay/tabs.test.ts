@@ -5,7 +5,7 @@ import { activeTab, shellTabs } from './tabs'
 const editor = { role: 'editor' }
 const admin = { role: 'admin' }
 // Today's admin: the Galeri view exists, no Fotoğraflar or Asistan view yet.
-const today = ['galeri']
+const today = { galeri: { path: '/galeri' } }
 
 describe('shellTabs (phone bottom bar, brief §1)', () => {
   it('gives an editor the tabs whose routes exist, in the brief order, and hides Asistan until its view lands', () => {
@@ -18,15 +18,21 @@ describe('shellTabs (phone bottom bar, brief §1)', () => {
   })
 
   it('shows Asistan in the fourth cell once an asistan view is registered', () => {
-    expect(shellTabs(editor, [...today, 'asistan']).map((t) => t.label)).toEqual(['Ana sayfa', 'Fotoğraflar', 'Ekle', 'Asistan', 'Talepler'])
+    expect(shellTabs(editor, { ...today, asistan: { path: '/asistan' } }).map((t) => t.label)).toEqual(['Ana sayfa', 'Fotoğraflar', 'Ekle', 'Asistan', 'Talepler'])
   })
 
   it('prefers the Fotoğraflar view over Galeri when both exist', () => {
-    expect(shellTabs(editor, ['galeri', 'fotograflar']).find((t) => t.key === 'photos')?.href).toBe('/admin/fotograflar')
+    expect(shellTabs(editor, { ...today, fotograflar: { path: '/fotograflar' } }).find((t) => t.key === 'photos')?.href).toBe('/admin/fotograflar')
+  })
+
+  it("links to each view's own path under the configured admin route", () => {
+    const tabs = shellTabs(editor, { fotograflar: { path: '/fotolar' } }, '/yonetim')
+    expect(tabs.map((t) => t.href)).toEqual(['/yonetim', '/yonetim/fotolar', null, '/yonetim/collections/leads'])
+    expect(tabs.find((t) => t.key === 'add')?.items[1].href).toBe('/yonetim/collections/projects/create')
   })
 
   it('drops Fotoğraflar and the photo row of Ekle when no photo view exists', () => {
-    const tabs = shellTabs(editor, [])
+    const tabs = shellTabs(editor, {})
     expect(tabs.map((t) => t.key)).toEqual(['home', 'add', 'leads'])
     expect(tabs.find((t) => t.key === 'add')?.items.map((i) => i.label)).toEqual(['Yeni proje', 'Yeni yazı'])
   })
