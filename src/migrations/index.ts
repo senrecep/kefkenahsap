@@ -32,6 +32,9 @@ import * as migration_20261019_092522_google_review from './20261019_092522_goog
 import * as migration_20261021_113137_outgoing_emails from './20261021_113137_outgoing_emails';
 import * as migration_20261021_121236_email_templates from './20261021_121236_email_templates';
 import * as migration_20261130_171013_media_trash from './20261130_171013_media_trash';
+import * as migration_20261130_172652_ai_budget_reservation from './20261130_172652_ai_budget_reservation';
+import * as migration_20261130_214554_ai_runs from './20261130_214554_ai_runs';
+import * as migration_20261130_222754_draft_project from './20261130_222754_draft_project';
 
 export const migrations = [
   {
@@ -202,6 +205,21 @@ export const migrations = [
   {
     up: migration_20261130_171013_media_trash.up,
     down: migration_20261130_171013_media_trash.down,
-    name: '20261130_171013_media_trash'
+    name: '20261130_171013_media_trash',
+  },
+  {
+    up: migration_20261130_172652_ai_budget_reservation.up,
+    down: migration_20261130_172652_ai_budget_reservation.down,
+    name: '20261130_172652_ai_budget_reservation',
+  },
+  {
+    up: migration_20261130_214554_ai_runs.up,
+    down: migration_20261130_214554_ai_runs.down,
+    name: '20261130_214554_ai_runs',
+  },
+  {
+    up: migration_20261130_222754_draft_project.up,
+    down: migration_20261130_222754_draft_project.down,
+    name: '20261130_222754_draft_project'
   },
 ];

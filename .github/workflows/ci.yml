@@ -187,13 +187,22 @@ jobs:
       IMAGE: ghcr.io/senrecep/kefkenahsap-app
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the pre-deploy dump gate diffs src/migrations/ against the deployed revision
       # Plain docker login instead of a third-party action: this job's token can write packages (#316).
       - name: Log in to GHCR
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      # The revision of the image Dokploy runs now. :<SITE_ENV> only advances past the dump gate below, so a deploy
+      # stopped by the gate is still diffed from the last revision that passed it. Unknown = empty = dump (fail closed).
+      - name: Find the deployed revision
+        run: |
+          rev=$(docker pull -q "$IMAGE:$SITE_ENV" >/dev/null 2>&1 && docker inspect -f '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$IMAGE:$SITE_ENV" || true)
+          echo "deployed revision: ${rev:-unknown}"
+          echo "DEPLOYED_SHA=$rev" >> "$GITHUB_ENV"
       # Only NEXT_PUBLIC_* values and SITE_ENV go in as build args: the GHCR package is public, so no secret may be baked in.
-      - name: Build and push app image
+      - name: Build app image, push the sha tag
         env:
           PUB_SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL }}
           PUB_GA_ID: ${{ vars.NEXT_PUBLIC_GA_ID }}
@@ -212,7 +221,35 @@ jobs:
             --build-arg NEXT_PUBLIC_TURNSTILE_SITE_KEY="$PUB_TURNSTILE" \
             .
           docker push "$IMAGE:${{ github.sha }}"
-          docker push "$IMAGE:$SITE_ENV"
+      # Decision 91 (#263): a deploy that carries a migration first takes a DB dump on the server; no dump, no deploy.
+      # Runs before :<SITE_ENV> is pushed: compose pulls that tag (pull_policy: always) and migrates on boot, so a
+      # failed gate must leave it on the old image. Dokploy runs the "pre-deploy dump" schedule (scripts/ops/predeploy-dump.sh)
+      # synchronously and answers non-2xx when it fails. RUNBOOK: Deploys → Pre-deploy dump.
+      - name: Pre-deploy dump (migration deploys only)
+        env:
+          DOKPLOY_URL: ${{ secrets.DOKPLOY_URL }}
+          DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
+          SCHEDULE_ID: ${{ vars.DOKPLOY_PREDEPLOY_SCHEDULE_ID }}
+        run: |
+          # Only exit 1 means "no migration"; any other failure of the check counts as "dump".
+          rc=0; sh scripts/ops/predeploy-dump-needed.sh "$DEPLOYED_SHA" "$GITHUB_SHA" || rc=$?
+          [ "$rc" = 1 ] && exit 0
+          if [ -z "$DOKPLOY_API_KEY" ] || [ -z "$SCHEDULE_ID" ]; then
+            echo "::error::Migration deploy but the pre-deploy dump is not configured (DOKPLOY_PREDEPLOY_SCHEDULE_ID); deploy stopped"
+            exit 1
+          fi
+          if ! out=$(curl -sS --fail-with-body --max-time 900 -X POST "$DOKPLOY_URL/api/schedule.runManually" \
+            -H "x-api-key: $DOKPLOY_API_KEY" -H 'Content-Type: application/json' \
+            -d "{\"scheduleId\":\"$SCHEDULE_ID\"}"); then
+            echo "$out"
+            echo "::error::Pre-deploy dump failed; deploy stopped (decision 91). Dokploy → schedule log has the pg_dump output."
+            exit 1
+          fi
+          echo "$out"
+          case "$out" in *'"status":"error"'*) echo "::error::Pre-deploy dump reported an error; deploy stopped"; exit 1 ;; esac
+          echo "pre-deploy dump taken for ${GITHUB_SHA}"
+      - name: Push the environment tag
+        run: docker push "$IMAGE:$SITE_ENV"
       - name: Trigger Dokploy deploy
         env:
           DOKPLOY_URL: ${{ secrets.DOKPLOY_URL }}

@@ -11,7 +11,7 @@ export const isDraftable = (c: string): c is DraftCollection => Object.hasOwn(DR
 /** The rich text field the draft writes; it must be empty (a person's text is never overwritten). */
 export const DRAFT_BODY: Record<DraftCollection, 'body' | 'story'> = { guides: 'body', projects: 'story' }
 
-const MAX_NOTES = 40
+export const MAX_NOTES = 40
 export const MAX_NOTES_CHARS = 4000
 const MAX_CHARS = MAX_NOTES_CHARS
 

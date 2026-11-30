@@ -1,0 +1,82 @@
+// AI sihirbaz işleri (#296): pure rules for an `ai-runs` record, kept apart from Payload.
+import { Err } from 'tsentials/errors'
+import { Result } from 'tsentials/result'
+
+import { positiveId } from '@/ai/guard'
+import { MAX_NOTES, MAX_NOTES_CHARS } from '@/ai/draft/draft'
+import type { WizardGuide } from '@/ai/prompts/wizardGuide'
+
+/** #296: the wizard job's own queue, so a run never waits behind a bulk of photo jobs (src/jobs/kick.ts JOB_QUEUES). */
+export const WIZARD_QUEUE = 'ai-wizard'
+
+export type GuideRunInput = { topic: string; notes: string[]; mediaIds: number[] }
+
+const MAX_TOPIC = 200
+export const MAX_WIZARD_PHOTOS = 24
+
+/** POST /api/ai/runs body for a guide: a topic, optional notes (one per line, dictation is fine) and optional photo ids. */
+export function parseGuideRunInput(body: unknown): Result<GuideRunInput> {
+  const b = (body ?? {}) as { topic?: unknown; notes?: unknown; mediaIds?: unknown }
+  const topic = typeof b.topic === 'string' ? b.topic.trim() : ''
+  if (!topic) return Result.failure(Err.validation('Wizard.TopicRequired', 'topic is empty'))
+  if (topic.length > MAX_TOPIC) return Result.failure(Err.validation('Wizard.TopicTooLong', `topic over ${MAX_TOPIC}`))
+  const raw = typeof b.notes === 'string' ? b.notes : ''
+  if (raw.length > MAX_NOTES_CHARS) return Result.failure(Err.validation('Draft.NotesTooLong', `notes over ${MAX_NOTES_CHARS}`))
+  const notes = raw
+    .split('\n')
+    .map((l) => l.replace(/^\s*[-*•]\s*/, '').trim())
+    .filter(Boolean)
+  if (notes.length > MAX_NOTES) return Result.failure(Err.validation('Draft.NotesTooLong', `notes over ${MAX_NOTES} lines`))
+  const ids = b.mediaIds === undefined ? [] : Array.isArray(b.mediaIds) ? b.mediaIds.map(positiveId) : [undefined]
+  if (ids.length > MAX_WIZARD_PHOTOS || ids.some((id) => id === undefined)) return Result.failure(Err.validation('Wizard.BadRequest', 'bad mediaIds'))
+  return Result.success({ topic, notes, mediaIds: ids as number[] })
+}
+
+/** `base`, or `base-2`, `base-3`… whichever is not taken yet (docs/PLAN.md §15.5: a taken slug must not fail the draft). */
+export function freeSlug(base: string, taken: ReadonlySet<string>): string {
+  if (!taken.has(base)) return base
+  let n = 2
+  while (taken.has(`${base}-${n}`)) n++
+  return `${base}-${n}`
+}
+
+const GENERAL = 'Yazı hazırlanamadı. Sihirbazı yeniden başlatın.'
+// Editor screens say "yapay zekâ", not "AI" (surface brief, copy rules); the budget sentence is the brief's own.
+const MESSAGES: Record<string, string> = {
+  'AI.BudgetExceeded': 'Bu ay için yapay zekâ bütçesi doldu. Fotoğraf yükleme ve elle düzenleme çalışmaya devam eder.',
+  'AI.BudgetInsufficient': 'Bu yazı aylık yapay zekâ bütçesinin kalanını aşabilir. Notları kısaltın ya da yöneticiden bütçeyi artırmasını isteyin.',
+  'AI.PaymentRequired': 'Yapay zekâ hizmetinin kredisi bitti. Yöneticiye haber verin.',
+  'AI.AllModelsFailed': 'Yapay zekâ şu an cevap vermedi. Biraz sonra sihirbazı yeniden başlatın.',
+  'AI.NoModels': 'Bu iş için model ayarlı değil. Yöneticiye haber verin.',
+  'Run.Stuck': 'Hazırlık yarıda kaldı (sunucu yeniden başladı). Sihirbazı yeniden başlatın.',
+}
+
+const PROJECT_MESSAGES: Record<string, string> = {
+  'AI.BudgetInsufficient': 'Bu proje aylık yapay zekâ bütçesinin kalanını aşabilir. Anlatımı kısaltın ya da yöneticiden bütçeyi artırmasını isteyin.',
+}
+
+/** The text a failed run shows the editor; the error's description goes to the log only. */
+export const runErrorMessage = (code: string, kind?: unknown) =>
+  kind === 'draftProject' ? (PROJECT_MESSAGES[code] ?? MESSAGES[code] ?? 'Proje hazırlanamadı. Sihirbazı yeniden başlatın.') : (MESSAGES[code] ?? GENERAL)
+
+/** The admin reads every run, an editor only their own (GET /api/ai/runs/:id answers 403 otherwise). */
+export function canReadRun(user: { id: number | string; role?: string } | null | undefined, run: { user?: number | { id: number } | null }): boolean {
+  if (!user?.role) return false
+  if (user.role === 'admin') return true
+  const owner = typeof run.user === 'object' && run.user ? run.user.id : run.user
+  return owner != null && owner === user.id
+}
+
+/** Guide create data from the model output, field by field: nothing else it returns (e.g. `_status`) gets through. */
+export function guideDraftData(output: WizardGuide, a: { slug: string; body: unknown }) {
+  return {
+    title: output.title,
+    slug: a.slug,
+    excerpt: output.excerpt,
+    body: a.body,
+    faq: output.faq.map(({ q, a }) => ({ q, a })),
+    seo: { title: output.seo.title, description: output.seo.description },
+    ...(output.coverMediaId !== null ? { cover: output.coverMediaId } : {}),
+    relatedCategories: output.relatedCategoryIds,
+  }
+}

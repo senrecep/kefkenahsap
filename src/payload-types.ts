@@ -81,6 +81,7 @@ export interface Config {
     'outgoing-emails': OutgoingEmail;
     'email-templates': EmailTemplate;
     'ai-usage': AiUsage;
+    'ai-runs': AiRun;
     redirects: Redirect;
     'payload-kv': PayloadKv;
     'payload-jobs': PayloadJob;
@@ -114,6 +115,7 @@ export interface Config {
     'outgoing-emails': OutgoingEmailsSelect<false> | OutgoingEmailsSelect<true>;
     'email-templates': EmailTemplatesSelect<false> | EmailTemplatesSelect<true>;
     'ai-usage': AiUsageSelect<false> | AiUsageSelect<true>;
+    'ai-runs': AiRunsSelect<false> | AiRunsSelect<true>;
     redirects: RedirectsSelect<false> | RedirectsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-jobs': PayloadJobsSelect<false> | PayloadJobsSelect<true>;
@@ -155,6 +157,8 @@ export interface Config {
       tagImage: TaskTagImage;
       translateMedia: TaskTranslateMedia;
       seoRename: TaskSeoRename;
+      wizardGuide: TaskWizardGuide;
+      draftProject: TaskDraftProject;
       inline: {
         input: unknown;
         output: unknown;
@@ -793,6 +797,46 @@ export interface AiUsage {
    */
   docRef?: string | null;
   error?: string | null;
+  state?: ('reserved' | 'settled') | null;
+  user?: (number | null) | User;
+  source?: ('button' | 'wizard' | 'agent' | 'job') | null;
+  conversationId?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "ai-runs".
+ */
+export interface AiRun {
+  id: number;
+  kind: 'wizardGuide' | 'draftProject';
+  status: 'queued' | 'running' | 'ready' | 'failed';
+  input?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  /**
+   * koleksiyon:id
+   */
+  resultRef?: string | null;
+  output?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  error?: string | null;
+  user?: (number | null) | User;
+  costUsd?: number | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -893,7 +937,8 @@ export interface PayloadJob {
     | {
         executedAt: string;
         completedAt: string;
-        taskSlug: 'inline' | 'purgeExpiredLeads' | 'tagImage' | 'translateMedia' | 'seoRename';
+        taskSlug:
+          'inline' | 'purgeExpiredLeads' | 'tagImage' | 'translateMedia' | 'seoRename' | 'wizardGuide' | 'draftProject';
         taskID: string;
         input?:
           | {
@@ -926,7 +971,9 @@ export interface PayloadJob {
         id?: string | null;
       }[]
     | null;
-  taskSlug?: ('inline' | 'purgeExpiredLeads' | 'tagImage' | 'translateMedia' | 'seoRename') | null;
+  taskSlug?:
+    | ('inline' | 'purgeExpiredLeads' | 'tagImage' | 'translateMedia' | 'seoRename' | 'wizardGuide' | 'draftProject')
+    | null;
   queue?: string | null;
   waitUntil?: string | null;
   processing?: boolean | null;
@@ -1008,6 +1055,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'ai-usage';
         value: number | AiUsage;
+      } | null)
+    | ({
+        relationTo: 'ai-runs';
+        value: number | AiRun;
       } | null)
     | ({
         relationTo: 'redirects';
@@ -1481,6 +1532,26 @@ export interface AiUsageSelect<T extends boolean = true> {
   outputTokens?: T;
   docRef?: T;
   error?: T;
+  state?: T;
+  user?: T;
+  source?: T;
+  conversationId?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "ai-runs_select".
+ */
+export interface AiRunsSelect<T extends boolean = true> {
+  kind?: T;
+  status?: T;
+  input?: T;
+  resultRef?: T;
+  output?: T;
+  error?: T;
+  user?: T;
+  costUsd?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -1847,6 +1918,8 @@ export interface AiSetting {
   translate?: string[] | null;
   draftGuide?: string[] | null;
   draftProjectStory?: string[] | null;
+  wizardGuide?: string[] | null;
+  draftProject?: string[] | null;
   glossary?:
     | {
         tr: string;
@@ -2095,6 +2168,8 @@ export interface AiSettingsSelect<T extends boolean = true> {
   translate?: T;
   draftGuide?: T;
   draftProjectStory?: T;
+  wizardGuide?: T;
+  draftProject?: T;
   glossary?:
     | T
     | {
@@ -2169,6 +2244,30 @@ export interface TaskSeoRename {
   input: {
     mediaId: string;
     force?: boolean | null;
+  };
+  output: {
+    result?: string | null;
+  };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskWizardGuide".
+ */
+export interface TaskWizardGuide {
+  input: {
+    runId: string;
+  };
+  output: {
+    result?: string | null;
+  };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskDraftProject".
+ */
+export interface TaskDraftProject {
+  input: {
+    runId: string;
   };
   output: {
     result?: string | null;

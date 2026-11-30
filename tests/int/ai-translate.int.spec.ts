@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { fakeCalls } from '@/ai/fake'
 import { aiGate } from '@/ai/guard'
+import { monthSpentUsd } from '@/ai/reserve'
 import { translateDocument } from '@/ai/translate/run'
 import { routing } from '@/i18n/routing'
 import { createRateLimiter } from '@/lib/leads/guard'
@@ -64,7 +65,7 @@ describe('translateDocument (#55)', () => {
     cleanup.push({ collection: 'guides', id: g.id })
     const settings = await payload.findGlobal({ slug: 'aiSettings' })
 
-    const r = await translateDocument({ payload, req, collection: 'guides', id: g.id, settings, remainingUsd: 1000 })
+    const r = await translateDocument({ payload, req, collection: 'guides', id: g.id, settings })
     // Every locale but the TR source is missing (EN, plus RU/DE/… as they are added).
     expect(Result.isSuccess(r) && r.value.locales).toEqual(routing.locales.filter((l) => l !== 'tr'))
 
@@ -101,7 +102,7 @@ describe('translateDocument (#55)', () => {
       await payload.update({ collection: 'guides', id: g.id, locale, data: { title: `Full ${locale} ${stamp}` } })
     }
     const calls = fakeCalls.length
-    const r = await translateDocument({ payload, req, collection: 'guides', id: g.id, settings: await payload.findGlobal({ slug: 'aiSettings' }), remainingUsd: 1000 })
+    const r = await translateDocument({ payload, req, collection: 'guides', id: g.id, settings: await payload.findGlobal({ slug: 'aiSettings' }) })
     expect(Result.isFailure(r) && r.errors[0]?.code).toBe('Translate.NothingMissing')
     expect(fakeCalls.length).toBe(calls)
   })
@@ -113,7 +114,7 @@ describe('translateDocument (#55)', () => {
       data: { name: `Kamelya ${stamp}`, shortDesc: 'Bahçe için kamelya.', priceGuide: { min: 100, note: 'Ölçüye göre değişir.' } },
     })
     cleanup.push({ collection: 'categories', id: c.id })
-    const r = await translateDocument({ payload, req, collection: 'categories', id: c.id, settings: await payload.findGlobal({ slug: 'aiSettings' }), remainingUsd: 1000 })
+    const r = await translateDocument({ payload, req, collection: 'categories', id: c.id, settings: await payload.findGlobal({ slug: 'aiSettings' }) })
     expect(Result.isSuccess(r)).toBe(true)
     const en = await payload.findByID({ collection: 'categories', id: c.id, locale: 'en', fallbackLocale: false, draft: true })
     expect(en.name).toBe(`[EN] Kamelya ${stamp}`)
@@ -133,7 +134,7 @@ describe('translateDocument refuses before any model call', () => {
     const p = await payload.create({ collection: 'pages', locale: 'tr', data: { title: `Uzun ${stamp}`, body: longBody(21) as never } })
     cleanup.push({ collection: 'pages', id: p.id })
     const calls = fakeCalls.length
-    const r = await translateDocument({ payload, req, collection: 'pages', id: p.id, settings: await payload.findGlobal({ slug: 'aiSettings' }), remainingUsd: 1000 })
+    const r = await translateDocument({ payload, req, collection: 'pages', id: p.id, settings: await payload.findGlobal({ slug: 'aiSettings' }) })
     expect(Result.isFailure(r) && r.errors[0]?.code).toBe('Translate.TooLong')
     expect(fakeCalls.length).toBe(calls)
   })
@@ -142,13 +143,33 @@ describe('translateDocument refuses before any model call', () => {
     const p = await payload.create({ collection: 'pages', locale: 'tr', data: { title: `Bütçe ${stamp}`, body: longBody(5) as never } })
     cleanup.push({ collection: 'pages', id: p.id })
     const calls = fakeCalls.length
-    const r = await translateDocument({ payload, req, collection: 'pages', id: p.id, settings: await payload.findGlobal({ slug: 'aiSettings' }), remainingUsd: 0.001 })
-    expect(Result.isFailure(r) && r.errors[0]?.code).toBe('AI.BudgetInsufficient')
-    expect(fakeCalls.length).toBe(calls)
+    // #268: 0.001 $ left this month; the press's worst case is far more, so it is refused before the model is called.
+    await payload.updateGlobal({ slug: 'aiSettings', data: { monthlyBudgetUsd: (await monthSpentUsd(payload, SystemDateTimeProvider)) + 0.001 } })
+    try {
+      const r = await translateDocument({ payload, req, collection: 'pages', id: p.id, settings: await payload.findGlobal({ slug: 'aiSettings' }) })
+      expect(Result.isFailure(r) && r.errors[0]?.code).toBe('AI.BudgetInsufficient')
+      expect(fakeCalls.length).toBe(calls)
+    } finally {
+      await payload.updateGlobal({ slug: 'aiSettings', data: { monthlyBudgetUsd: 1000 } })
+    }
+  })
+
+  it('a short title reserves for its own size, not the 32k cap: $0.50 left is enough', async () => {
+    const c = await payload.create({ collection: 'categories', locale: 'tr', data: { name: `Kısa ${stamp}` } })
+    cleanup.push({ collection: 'categories', id: c.id })
+    // Fake mode has no prices (flat 15 $/M output), chain of 2. A fixed 32000-token cap would reserve 2 × 32000 × 15e-6
+    // = 0.96 $; a ~20-char name into 4 locales caps output at 2000 + 30 tokens ≈ 0.061 $ for both models.
+    await payload.updateGlobal({ slug: 'aiSettings', data: { monthlyBudgetUsd: (await monthSpentUsd(payload, SystemDateTimeProvider)) + 0.5 } })
+    try {
+      const r = await translateDocument({ payload, req, collection: 'categories', id: c.id, settings: await payload.findGlobal({ slug: 'aiSettings' }) })
+      expect(Result.isSuccess(r)).toBe(true)
+    } finally {
+      await payload.updateGlobal({ slug: 'aiSettings', data: { monthlyBudgetUsd: 1000 } })
+    }
   })
 
   it('a record the user cannot see → Translate.NotFound', async () => {
-    const r = await translateDocument({ payload, req, collection: 'guides', id: 999_999_999, settings: await payload.findGlobal({ slug: 'aiSettings' }), remainingUsd: 1000 })
+    const r = await translateDocument({ payload, req, collection: 'guides', id: 999_999_999, settings: await payload.findGlobal({ slug: 'aiSettings' }) })
     expect(Result.isFailure(r) && r.errors[0]?.code).toBe('Translate.NotFound')
   })
 })
