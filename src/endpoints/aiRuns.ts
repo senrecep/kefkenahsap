@@ -2,6 +2,8 @@ import { addDataAndFileToRequest, type Endpoint } from 'payload'
 import { Err } from 'tsentials/errors'
 
 import { aiErrorResponse, aiGate, isJsonRequest, positiveId } from '@/ai/guard'
+import { parseProjectRunInput } from '@/ai/project/project'
+import { startProjectRun } from '@/ai/project/runProject'
 import { parseSaveInput } from '@/ai/wizard/review'
 import { saveGuideRun, startGuideRun } from '@/ai/wizard/runGuide'
 import { canReadRun, parseGuideRunInput, runErrorMessage } from '@/ai/wizard/runs'
@@ -13,6 +15,9 @@ const WIZARD_MESSAGES: Record<string, { status: number; message: string }> = {
   'Wizard.TopicRequired': { status: 400, message: 'Yazının konusunu birkaç kelimeyle yazın.' },
   'Wizard.TopicTooLong': { status: 400, message: 'Konu en çok 200 karakter olabilir. Ayrıntıları notlara yazın.' },
   'Wizard.BadRequest': { status: 400, message: 'Seçilen fotoğraflar okunamadı. Sayfayı yenileyip yeniden seçin.' },
+  'Wizard.NarrationRequired': { status: 400, message: 'İşi birkaç cümleyle anlatın.' },
+  'Wizard.NarrationTooLong': { status: 400, message: 'Anlatım en çok 4.000 karakter olabilir. Kısaltıp yeniden deneyin.' },
+  'Wizard.PhotosRequired': { status: 400, message: 'Projeye en az bir fotoğraf seçin.' },
   'Run.NotFound': { status: 404, message: 'Bu hazırlık bulunamadı.' },
   'Run.Forbidden': { status: 403, message: 'Bu hazırlığı yalnızca başlatan kişi görebilir.' },
   'Run.NotReady': { status: 409, message: 'Yazı hâlâ hazırlanıyor ya da hazırlanamadı. Hazır olunca kaydedebilirsiniz.' },
@@ -29,8 +34,9 @@ const respond = (err: { code: string; description: string }, log: (o: { code: st
 }
 
 /**
- * POST /api/ai/runs { kind: 'wizardGuide', topic, notes?, mediaIds? } (#296): records the run, queues its job, kicks the
- * runner and answers at once with the run id; the page polls GET /api/ai/runs/:id. Only these keys are read.
+ * POST /api/ai/runs { kind: 'wizardGuide', topic, notes?, mediaIds? } (#296) or { kind: 'draftProject', narration,
+ * mediaIds } (#299): records the run, queues its job, kicks the runner and answers at once with the run id; the page
+ * polls GET /api/ai/runs/:id. Only these keys are read.
  */
 export const aiRunStartEndpoint: Endpoint = {
   path: '/ai/runs',
@@ -42,11 +48,18 @@ export const aiRunStartEndpoint: Endpoint = {
     if (!gate.ok) return aiErrorResponse(gate.errors[0]!, log)
     await addDataAndFileToRequest(req)
     const body = (req.data ?? {}) as { kind?: unknown }
-    if (body.kind !== 'wizardGuide') return respond(Err.validation('Wizard.BadRequest', `kind=${String(body.kind)}`), log)
-    const input = parseGuideRunInput(body)
-    if (!input.ok) return respond(input.errors[0]!, log)
     // aiGate let only staff through, and staff are rows of the users collection.
-    const run = await startGuideRun(req.payload, { userId: req.user!.id as number, input: input.value })
+    const userId = req.user!.id as number
+    let run
+    if (body.kind === 'wizardGuide') {
+      const input = parseGuideRunInput(body)
+      if (!input.ok) return respond(input.errors[0]!, log)
+      run = await startGuideRun(req.payload, { userId, input: input.value })
+    } else if (body.kind === 'draftProject') {
+      const input = parseProjectRunInput(body)
+      if (!input.ok) return respond(input.errors[0]!, log)
+      run = await startProjectRun(req.payload, { userId, input: input.value })
+    } else return respond(Err.validation('Wizard.BadRequest', `kind=${String(body.kind)}`), log)
     if (!run.ok) return aiErrorResponse(run.errors[0]!, log)
     kickJobs()
     return Response.json({ id: run.value.id, status: 'queued' }, { status: 202 })
@@ -98,7 +111,7 @@ export const aiRunStatusEndpoint: Endpoint = {
       kind: run.kind,
       status: run.status,
       result: collection && docId ? { collection, id: Number(docId) } : null,
-      error: run.status === 'failed' ? (run.error ?? runErrorMessage('')) : null,
+      error: run.status === 'failed' ? (run.error ?? runErrorMessage('', run.kind)) : null,
       createdAt: run.createdAt,
       updatedAt: run.updatedAt,
     })

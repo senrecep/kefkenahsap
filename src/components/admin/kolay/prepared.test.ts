@@ -57,4 +57,10 @@ describe('preparedGroups (#296)', () => {
       '/panel/yeni-yazi?run=4',
     ])
   })
+
+  it('a project run (#299) is named as a project and opens its project form, never the guide wizard', () => {
+    const project = run(6, 'ready', 3, { kind: 'draftProject', input: { narration: "Beykoz'da iroko deck", mediaIds: [1] }, resultRef: 'projects:9' })
+    const [ready] = preparedGroups([project], { 'yeni-yazi': { path: '/yeni-yazi' } }, now)
+    expect(ready!.items[0]).toMatchObject({ topic: 'Fotoğraflardan proje', href: '/admin/collections/projects/9' })
+  })
 })

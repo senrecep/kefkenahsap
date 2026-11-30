@@ -27,6 +27,7 @@ export const AiSettings: GlobalConfig = {
     // Decision 89: the agent's own monthly cap, counted inside the monthly budget above.
     { name: 'agentMonthlyCapUsd', type: 'number', defaultValue: 10, min: 0, label: 'Asistanın aylık tavanı (USD); aylık bütçenin içinden, dolunca asistan durur' },
     chain('wizardGuide', 'Rehber sihirbazı modelleri'),
+    chain('draftProject', 'Fotoğraflardan proje modelleri'),
     {
       name: 'glossary',
       type: 'array',

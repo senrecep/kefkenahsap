@@ -25,7 +25,7 @@ export const AiRuns: CollectionConfig = {
   },
   access: { read: ownOrAdmin, create: () => false, update: () => false, delete: isAdmin },
   fields: [
-    { name: 'kind', type: 'select', required: true, index: true, label: 'Tür', options: [{ label: 'Rehber yazısı', value: 'wizardGuide' }] },
+    { name: 'kind', type: 'select', required: true, index: true, label: 'Tür', options: [{ label: 'Rehber yazısı', value: 'wizardGuide' }, { label: 'Fotoğraflardan proje', value: 'draftProject' }] },
     {
       name: 'status',
       type: 'select',
@@ -42,6 +42,8 @@ export const AiRuns: CollectionConfig = {
     },
     { name: 'input', type: 'json', label: 'Girdi' },
     { name: 'resultRef', type: 'text', label: 'Oluşan taslak', admin: { description: 'koleksiyon:id' } },
+    // #299: what the wizard screen shows after a project run: the checked künye with its sources, the questions, the gaps.
+    { name: 'output', type: 'json', label: 'Künye ve sorular' },
     { name: 'error', type: 'textarea', label: 'Hata' },
     // Not required: deleting a user keeps their runs (the column is set to null).
     { name: 'user', type: 'relationship', relationTo: 'users', index: true, label: 'Kullanıcı' },

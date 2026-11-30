@@ -158,6 +158,7 @@ export interface Config {
       translateMedia: TaskTranslateMedia;
       seoRename: TaskSeoRename;
       wizardGuide: TaskWizardGuide;
+      draftProject: TaskDraftProject;
       inline: {
         input: unknown;
         output: unknown;
@@ -809,7 +810,7 @@ export interface AiUsage {
  */
 export interface AiRun {
   id: number;
-  kind: 'wizardGuide';
+  kind: 'wizardGuide' | 'draftProject';
   status: 'queued' | 'running' | 'ready' | 'failed';
   input?:
     | {
@@ -824,6 +825,15 @@ export interface AiRun {
    * koleksiyon:id
    */
   resultRef?: string | null;
+  output?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   error?: string | null;
   user?: (number | null) | User;
   costUsd?: number | null;
@@ -927,7 +937,8 @@ export interface PayloadJob {
     | {
         executedAt: string;
         completedAt: string;
-        taskSlug: 'inline' | 'purgeExpiredLeads' | 'tagImage' | 'translateMedia' | 'seoRename' | 'wizardGuide';
+        taskSlug:
+          'inline' | 'purgeExpiredLeads' | 'tagImage' | 'translateMedia' | 'seoRename' | 'wizardGuide' | 'draftProject';
         taskID: string;
         input?:
           | {
@@ -960,7 +971,9 @@ export interface PayloadJob {
         id?: string | null;
       }[]
     | null;
-  taskSlug?: ('inline' | 'purgeExpiredLeads' | 'tagImage' | 'translateMedia' | 'seoRename' | 'wizardGuide') | null;
+  taskSlug?:
+    | ('inline' | 'purgeExpiredLeads' | 'tagImage' | 'translateMedia' | 'seoRename' | 'wizardGuide' | 'draftProject')
+    | null;
   queue?: string | null;
   waitUntil?: string | null;
   processing?: boolean | null;
@@ -1535,6 +1548,7 @@ export interface AiRunsSelect<T extends boolean = true> {
   status?: T;
   input?: T;
   resultRef?: T;
+  output?: T;
   error?: T;
   user?: T;
   costUsd?: T;
@@ -1907,6 +1921,7 @@ export interface AiSetting {
   agent?: string[] | null;
   agentMonthlyCapUsd?: number | null;
   wizardGuide?: string[] | null;
+  draftProject?: string[] | null;
   glossary?:
     | {
         tr: string;
@@ -2158,6 +2173,7 @@ export interface AiSettingsSelect<T extends boolean = true> {
   agent?: T;
   agentMonthlyCapUsd?: T;
   wizardGuide?: T;
+  draftProject?: T;
   glossary?:
     | T
     | {
@@ -2242,6 +2258,18 @@ export interface TaskSeoRename {
  * via the `definition` "TaskWizardGuide".
  */
 export interface TaskWizardGuide {
+  input: {
+    runId: string;
+  };
+  output: {
+    result?: string | null;
+  };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskDraftProject".
+ */
+export interface TaskDraftProject {
   input: {
     runId: string;
   };

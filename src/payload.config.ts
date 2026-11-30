@@ -29,6 +29,7 @@ import { seoRenameTask } from './jobs/seoRename'
 import { AiUsage } from './collections/AiUsage'
 import { AiRuns } from './collections/AiRuns'
 import { aiRunSaveEndpoint, aiRunStartEndpoint, aiRunStatusEndpoint } from './endpoints/aiRuns'
+import { draftProjectTask } from './jobs/draftProject'
 import { wizardGuideTask } from './jobs/wizardGuide'
 import { AiSettings } from './globals/AiSettings'
 import { isFakeAi } from './ai/models'
@@ -190,7 +191,7 @@ export default buildConfig({
     if (runs) payload.logger.warn(`ai: marked ${runs} stuck wizard run(s) failed`)
   },
   jobs: {
-    tasks: [purgeExpiredLeads, tagImageTask, translateMediaTask, seoRenameTask, wizardGuideTask],
+    tasks: [purgeExpiredLeads, tagImageTask, translateMediaTask, seoRenameTask, wizardGuideTask, draftProjectTask],
     // #272: no Payload crons. This hook only starts the in-process job kick (src/jobs/kick.ts): handleSchedules, then each
     // queue with its own limit, every 10 s. Payload calls it exactly where it would
     // start its crons (first admin/REST request after a start; not next build, migrations or scripts). Assumes one app replica (docs/RUNBOOK.md).
