@@ -45,7 +45,7 @@ describe('mergeTranscript', () => {
 
 describe('micErrorMessage', () => {
   it('tells the editor how to allow the microphone when permission is refused', () => {
-    const text = 'Mikrofon izni verilmedi. Adres çubuğunun başındaki simgeye dokunup mikrofona izin verin.'
+    const text = 'Mikrofon izni verilmedi. Adres çubuğunun başındaki simgeye tıklayıp mikrofona izin verin.'
     expect(micErrorMessage('not-allowed')).toBe(text)
     expect(micErrorMessage('service-not-allowed')).toBe(text)
   })
@@ -58,6 +58,6 @@ describe('micErrorMessage', () => {
   it('names a missing microphone and a lost connection, and has a plain fallback', () => {
     expect(micErrorMessage('audio-capture')).toBe('Mikrofon bulunamadı. Mikrofonun takılı olduğunu kontrol edip tekrar dokunun.')
     expect(micErrorMessage('network')).toBe('Sesle yazma için internet gerekiyor. Bağlantınızı kontrol edip tekrar dokunun.')
-    expect(micErrorMessage('language-not-supported')).toBe('Sesle yazma şu an çalışmıyor. Klavyedeki mikrofonu kullanabilirsiniz.')
+    expect(micErrorMessage('language-not-supported')).toBe('Sesle yazma şu an çalışmıyor. Metni klavyeyle yazabilirsiniz.')
   })
 })

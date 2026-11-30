@@ -15,7 +15,8 @@ class FakeRecognition {
   onend: Handler = null
   start = vi.fn()
   stop = vi.fn(() => this.onend?.({}))
-  abort = vi.fn()
+  // Per spec, abort() ends the session too.
+  abort = vi.fn(() => this.onend?.({}))
   constructor() {
     FakeRecognition.last = this
   }
@@ -85,7 +86,43 @@ describe('VoiceInputButton', () => {
       FakeRecognition.last!.onerror?.({ error: 'not-allowed' })
       FakeRecognition.last!.onend?.({})
     })
-    expect(screen.getByRole('status').textContent).toBe('Mikrofon izni verilmedi. Adres çubuğunun başındaki simgeye dokunup mikrofona izin verin.')
+    expect(screen.getByRole('status').textContent).toBe('Mikrofon izni verilmedi. Adres çubuğunun başındaki simgeye tıklayıp mikrofona izin verin.')
+  })
+
+  it('stops listening when the editor types in the box, so later speech cannot overwrite the edit', () => {
+    w.SpeechRecognition = FakeRecognition
+    const onChange = vi.fn()
+    const { rerender } = render(<VoiceInputButton value="Ön" onChange={onChange} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Sesle yazın' }))
+    const rec = FakeRecognition.last!
+    act(() => rec.onresult?.({ results: [result('teras', true)] }))
+    expect(onChange).toHaveBeenLastCalledWith('Ön teras')
+    rerender(<VoiceInputButton value="Ön teras" onChange={onChange} />)
+    expect(rec.abort).not.toHaveBeenCalled()
+    rerender(<VoiceInputButton value="Ön teras, elle düzeltme" onChange={onChange} />)
+    expect(rec.abort).toHaveBeenCalledOnce()
+    act(() => rec.onresult?.({ results: [result('teras', true), result('deck', true)] }))
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('button', { name: 'Sesle yazın' }).getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('starts a new session on a tap while the stopped one is still finishing, and the old end does not reset it', () => {
+    w.SpeechRecognition = FakeRecognition
+    const onChange = vi.fn()
+    render(<VoiceInputButton value="" onChange={onChange} />)
+    const button = screen.getByRole('button', { name: 'Sesle yazın' })
+    fireEvent.click(button)
+    const first = FakeRecognition.last!
+    first.stop.mockImplementation(() => {}) // Chrome delivers the last results before onend
+    fireEvent.click(button)
+    act(() => first.onresult?.({ results: [result('son söz', true)] }))
+    expect(onChange).toHaveBeenLastCalledWith('son söz')
+    fireEvent.click(button)
+    const second = FakeRecognition.last!
+    expect(second).not.toBe(first)
+    expect(second.start).toHaveBeenCalledOnce()
+    act(() => first.onend?.({}))
+    expect(button.getAttribute('aria-pressed')).toBe('true')
   })
 
   it('aborts the recognition when the box goes away', () => {

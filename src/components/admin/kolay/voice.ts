@@ -24,8 +24,8 @@ export function mergeTranscript(base: string, results: ArrayLike<SpeechResultLik
 }
 
 const messages: Record<string, string | undefined> = {
-  'not-allowed': 'Mikrofon izni verilmedi. Adres çubuğunun başındaki simgeye dokunup mikrofona izin verin.',
-  'service-not-allowed': 'Mikrofon izni verilmedi. Adres çubuğunun başındaki simgeye dokunup mikrofona izin verin.',
+  'not-allowed': 'Mikrofon izni verilmedi. Adres çubuğunun başındaki simgeye tıklayıp mikrofona izin verin.',
+  'service-not-allowed': 'Mikrofon izni verilmedi. Adres çubuğunun başındaki simgeye tıklayıp mikrofona izin verin.',
   'audio-capture': 'Mikrofon bulunamadı. Mikrofonun takılı olduğunu kontrol edip tekrar dokunun.',
   network: 'Sesle yazma için internet gerekiyor. Bağlantınızı kontrol edip tekrar dokunun.',
 }
@@ -33,5 +33,5 @@ const messages: Record<string, string | undefined> = {
 /** Plain Turkish for a SpeechRecognitionErrorEvent.error; silence and a stop say nothing. */
 export function micErrorMessage(error: string): string | undefined {
   if (error === 'no-speech' || error === 'aborted') return undefined
-  return messages[error] ?? 'Sesle yazma şu an çalışmıyor. Klavyedeki mikrofonu kullanabilirsiniz.'
+  return messages[error] ?? 'Sesle yazma şu an çalışmıyor. Metni klavyeyle yazabilirsiniz.'
 }

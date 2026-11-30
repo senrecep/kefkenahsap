@@ -33,33 +33,52 @@ export function VoiceInputButton({ value, onChange }: { value: string; onChange:
   const supported = useSyncExternalStore(noop, () => Boolean(ctor()), () => false)
   const [listening, setListening] = useState(false)
   const [message, setMessage] = useState<string>()
+  // The session whose results still land in the box; it stays set after a stop so Chrome's last words arrive.
   const rec = useRef<Recognition | null>(null)
+  // The last text this button sent; a different `value` means the editor typed, so dictation must not overwrite it.
+  const sent = useRef(value)
   // Results arrive after renders; they call the newest onChange, not the one from the tap.
   const latestOnChange = useRef(onChange)
   useEffect(() => {
     latestOnChange.current = onChange
   })
+  useEffect(() => {
+    const r = rec.current
+    if (!r || value === sent.current) return
+    r.onresult = null
+    r.abort() // its onend resets the button
+  }, [value])
   useEffect(() => () => rec.current?.abort(), [])
 
   if (!supported) return null
 
   const toggle = () => {
-    if (rec.current) {
-      rec.current.stop()
+    if (listening) {
+      rec.current?.stop()
       setListening(false)
       return
     }
     const Ctor = ctor()
     if (!Ctor) return
+    // A stopped session may still be finishing; drop it so its late events cannot touch the new one.
+    rec.current?.abort()
     const r = new Ctor()
     // The editor dictates Turkish source text whatever the admin UI locale; other languages come from auto-translate (PLAN §15.2 Faz 5).
     r.lang = 'tr-TR'
     r.interimResults = true
     r.continuous = true
     const base = value
-    r.onresult = (e) => latestOnChange.current(mergeTranscript(base, e.results))
-    r.onerror = (e) => setMessage(micErrorMessage(e.error))
+    sent.current = value
+    r.onresult = (e) => {
+      if (rec.current !== r) return
+      sent.current = mergeTranscript(base, e.results)
+      latestOnChange.current(sent.current)
+    }
+    r.onerror = (e) => {
+      if (rec.current === r) setMessage(micErrorMessage(e.error))
+    }
     r.onend = () => {
+      if (rec.current !== r) return
       rec.current = null
       setListening(false)
     }
