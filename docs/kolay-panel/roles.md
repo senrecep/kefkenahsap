@@ -12,9 +12,9 @@ Tablo erişim katmanını (Payload access) anlatır, menüde görünüp görünm
 |---|---|---|---|
 | Türkçe içeriği yayınla | editör + admin | editör + admin | — (karar 72) |
 | Diğer dilleri yayınla | yalnızca admin | editör de yayınlayabiliyor | #265 “Tüm dilleri yayınla”yı editörden kaldırır; editörün tek başına EN'i yayınlamasını erişim katmanında kapatan issue henüz yok (#264 PR'ında soruldu) |
-| Çöpe at | editör + admin | çöp kutusu yok | #277 (fotoğraf), #281 (kategori, etiket), #282 (proje, yazı, sayfa, bölge, referans) |
-| Çöpten geri yükle | editör + admin | çöp kutusu yok | aynı issue'lar, #283 |
-| Kalıcı sil | yalnızca admin | editör de kalıcı siliyor (`delete: isStaff`) | aynı issue'lar (`delete` ikiye ayrılır) |
+| Çöpe at | editör + admin | fotoğraflarda editör + admin (#277); diğerlerinde çöp kutusu yok | #281 (kategori, etiket), #282 (proje, yazı, sayfa, bölge, referans) |
+| Çöpten geri yükle | editör + admin | fotoğraflarda editör + admin (#277); diğerlerinde çöp kutusu yok | aynı issue'lar, #283 |
+| Kalıcı sil | yalnızca admin | fotoğraflarda yalnızca admin (#277, `tests/int/media-trash.int.spec.ts`); diğerlerinde editör de kalıcı siliyor (`delete: isStaff`) | aynı issue'lar (`delete` ikiye ayrılır) |
 | Çöpü boşalt | yalnızca admin | çöp kutusu yok | #292 (Çöp kutusu ekranı; buton yalnızca admin'de) |
 | Etiket oluştur | editör + admin | editör + admin | — |
 | Kategori metni | editör + admin | editör + admin | — |

@@ -36,7 +36,8 @@ export const GROUPS: Group[] = [
     table: 'media_locales',
     parent: 'media',
     doc: `search_norm(coalesce(l."title", '') || ' ' || coalesce(l."alt", '') || ' ' || coalesce(l."caption", ''))`,
-    visible: `p."status" = 'approved'`,
+    // Trash filter before LIMIT, so a trashed photo never takes a result slot (#277).
+    visible: `p."status" = 'approved' AND p."deleted_at" IS NULL`,
   },
   {
     collection: 'projects',

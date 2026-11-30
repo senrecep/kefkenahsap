@@ -117,6 +117,17 @@ export default buildConfig({
     translations: {
       tr: {
         version: { publishIn: 'Yayınla: {{locale}}', publishAllLocales: 'Tüm dilleri yayınla' },
+        // #277: Payload's trash/restore Turkish ("taşımayı düşünüyorsunuz", "Onarımı onaylayın") reads as machine translation.
+        general: {
+          aboutToTrash: '{{label}} <1>{{title}}</1> çöp kutusuna taşınacak. Emin misiniz?',
+          aboutToTrashCount: '{{count}} {{label}} çöp kutusuna taşınacak.',
+          aboutToRestoreAsDraft: '{{label}} <1>{{title}}</1> taslak olarak geri yüklenecek. Emin misiniz?',
+          aboutToRestoreAsDraftCount: '{{count}} {{label}} taslak olarak geri yüklenecek.',
+          confirmRestoration: 'Geri yüklemeyi onayla',
+          deletePermanently: 'Çöp kutusuna atmadan kalıcı olarak sil',
+          documentIsTrashed: 'Bu {{label}} çöp kutusunda; yalnızca görüntülenebilir.',
+          trash: 'Çöp kutusu',
+        },
         // The redirects plugin ships no Turkish.
         'plugin-redirects': {
           customUrl: 'Adres (URL)',
