@@ -72,20 +72,23 @@ describe('homeCounts (#291)', () => {
 })
 
 describe('budgetUsedPct (#291)', () => {
-  it("reads this month's spend for any role, so the editor's 80% line does not depend on ai-usage read access", async () => {
+  it("returns this month's spend as a share of the budget, 100 at a zero budget, null with no limit", async () => {
     const settings = await payload.findGlobal({ slug: 'aiSettings', depth: 0 })
     const clock = createFakeDateTimeProvider(new Date())
-    const row = await payload.create({ collection: 'ai-usage', data: { task: 'tagImage', costUsd: 1, ok: true } })
+    let rowId: number | undefined
     try {
-      await payload.updateGlobal({ slug: 'aiSettings', data: { monthlyBudgetUsd: 1_000_000 } as never })
-      const base = await budgetUsedPct(payload, clock)
+      await payload.updateGlobal({ slug: 'aiSettings', data: { monthlyBudgetUsd: 1000 } as never })
+      const before = await budgetUsedPct(payload, clock)
+      rowId = (await payload.create({ collection: 'ai-usage', data: { task: 'tagImage', costUsd: 1, ok: true } })).id
+      const after = await budgetUsedPct(payload, clock)
+      // 1 USD of a 1000 USD budget = 0.1 points, whatever else this month already spent
+      expect((after ?? NaN) - (before ?? NaN)).toBeCloseTo(0.1, 5)
       await payload.updateGlobal({ slug: 'aiSettings', data: { monthlyBudgetUsd: 0 } as never })
       expect(await budgetUsedPct(payload, clock)).toBe(100)
-      expect(base).not.toBeNull()
       await payload.updateGlobal({ slug: 'aiSettings', data: { monthlyBudgetUsd: null } as never })
       expect(await budgetUsedPct(payload, clock)).toBeNull()
     } finally {
-      await payload.delete({ collection: 'ai-usage', id: row.id })
+      if (rowId) await payload.delete({ collection: 'ai-usage', id: rowId })
       await payload.updateGlobal({ slug: 'aiSettings', data: { monthlyBudgetUsd: settings.monthlyBudgetUsd ?? null } as never })
     }
   })
