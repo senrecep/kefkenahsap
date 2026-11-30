@@ -1,4 +1,4 @@
-import type { FieldHook } from 'payload'
+import { ValidationError, type CollectionBeforeChangeHook, type CollectionSlug, type FieldHook } from 'payload'
 import { Result } from 'tsentials/result'
 
 import { slugify } from '@/lib/slug'
@@ -23,3 +23,30 @@ export const slugFrom =
  * Russian, German and Arabic first (#156), so this catches only what it could not convert. */
 export const validSlug = (v: unknown): true | string =>
   !v || (typeof v === 'string' && /^[a-z0-9-]+$/.test(v)) ? true : 'Adres (slug) yalnızca küçük Latin harf, rakam ve tire içerebilir; ör. ahsap-deck.'
+
+/**
+ * #283: the slug's unique index sits in `*_locales` and `deleted_at` on the parent, so a doc in the trash keeps its slug
+ * for 7 days and a new doc with it would hit the DB's generic unique error. Name the trashed doc instead, with the link
+ * to it in the trash. Runs on draft saves too (field `validate` does not).
+ */
+export const trashedSlugGuard: CollectionBeforeChangeHook = async ({ collection, data, originalDoc, req }) => {
+  const locale = req.locale
+  if (typeof data.slug !== 'string' || !data.slug || !locale || locale === 'all') return data
+  const { docs } = await req.payload.find({
+    collection: collection.slug as CollectionSlug,
+    locale: locale as never,
+    fallbackLocale: false,
+    trash: true,
+    depth: 0,
+    limit: 1,
+    pagination: false,
+    where: { and: [{ slug: { equals: data.slug } }, { deletedAt: { exists: true } }, ...(originalDoc?.id ? [{ id: { not_equals: originalDoc.id } }] : [])] },
+    // A copy: the Local API writes locale/fallbackLocale onto req, which the ongoing save still uses.
+    req: { ...req },
+  })
+  const held = docs[0] as unknown as Record<string, unknown> | undefined
+  if (!held) return data
+  const title = String(held[collection.admin.useAsTitle ?? 'title'] ?? data.slug)
+  const message = `Bu adres çöp kutusundaki ‘${title}’ kaydında. Geri yükleyin ya da başka bir ad seçin. Çöp kutusu: /admin/collections/${collection.slug}/trash/${held.id}`
+  throw new ValidationError({ collection: collection.slug, errors: [{ path: 'slug', message }], req }, req.t)
+}

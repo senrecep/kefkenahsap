@@ -35,7 +35,12 @@ for (const cat of SEED_CATEGORIES.filter((c) => !c.folder)) {
   const texts = categoryTexts(SEED, cat, lexical)
   const locales = Object.keys(texts) as Locale[]
   try {
-    const found = (await payload.find({ collection: 'categories', locale: 'tr', draft: true, where: { slug: { equals: cat.slug.tr } }, limit: 1, depth: 0 })).docs[0]
+    // trash: a trashed category still holds its (unique) slug; it is left alone, never recreated (#281).
+    const found = (await payload.find({ collection: 'categories', locale: 'tr', draft: true, trash: true, where: { slug: { equals: cat.slug.tr } }, limit: 1, depth: 0 })).docs[0]
+    if (found?.deletedAt) {
+      console.log(`${tag}${label}: in the trash, skipped`)
+      continue
+    }
     if (!found) {
       console.log(`${tag}${label}: create, published (${locales.join(', ')})`)
       writes += locales.length
