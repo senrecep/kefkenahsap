@@ -4,7 +4,7 @@ import { Result } from 'tsentials/result'
 
 import { bust } from '@/hooks/revalidate'
 import { liveLocales } from '@/lib/publish/notify'
-import { notifyLocales } from '@/hooks/publishNotify'
+import { notifyLocales } from '@/lib/publish/notifyLocales'
 import type { PublishCollection } from '@/lib/publish/publishDoc'
 
 import { writeTrashColumns } from './move'
@@ -26,10 +26,11 @@ export async function restoreFromTrash(input: { req: PayloadRequest; collection:
   const written = await writeTrashColumns({ req, collection, id, deletedAt: null })
   if (!written.ok) return written
   bust([collection, ...(input.revalidate ?? [])])
-  try {
-    await notifyLocales(req, collection, id, liveLocales)
-  } catch (err) {
-    req.payload.logger.error({ err, collection, id }, 'restore notification failed')
-  }
+  // Best effort: the restore is written; a failed notice is logged, never the restore's failure.
+  const notified = await Result.tryAsync(
+    () => notifyLocales(req, collection, id, liveLocales),
+    (e) => Err.unexpected('Trash.NotifyFailed', String(e)),
+  )
+  if (!notified.ok) req.payload.logger.error({ err: notified.errors[0]?.description, collection, id }, 'restore notification failed')
   return Result.success({ restored: true })
 }
