@@ -11,7 +11,8 @@ import { login } from '../helpers/login'
 
 let payload: Payload
 const run = Date.now()
-const user = { email: `indir-${run}@local.test`, password: `indir-${run}`, name: 'E2E İndir', role: 'editor' as const }
+// #289: the media edit view is the admin's only (editors are sent to Fotoğraflar), so the admin runs both screens.
+const user = { email: `indir-${run}@local.test`, password: `indir-${run}`, name: 'E2E İndir', role: 'admin' as const }
 let mediaId: number
 let categoryId: number
 const category = `E2E İndir ${run}`
@@ -42,7 +43,7 @@ async function expectJpegDownload(page: Page, click: () => Promise<void>) {
   expect([meta.format, meta.width, meta.height]).toEqual(['jpeg', 1600, 900])
 }
 
-test('İndir in the media edit view and on the Galeri card downloads the full-size JPEG', async ({ page }) => {
+test('İndir in the media edit view and in the Fotoğraflar card menu downloads the full-size JPEG', async ({ page }) => {
   test.setTimeout(120_000)
   await login({ page, user })
   await page.goto(`/admin/collections/media/${mediaId}`)
@@ -52,9 +53,10 @@ test('İndir in the media edit view and on the Galeri card downloads the full-si
   await expectJpegDownload(page, () => edit.click())
 
   await page.goto('/admin/galeri')
-  await page.getByLabel('Kategori').selectOption({ label: category })
-  const card = page.locator(`.galeri__card[data-id="${mediaId}"]`)
-  const galeri = card.getByRole('link', { name: /^İndir/ })
+  await page.getByRole('combobox', { name: 'Kategori', exact: true }).selectOption({ label: category })
+  // #284: İndir sits in the card's "Daha fazla" menu.
+  await page.locator(`.galeri__card[data-id="${mediaId}"]`).getByRole('button', { name: 'Daha fazla' }).click()
+  const galeri = page.locator('.galeri__menu:visible').getByRole('link', { name: 'İndir' })
   const box = (await galeri.boundingBox())!
   expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(48)
   await expectJpegDownload(page, () => galeri.click())

@@ -3,7 +3,7 @@ import type { AppError } from 'tsentials/errors'
 
 import { roleOf } from '@/access'
 import { isJsonRequest, positiveId } from '@/ai/guard'
-import { replaceHero } from '@/lib/home/heroSwap'
+import { isHomeHeroPhoto, replaceHero } from '@/lib/home/heroSwap'
 import { loadWhereUsed } from '@/lib/media/whereUsed'
 
 const NO_STORE = { 'Cache-Control': 'private, no-store' }
@@ -23,14 +23,19 @@ function gate(req: PayloadRequest): number | Response {
   return positiveId(req.routeParams?.id) ?? fail(404, 'Fotoğraf bulunamadı; silinmiş olabilir.')
 }
 
-/** GET /api/media/:id/where-used (#278, decision 70), staff only: `{ uses: MediaUse[] }`, drafts and every language included. */
+/**
+ * GET /api/media/:id/where-used (#278, decision 70), staff only: `{ uses: MediaUse[], hero }`, drafts and every language
+ * included. `hero` (#286): the homepage hero photo, which the trash refuses until a new one is picked (keepHeroPhoto).
+ */
 export const mediaWhereUsedEndpoint: Endpoint = {
   path: '/:id/where-used',
   method: 'get',
   handler: async (req) => {
     const id = gate(req)
     if (id instanceof Response) return id
-    return loadWhereUsed(req.payload, id).match((uses) => Response.json({ uses }, { headers: NO_STORE }), failure)
+    return loadWhereUsed(req.payload, id)
+      .andThen((uses) => isHomeHeroPhoto(req.payload, id).map((hero) => ({ uses, hero })))
+      .match((r) => Response.json(r, { headers: NO_STORE }), failure)
   },
 }
 

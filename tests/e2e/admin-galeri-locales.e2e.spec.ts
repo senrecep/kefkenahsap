@@ -5,7 +5,7 @@ import sharp from 'sharp'
 import config from '../../src/payload.config.js'
 import { login } from '../helpers/login'
 
-// #203: the Galeri card says whether the other languages follow the TR text, and "Diğer dillere yeniden çevir"
+// #203: the photo's edit panel in Fotoğraflar (#289) says whether the other languages follow the TR text, and "Diğer dillere yeniden çevir"
 // rewrites them (fake model: "[DE] <TR text>").
 test('Galeri: TR edit shows the translation state; "Diğer dillere yeniden çevir" updates every language', async ({ browser }) => {
   test.setTimeout(240_000)
@@ -28,20 +28,26 @@ test('Galeri: TR edit shows the translation state; "Diğer dillere yeniden çevi
       const page = await (await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 })).newPage()
       await login({ page, user: testUser })
       await page.goto('/admin/galeri')
-      await page.getByLabel('Kategori').selectOption({ label: `E2E Diller ${run}` })
+      await page.getByRole('combobox', { name: 'Kategori', exact: true }).selectOption({ label: `E2E Diller ${run}` })
       const card = page.locator('.galeri__card', { hasText: 'Bahçe kamelyası' })
-      const status = card.locator('.galeri__langs-status')
+      // #289: the language state and "Diğer dillere yeniden çevir" sit in the photo's edit panel.
+      const panel = page.getByRole('dialog', { name: 'Fotoğrafı düzenle' })
+      const status = panel.locator('.galeri__langs-status')
+      await card.locator('.galeri__thumb').click()
       await expect(status).toHaveText('Diller: güncel')
-      const button = card.getByRole('button', { name: 'Diğer dillere yeniden çevir' })
+      const button = panel.getByRole('button', { name: 'Diğer dillere yeniden çevir' })
       expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(48)
 
       if (name === 'desktop') {
+        await panel.getByLabel(/^Tarif/).fill('Çam kamelya, oturma grubu ve çiçeklik')
+        // Unsaved Turkish text: translating now would use the saved one.
+        await expect(button).toBeDisabled()
+        await panel.getByRole('button', { name: 'Kaydet', exact: true }).click()
+        await expect(panel).toHaveCount(0)
         await card.locator('.galeri__thumb').click()
-        await card.getByLabel('Alt metin (fotoğrafta ne görünüyor?)').fill('Çam kamelya, oturma grubu ve çiçeklik')
-        await card.getByRole('button', { name: 'Kaydet', exact: true }).click()
         await expect(status).toHaveText('TR değişti, çeviriliyor…')
         if (process.env.UPDATE_SCREENSHOTS) await page.screenshot({ path: 'docs/screens/admin-galeri-diller-desktop.png', fullPage: true })
-        // The dev server's cron runs the job (≤1 min); the card polls every 10 s and flips without a reload.
+        // The dev server's cron runs the job (≤1 min); the panel polls every 10 s and flips without a reload.
         await expect(status).toHaveText('Diller: güncel', { timeout: 100_000 })
         const en = await payload.findByID({ collection: 'media', id: photo.id, locale: 'en', fallbackLocale: false, depth: 0 })
         expect(en.alt).toBe('[EN] Çam kamelya, oturma grubu ve çiçeklik')
@@ -57,9 +63,9 @@ test('Galeri: TR edit shows the translation state; "Diğer dillere yeniden çevi
       // The same state and button in the photo's edit view.
       await page.goto(`/admin/collections/media/${photo.id}`)
       await expect(page.locator('#field-title')).toHaveValue('Bahçe kamelyası', { timeout: 30_000 })
-      const panel = page.locator('.ai-action', { hasText: 'Diğer diller' })
-      await expect(panel).toContainText('Diller: güncel')
-      await expect(panel.getByRole('button', { name: 'Diğer dillere yeniden çevir' })).toBeEnabled()
+      const field = page.locator('.ai-action', { hasText: 'Diğer diller' })
+      await expect(field).toContainText('Diller: güncel')
+      await expect(field.getByRole('button', { name: 'Diğer dillere yeniden çevir' })).toBeEnabled()
       if (process.env.UPDATE_SCREENSHOTS) await page.screenshot({ path: `docs/screens/admin-media-diller-${name}.png`, fullPage: name === 'mobile' })
       await page.context().close()
     }
