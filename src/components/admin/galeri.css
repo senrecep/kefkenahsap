@@ -578,6 +578,16 @@
 }
 
 /* "Daha fazla" sits next to Onayla; its menu is Payload's Popup (portal), so the 48px rows come from custom.scss. */
+/* Visually hidden, still read: names which photo a card's "Daha fazla" belongs to. */
+.galeri__sr {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .galeri__more {
   display: flex;
   flex: 1 1 auto;

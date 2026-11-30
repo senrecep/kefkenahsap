@@ -146,6 +146,8 @@ export function GaleriClient({
   const [moving, setMoving] = useState(false)
   // Read synchronously: a second tap can land before React re-renders with `moving` set.
   const movingRef = useRef(false)
+  /** How many photos the next grid load fetches: Bitti keeps the depth the editor paged to. */
+  const depth = useRef(PAGE_SIZE)
   const dragFrom = useRef<number | null>(null)
   const thumbs = useRef(new Map<number, HTMLButtonElement>())
   // Files picked while a run is in progress join the same strictly sequential run.
@@ -174,7 +176,9 @@ export function GaleriClient({
     let live = true
     setLoading(true)
     setLoadError('')
-    Promise.all([findMedia(mediaWhere(view), `sort=${sortOf(view)}&limit=${PAGE_SIZE}`), countAll(view)])
+    const limit = depth.current
+    depth.current = PAGE_SIZE
+    Promise.all([findMedia(mediaWhere(view), `sort=${sortOf(view)}&limit=${limit}`), countAll(view)])
       .then(([page, totals]) => {
         if (!live) return
         setItems(page.docs)
@@ -317,7 +321,8 @@ export function GaleriClient({
 
   function endSort() {
     setSortCat(null)
-    // The grid may show the old order.
+    // The grid may show the old order: reload it as deep as the editor had paged.
+    depth.current = Math.max(items.length, PAGE_SIZE)
     setReloads((n) => n + 1)
   }
 
@@ -710,7 +715,13 @@ export function GaleriClient({
                     <Popup
                       className="galeri__more"
                       buttonClassName="galeri__btn"
-                      button="Daha fazla"
+                      button={
+                        <>
+                          {/* The hidden copy carries the whole name: a separate ": label" span reads as "Daha fazla : label". */}
+                          <span aria-hidden="true">Daha fazla</span>
+                          <span className="galeri__sr">Daha fazla: {label}</span>
+                        </>
+                      }
                       horizontalAlign="right"
                       size="fit-content"
                       render={({ close }) => (
@@ -727,7 +738,7 @@ export function GaleriClient({
                           )}
                           <PopupList.Button href={`/admin/collections/media/${m.id}`}>Düzenle</PopupList.Button>
                           {/* A plain link: PopupList.Button's next/link would route the attachment client-side. */}
-                          <a className="popup-button-list__button" href={mediaDownloadHref(m.id)} download onClick={close}>
+                          <a className="popup-button-list__button" href={mediaDownloadHref(m.id)} download onClick={close} aria-label={`İndir: ${label}`}>
                             İndir
                           </a>
                           {cat && (

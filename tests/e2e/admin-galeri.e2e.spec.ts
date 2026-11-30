@@ -25,7 +25,9 @@ test('Galeri: upload three photos, reorder (↑, En başa, En sona, fast ↓↓)
     const pickCategory = () => page.getByRole('combobox', { name: 'Kategori', exact: true }).selectOption({ label: `E2E Galeri ${run}` })
     const pill = (name: string | RegExp) => page.getByRole('group', { name: 'Duruma göre göster' }).getByRole('button', { name })
     const sortFrom = async (name: string) => {
-      await page.locator('.galeri__card', { hasText: name }).getByRole('button', { name: 'Daha fazla' }).click()
+      // Each card's menu names its photo, so a screen reader can tell the many "Daha fazla" buttons apart.
+      await page.getByRole('button', { name: `Daha fazla: ${name}`, exact: true }).click()
+      await expect(page.locator('.galeri__menu:visible').getByRole('link', { name: `İndir: ${name}`, exact: true })).toBeVisible()
       await page.locator('.galeri__menu:visible').getByRole('button', { name: 'Sırala' }).click()
     }
     await page.goto('/admin/galeri')
