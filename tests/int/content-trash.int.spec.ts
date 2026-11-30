@@ -221,6 +221,24 @@ describe('a trashed doc is off the public site', () => {
   })
 })
 
+describe('the shared public read rule (src/access) covers the earlier trash collections too', () => {
+  it('anonymous ?trash=true lists no trashed photo or category', async () => {
+    const m = await photo()
+    await payload.update({ collection: 'media', id: m.id, data: { deletedAt: new Date().toISOString() } as never })
+    expect((await rest(null, 'GET', `/media?trash=true&where[id][equals]=${m.id}&depth=0`)).json.docs).toEqual([])
+    const c = await payload.create({ collection: 'categories', locale: 'tr', data: { name: `Çöp kategori ${stamp}`, _status: 'published' } as never, context: { skipAi: true } })
+    try {
+      const r = await moveToTrash({ req: await createLocalReq({}, payload), collection: 'categories', id: c.id })
+      if (!r.ok) throw new Error(JSON.stringify(r.errors))
+      expect((await rest(null, 'GET', `/categories?trash=true&where[id][equals]=${c.id}&depth=0`)).json.docs).toEqual([])
+      // Staff still see it in the trash.
+      expect(((await rest('editor', 'GET', `/categories?trash=true&where[id][equals]=${c.id}&depth=0`)).json.docs as unknown[]).length).toBe(1)
+    } finally {
+      await payload.delete({ collection: 'categories', id: c.id, trash: true }).catch(() => {})
+    }
+  })
+})
+
 describe('trash warnings: an old WP address that 301s here', () => {
   it('the Hakkımızda page (old /hakkimizda/): its address keeps the built-in text while the page is in the trash', async () => {
     const slug = CMS_PAGES['/hakkimizda'][0]
