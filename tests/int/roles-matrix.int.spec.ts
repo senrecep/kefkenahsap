@@ -55,7 +55,7 @@ describe('editor: content work (decision 86, target and today)', () => {
 })
 
 describe('editor: admin-only rows that are still open today', () => {
-  it('today: publishes another language (target admin only, #265)', async () => {
+  it('today: publishes another language (target admin only; #265 and the open question in #264)', async () => {
     const g = await newGuide()
     await payload.update({ collection: 'guides', id: g.id, locale: 'en', publishSpecificLocale: 'en', data: { title: `EN ${stamp}`, _status: 'published' }, ...asEditor })
     const en = await payload.findByID({ collection: 'guides', id: g.id, locale: 'en', fallbackLocale: false, draft: false, depth: 0 })
@@ -90,7 +90,7 @@ describe('admin only (target and today)', () => {
   })
 
   it('users: an editor cannot create, list others, delete, or promote themselves', async () => {
-    const other = await payload.create({ collection: 'users', data: { email: `diger-${stamp}@example.test`, password: `P-${stamp}-x`, role: 'admin' }, user: admin })
+    const other = await payload.create({ collection: 'users', data: { email: `diger-${stamp}@example.test`, password: `P-${stamp}-x`, role: 'editor' }, user: admin })
     const me = await payload.create({ collection: 'users', data: { email: `editor-${stamp}@example.test`, password: `P-${stamp}-y`, role: 'editor' }, user: admin })
     cleanup.push({ collection: 'users', id: other.id }, { collection: 'users', id: me.id })
     const self = { ...me, collection: 'users' } as never
