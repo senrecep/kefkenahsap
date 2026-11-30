@@ -43,7 +43,9 @@ describe('runErrorMessage (#296)', () => {
   it('says "yapay zekâ" and what to do; unknown codes get the general sentence', () => {
     expect(runErrorMessage('AI.BudgetExceeded')).toBe('Bu ay için yapay zekâ bütçesi doldu. Fotoğraf yükleme ve elle düzenleme çalışmaya devam eder.')
     expect(runErrorMessage('AI.BudgetInsufficient')).toMatch(/yapay zekâ bütçesinin kalanı/)
-    expect(runErrorMessage('Nope.Unknown')).toBe('Yazı hazırlanamadı. Sihirbazı yeniden başlatın.')
+    // Shared by every wizard (guide #296, category text #302), so it names no kind.
+    expect(runErrorMessage('Nope.Unknown')).toBe('Hazırlanamadı. Sihirbazı yeniden başlatın.')
+    expect(runErrorMessage('AI.BudgetInsufficient')).not.toMatch(/yazı/i)
     for (const code of ['AI.BudgetExceeded', 'AI.AllModelsFailed', 'AI.PaymentRequired', 'Nope']) expect(runErrorMessage(code)).not.toMatch(/\bAI\b/)
   })
 })

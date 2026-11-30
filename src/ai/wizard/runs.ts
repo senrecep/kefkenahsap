@@ -47,11 +47,12 @@ export function freeSlug(base: string, taken: ReadonlySet<string>): string {
   return `${base}-${n}`
 }
 
-const GENERAL = 'Yazı hazırlanamadı. Sihirbazı yeniden başlatın.'
+// Every wizard kind shares these, so none names a guide (#302).
+const GENERAL = 'Hazırlanamadı. Sihirbazı yeniden başlatın.'
 // Editor screens say "yapay zekâ", not "AI" (surface brief, copy rules); the budget sentence is the brief's own.
 const MESSAGES: Record<string, string> = {
   'AI.BudgetExceeded': 'Bu ay için yapay zekâ bütçesi doldu. Fotoğraf yükleme ve elle düzenleme çalışmaya devam eder.',
-  'AI.BudgetInsufficient': 'Bu yazı aylık yapay zekâ bütçesinin kalanını aşabilir. Notları kısaltın ya da yöneticiden bütçeyi artırmasını isteyin.',
+  'AI.BudgetInsufficient': 'Bu iş aylık yapay zekâ bütçesinin kalanını aşabilir. Notları kısaltın ya da yöneticiden bütçeyi artırmasını isteyin.',
   'AI.PaymentRequired': 'Yapay zekâ hizmetinin kredisi bitti. Yöneticiye haber verin.',
   'AI.AllModelsFailed': 'Yapay zekâ şu an cevap vermedi. Biraz sonra sihirbazı yeniden başlatın.',
   'AI.NoModels': 'Bu iş için model ayarlı değil. Yöneticiye haber verin.',

@@ -49,7 +49,6 @@ export function StartForm({ categories, initialCategory, self }: { categories: {
       const res = await postJson('/api/ai/runs', { kind: 'draftCategory', categoryId: Number(categoryId), notes: notes.current?.value ?? '' })
       if (!res.ok) throw new Error(await errorOf(res))
       const { id } = (await res.json()) as { id: number }
-      writeNotes('')
       router.push(`${self}?run=${id}`)
     } catch (err) {
       setError(err instanceof TypeError ? OFFLINE : (err as Error).message)
@@ -135,6 +134,8 @@ export function SaveDraft({ id }: { id: number }) {
     try {
       const res = await postJson(`/api/ai/runs/${id}/save`, {})
       if (!res.ok) throw new Error(await errorOf(res))
+      // Kept until now so "Baştan başla" / "Baştan yaz" reopen with the same notes.
+      writeNotes('')
       router.refresh()
     } catch (err) {
       setError(err instanceof TypeError ? OFFLINE : (err as Error).message)
