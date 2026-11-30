@@ -25,7 +25,7 @@ export const mediaAiStatusEndpoint: Endpoint = {
     const ids = [...new Set(raw.split(',').map(positiveId))].filter((id): id is number => id !== undefined).slice(0, MAX_IDS)
     if (!ids.length) return Response.json({ docs: [] }, { headers: NO_STORE })
     const [{ docs }, queued] = await Promise.all([
-      req.payload.find({ collection: 'media', where: { id: { in: ids } }, locale: routing.defaultLocale, depth: 0, pagination: false, req }),
+      req.payload.find({ collection: 'media', where: { id: { in: ids } }, locale: routing.defaultLocale, depth: 0, pagination: false, overrideAccess: false, req }),
       queuedTagJobs(req.payload, req, ids),
     ])
     if (queued.size) kickJobs()

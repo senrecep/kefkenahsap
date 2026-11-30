@@ -210,8 +210,15 @@ export function GaleriClient({
       })
   }, [])
 
-  // #287: the cards still waiting for the AI; polling runs only while there is one.
-  const busyIds = items.filter((m) => mediaBadge(m, now, aiEnabled, jobs[m.id]).tone === 'busy').map((m) => m.id).join(',')
+  // #287: the cards still waiting for the AI; polling runs only while there is one. A job writes TR first and the
+  // suggestion last, without a transaction: a card with text whose job is still queued keeps polling until it is done.
+  const busyIds = items
+    .filter((m) => {
+      const tone = mediaBadge(m, now, aiEnabled, jobs[m.id]).tone
+      return tone === 'busy' || (tone === 'wait' && jobs[m.id] === true)
+    })
+    .map((m) => m.id)
+    .join(',')
   useEffect(() => {
     if (!busyIds) return
     let live = true
@@ -221,8 +228,9 @@ export function GaleriClient({
         const { docs } = await api<{ docs: (Item & { jobQueued: boolean })[] }>(`/api/media/ai-status?ids=${busyIds}`)
         if (!live) return
         setJobs((j) => ({ ...j, ...Object.fromEntries(docs.map((d) => [d.id, d.jobQueued])) }))
-        setItems((list) => list.map((m) => docs.find((d) => d.id === m.id) ?? m))
-        const done = docs.filter((d) => mediaBadge(d, Date.now(), aiEnabled, d.jobQueued).tone === 'wait')
+        // Only a changed photo is replaced: a new i18nSync object would restart its card's translation polling.
+        setItems((list) => list.map((m) => docs.find((d) => d.id === m.id && d.updatedAt !== m.updatedAt) ?? m))
+        const done = docs.filter((d) => !d.jobQueued && mediaBadge(d, Date.now(), aiEnabled, false).tone === 'wait')
         if (!done.length) return
         const ids = done.map((d) => d.id)
         setReady((r) => [...r, ...ids])
