@@ -161,6 +161,16 @@ describe('POST /api/<collection>/:id/restore (decisions 92, 93)', () => {
     await restore('guides', d.id)
     expect(await canSave('editor', await payload.findByID({ collection: 'guides', id: d.id, depth: 0 }))).toBe(true)
   })
+
+  it('decision 93 on the server: an editor PATCH ?trash=true on a trashed doc is refused and changes nothing; the admin may', async () => {
+    const d = await doc('guides')
+    await trash('guides', d.id)
+    const title = `Değişti ${stamp}`
+    expect((await rest('editor', 'PATCH', `/guides/${d.id}?trash=true&locale=${tr}&draft=true`, { title })).status).toBe(403)
+    const after = await payload.findByID({ collection: 'guides', id: d.id, trash: true, draft: true, locale: tr, depth: 0 })
+    expect(after.title).not.toBe(title)
+    expect((await rest('admin', 'PATCH', `/guides/${d.id}?trash=true&locale=${tr}&draft=true`, { title })).status).toBe(200)
+  })
 })
 
 describe('slug held by a doc in the trash', () => {
