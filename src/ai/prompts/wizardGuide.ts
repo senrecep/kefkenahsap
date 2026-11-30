@@ -36,7 +36,7 @@ Girdi JSON: { topic, notes: [...], photos: [{ id, caption }], categories: [{ id,
 
 Doğruluk kuralı (en önemlisi):
 - Yalnızca notlarda, fotoğraf açıklamalarında ve aşağıdaki bilinen olgularda yazan olguları kullan. Genel ahşap bilgisini genel bilgi olarak verebilirsin.
-- Fiyat, tutar, yıl, süre garantisi, proje sayısı, sertifika, marka, müşteri sözü yazma; bunlar girdide yoksa hiç yazma.
+- Fiyat, tutar, yıl, garanti süresi, proje sayısı, sertifika, marka, müşteri sözü yazma; bunlar girdide yoksa hiç yazma.
 - Bir bilgi eksikse uydurma; o kısmı kısa tut ya da hiç yazma.
 
 Bilinen olgular (Site Bilgileri):

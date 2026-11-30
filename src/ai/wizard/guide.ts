@@ -9,11 +9,12 @@ export const usablePhotoIds = (candidates: PhotoCandidate[]) =>
 const IMAGE = /!\[([^\]]*)\]\(([^)]*)\)/g // any Markdown image, a superset of Payload's `![relationTo:id]()` upload placeholder
 const PLACEHOLDER = /(!\[media:\d+\]\(\))/
 const LINK = /(?<!!)\[([^\]]+)\]\([^)]*\)/g
+const LIST_MARKER = /^\s*(?:[-*+]|\d+[.)])\s+/
 
 /**
  * Body Markdown the converter may see: only `![media:N]()` with an allowed N survives (the AI makes no images); links
  * become their text; a photo inside a sentence moves to its own line, since Payload's upload transformer replaces the
- * whole paragraph it sits in. Table rows keep their photos in place.
+ * whole paragraph it sits in. A list marker stays with the first text after the split. Table rows keep their photos in place.
  */
 export function cleanBodyMarkdown(markdown: string, allowed: Set<number>): string {
   const keep = (m: string, alt: string, url: string) => (url === '' && /^media:\d+$/.test(alt) && allowed.has(Number(alt.slice(6))) ? m : '')
@@ -25,11 +26,14 @@ export function cleanBodyMarkdown(markdown: string, allowed: Set<number>): strin
   }
   return md
     .split('\n')
-    .map((line) =>
-      PLACEHOLDER.test(line) && !line.trimStart().startsWith('|')
-        ? line.split(PLACEHOLDER).map((p) => p.trim()).filter(Boolean).join('\n\n')
-        : line,
-    )
+    .map((line) => {
+      if (!PLACEHOLDER.test(line) || line.trimStart().startsWith('|')) return line
+      const marker = line.match(LIST_MARKER)?.[0] ?? ''
+      const parts = line.slice(marker.length).split(PLACEHOLDER).map((p) => p.trim()).filter(Boolean)
+      const text = parts.findIndex((p) => !PLACEHOLDER.test(p))
+      if (text >= 0) parts[text] = marker + parts[text]
+      return parts.join('\n\n')
+    })
     .join('\n')
 }
 
@@ -48,13 +52,13 @@ export function cleanWizardGuide<T extends { bodyMarkdown: string; coverMediaId:
 }
 
 const NUM = String.raw`\d(?:[\d.,]*\d)?`
-const CLAIM = new RegExp(String.raw`₺\s?${NUM}|${NUM}\s?(?:(?:bin|milyon)\s)?(?:TL(?![A-Za-zÇĞİÖŞÜçğıöşü])|₺)|\b(?:19|20)\d{2}\b`, 'g')
+const CLAIM = new RegExp(String.raw`₺\s?${NUM}|${NUM}\s?(?:(?:bin|milyon)\s)?(?:TL(?![A-Za-zÇĞİÖŞÜçğıöşü])|₺)|\b(?:19|20)\d{2}\b(?!\s?(?:mm|cm|m|adet|kg)\b)`, 'g')
 
 /**
  * Claims to warn about in the preview: a TL/₺ amount, or a year the input never gave. `input` is everything the model
  * saw (prompt, notes, site facts, today), so a year the editor wrote is not flagged.
  */
 export function claimFlags(text: string, input: string): string[] {
-  const found = [...text.matchAll(CLAIM)].map((m) => m[0]).filter((c) => !/^\d{4}$/.test(c) || !input.includes(c))
+  const found = [...text.matchAll(CLAIM)].map((m) => m[0]).filter((c) => !/^\d{4}$/.test(c) || !new RegExp(String.raw`\b${c}\b`).test(input))
   return [...new Set(found)]
 }

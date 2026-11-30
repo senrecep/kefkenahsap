@@ -31,6 +31,12 @@ describe('cleanBodyMarkdown (#295)', () => {
     expect(cleanBodyMarkdown('Önce metin ![media:5]() sonra metin.', ok)).toBe('Önce metin\n\n![media:5]()\n\nsonra metin.')
   })
 
+  it('a photo in a list item leaves no empty bullet: the marker stays with the text', () => {
+    expect(cleanBodyMarkdown('- ![media:5]() iroko', ok)).toBe('![media:5]()\n\n- iroko')
+    expect(cleanBodyMarkdown('1. teak ![media:5]() iroko', ok)).toBe('1. teak\n\n![media:5]()\n\niroko')
+    expect(cleanBodyMarkdown('- ![media:5]()', ok)).toBe('![media:5]()')
+  })
+
   it('keeps a photo inside a table row in place', () => {
     expect(cleanBodyMarkdown('| ![media:1]() | iroko |', ok)).toBe('| ![media:1]() | iroko |')
   })
@@ -73,8 +79,10 @@ describe('claimFlags (#295): prices and years the input does not give', () => {
     ['Bu yıl 2026 sezonu.', []],
     ['Tahta boyu 1200 mm ve kalınlığı 28 mm.', []],
     ['TLC bir kısaltmadır.', []],
+    ['2000 adet ve 2000 mm ve 1990 kg ve 2010 m².', []],
+    ['2019 yılında yapıldı.', ['2019'], 'Ürün kodu 20190.'],
     ['12.000 TL ve 2019 ve yine 12.000 TL.', ['12.000 TL', '2019']],
-  ])('%s', (text, expected) => {
-    expect(claimFlags(text, input)).toEqual(expected)
+  ])('%s', (text, expected, extra = '') => {
+    expect(claimFlags(text, input + extra)).toEqual(expected)
   })
 })
