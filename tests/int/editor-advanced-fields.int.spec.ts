@@ -55,6 +55,20 @@ describe('advanced fields per role', () => {
     await expect(payload.create({ collection: 'guides', data: { title: `Rehber ${Date.now()}`, slug: '!!!' }, ...asEditor })).rejects.toMatchObject({ status: 400 })
   })
 
+  it('a second project with the same title gets a free slug, since the editor cannot see the slug to fix it', async () => {
+    const stamp = Date.now()
+    const title = `Aynı Başlık ${stamp}`
+    const first = await payload.create({ collection: 'projects', data: { title }, ...asEditor })
+    cleanup.push({ collection: 'projects', id: first.id })
+    const second = await payload.create({ collection: 'projects', data: { title }, ...asEditor })
+    cleanup.push({ collection: 'projects', id: second.id })
+    const third = await payload.create({ collection: 'projects', data: { title }, ...asEditor })
+    cleanup.push({ collection: 'projects', id: third.id })
+    expect([first.slug, second.slug, third.slug]).toEqual([`ayni-baslik-${stamp}`, `ayni-baslik-${stamp}-2`, `ayni-baslik-${stamp}-3`])
+    // Saving the first again must not move it off its own slug.
+    expect((await payload.update({ collection: 'projects', id: first.id, data: { title, slug: '' }, ...asEditor })).slug).toBe(first.slug)
+  })
+
   it('an editor update keeps the hidden values', async () => {
     const project = await payload.create({
       collection: 'projects',
