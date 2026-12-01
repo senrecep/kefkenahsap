@@ -1,0 +1,49 @@
+/* #294: mic button (surface brief §6): 56px, paper with a field-line edge; while listening a red ring and a stop icon.
+   The ring is a border, not a box-shadow: button:focus-visible owns box-shadow for the white focus halo (custom.scss). */
+.kp-voice {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.kp-voice__button {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  inline-size: 56px;
+  block-size: 56px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--kp-field-line);
+  border-radius: 999px;
+  background: var(--kp-white);
+  color: var(--kp-ink);
+  cursor: pointer;
+  transition: background-color 150ms ease-out;
+}
+
+.kp-voice__button:hover {
+  background: var(--kp-mist);
+}
+
+.kp-voice__button[aria-pressed='true'] {
+  border: 3px solid var(--kp-error);
+  background: var(--kp-error-wash);
+  color: var(--kp-error);
+}
+
+.kp-voice__status {
+  font-size: 17px;
+  color: var(--kp-ink-soft);
+}
+
+.kp-voice__status--error {
+  color: var(--kp-error);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kp-voice__button {
+    transition: none;
+  }
+}
