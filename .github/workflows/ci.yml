@@ -1,10 +1,9 @@
 name: CI
 
-# Checks run on pull requests to main. A push to main (merge) only deploys: the PR's checks already ran on the same
+# Checks run on every pull request, including PRs stacked on other PR branches (deploys never run from a PR). A push to main (merge) only deploys: the PR's checks already ran on the same
 # code, and branch protection requires the branch to be up to date before merging. Lighthouse: lighthouse.yml.
 on:
   pull_request:
-    branches: [main]
   push:
     branches: [main]
 
@@ -28,6 +27,7 @@ env:
   S3_SECRET_ACCESS_KEY: cisecret123
   S3_FORCE_PATH_STYLE: 'true'
   MEDIA_PUBLIC_URL: http://localhost:9000/kefken-media
+  INTERNAL_API_TOKEN: ci-internal-token-not-used-anywhere-else
   NEXT_TELEMETRY_DISABLED: '1'
   # Public test values so forms/analytics e2e run against a build that has them: Cloudflare's always-pass
   # Turnstile keys and a dummy GA4 id (the e2e aborts every googletagmanager request).

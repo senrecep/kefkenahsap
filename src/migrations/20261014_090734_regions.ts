@@ -79,16 +79,13 @@ export async function down({ db, payload, req }: MigrateDownArgs): Promise<void>
   ALTER TABLE "regions_locales" DISABLE ROW LEVEL SECURITY;
   ALTER TABLE "_regions_v" DISABLE ROW LEVEL SECURITY;
   ALTER TABLE "_regions_v_locales" DISABLE ROW LEVEL SECURITY;
+  ALTER TABLE "projects" DROP CONSTRAINT "projects_region_id_regions_id_fk";
+  ALTER TABLE "_projects_v" DROP CONSTRAINT "_projects_v_version_region_id_regions_id_fk";
+  ALTER TABLE "payload_locked_documents_rels" DROP CONSTRAINT "payload_locked_documents_rels_regions_fk";
   DROP TABLE "regions" CASCADE;
   DROP TABLE "regions_locales" CASCADE;
   DROP TABLE "_regions_v" CASCADE;
   DROP TABLE "_regions_v_locales" CASCADE;
-  ALTER TABLE "projects" DROP CONSTRAINT "projects_region_id_regions_id_fk";
-  
-  ALTER TABLE "_projects_v" DROP CONSTRAINT "_projects_v_version_region_id_regions_id_fk";
-  
-  ALTER TABLE "payload_locked_documents_rels" DROP CONSTRAINT "payload_locked_documents_rels_regions_fk";
-  
   DROP INDEX "projects_region_idx";
   DROP INDEX "_projects_v_version_version_region_idx";
   DROP INDEX "payload_locked_documents_rels_regions_id_idx";

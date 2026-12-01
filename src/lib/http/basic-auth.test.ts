@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { isAuthorized } from './basic-auth'
+import { isAuthorized, isInternalToken } from './basic-auth'
 
 // "kefken:dev-pass" base64 = a2Vma2VuOmRldi1wYXNz (computed with `printf kefken:dev-pass | base64`)
 describe('basic auth gate', () => {
@@ -33,5 +33,17 @@ describe('basic auth gate: comparison', () => {
   })
   it('rejects a prefix of the expected credential', () => {
     expect(isAuthorized('Basic a2Vma2Vu', 'kefken:dev-pass')).toBe(false) // "kefken"
+  })
+})
+
+describe('internal token (#279: the proxy reading /api/media/tombstones)', () => {
+  it('accepts only the exact configured token', () => {
+    expect(isInternalToken('s3cret', 's3cret')).toBe(true)
+    expect(isInternalToken('s3cret ', 's3cret')).toBe(false)
+    expect(isInternalToken(null, 's3cret')).toBe(false)
+  })
+  it('refuses everything when no token is configured, even an empty header', () => {
+    expect(isInternalToken('', '')).toBe(false)
+    expect(isInternalToken('', undefined)).toBe(false)
   })
 })

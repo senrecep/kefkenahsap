@@ -62,8 +62,7 @@ export function startJobKick(payload: Payload): void {
   void k()
 }
 
-/**
- * #296: asks for a round now instead of at the next tick. Only for jobs queued outside a transaction (e.g. POST
- * /api/ai/runs), whose row is already committed. A no-op where the runner never started (Vitest, scripts).
- */
-export const kickJobs = (): void => void g.__jobKick?.()
+/** #287: one more round now (coalesced with a pending one), when this process's runner has started. No-op otherwise. */
+export function kickJobs(): void {
+  void g.__jobKick?.()
+}
