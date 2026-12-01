@@ -3,7 +3,11 @@ import { Err, ErrorMetadata, type AppError } from 'tsentials/errors'
 import { Result } from 'tsentials/result'
 import type { z } from 'zod'
 
-export type Attempt = { model: string; ok: boolean; error?: string; costUsd: number }
+import type { ModelPricing } from './catalog'
+import { repairJson } from './repair'
+
+/** `repaired`: the answer failed the schema as sent and passed after the JSON repair pass (#270). */
+export type Attempt = { model: string; ok: boolean; repaired?: true; error?: string; costUsd: number }
 export type StructuredRun<T> = {
   output: T
   model: string
@@ -24,20 +28,38 @@ type Args<S extends z.ZodType> = {
   messages?: ModelMessage[]
   temperature?: number
   maxRetries?: number
+  /** Output cap for the task (MAX_OUTPUT_TOKENS); bounds both the answer and the cost estimate. */
+  maxOutputTokens: number
+  /** Per-model catalog prices (modelPrices()); missing models are estimated at the flat rate. */
+  prices?: ReadonlyMap<string, ModelPricing>
 }
 
-/**
- * Fallback price when the provider reports no cost: Sonnet-class list price, the most expensive model in our chains.
- * shortcut: one flat rate, may overcount cheap models; read per-model pricing from the /models catalog if that matters.
- */
-const USD_PER_INPUT_TOKEN = 3 / 1e6
-const USD_PER_OUTPUT_TOKEN = 15 / 1e6
+/** Fallback when the catalog has no price for a model: a Sonnet-class list price, on the safe (high) side. */
+const FLAT: ModelPricing = { prompt: 3 / 1e6, completion: 15 / 1e6 }
 const IMAGE_TOKENS = 1000
 
-export const estimateCost = (inputTokens: number, outputTokens: number) => inputTokens * USD_PER_INPUT_TOKEN + outputTokens * USD_PER_OUTPUT_TOKEN
+/** Cost of a call from tokens: the model's catalog price, else the flat rate. The provider-reported cost beats both. */
+export function estimateCost(modelId: string, inputTokens: number, outputTokens: number, prices?: ReadonlyMap<string, ModelPricing>): number {
+  const p = prices?.get(modelId) ?? FLAT
+  return inputTokens * p.prompt + outputTokens * p.completion
+}
+
+/** Worst case for one attempt anywhere in the chain: the most expensive model's price. */
+export const chainCost = (chain: readonly string[], inputTokens: number, outputTokens: number, prices?: ReadonlyMap<string, ModelPricing>) =>
+  Math.max(0, ...chain.map((id) => estimateCost(id, inputTokens, outputTokens, prices)))
+
+/**
+ * Budget reservation for a run (#268): every model of the chain answers once, each at the chain's highest price and the
+ * full output cap, images at their tokens plus their catalog price. A run can never cost more than this.
+ */
+export function estimateRun(args: Pick<Args<z.ZodType>, 'chain' | 'system' | 'prompt' | 'messages' | 'maxOutputTokens' | 'prices'>): number {
+  const input = estimateInput(args)
+  const one = (id: string) => estimateCost(id, input.tokens, args.maxOutputTokens, args.prices) + input.files * (args.prices?.get(id)?.image ?? 0)
+  return args.chain.length * Math.max(0, ...args.chain.map(one))
+}
 
 /** Input size when the provider returned no usage (failed call): ~4 characters per token, a flat amount per file. */
-function estimateInputTokens(args: { system: string; prompt?: string; messages?: ModelMessage[] }): number {
+function estimateInput(args: { system: string; prompt?: string; messages?: ModelMessage[] }): { tokens: number; files: number } {
   let chars = args.system.length + (args.prompt?.length ?? 0)
   let files = 0
   for (const m of args.messages ?? []) {
@@ -48,7 +70,7 @@ function estimateInputTokens(args: { system: string; prompt?: string; messages?:
         else files++
       }
   }
-  return Math.ceil(chars / 4) + files * IMAGE_TOKENS
+  return { tokens: Math.ceil(chars / 4) + files * IMAGE_TOKENS, files }
 }
 
 /** Cost of a failed run, carried in the error metadata (budget rows are written on failure too). */
@@ -78,9 +100,10 @@ export async function runStructured<S extends z.ZodType>(args: Args<S>): Promise
         output: Output.object({ schema: args.schema }),
         temperature: args.temperature ?? 0.2,
         maxRetries: args.maxRetries ?? 1,
+        maxOutputTokens: args.maxOutputTokens,
       })
       const reported = (res.providerMetadata?.openrouter as { usage?: { cost?: number } } | undefined)?.usage?.cost
-      attempts.push({ model: id, ok: true, costUsd: reported ?? estimateCost(res.usage.inputTokens ?? 0, res.usage.outputTokens ?? 0) })
+      attempts.push({ model: id, ok: true, costUsd: reported ?? estimateCost(id, res.usage.inputTokens ?? 0, res.usage.outputTokens ?? 0, args.prices) })
       return Result.success({
         output: res.output as z.infer<S>,
         model: id,
@@ -93,7 +116,19 @@ export async function runStructured<S extends z.ZodType>(args: Args<S>): Promise
       const message = err instanceof Error ? err.message.slice(0, 300) : String(err)
       // A schema-invalid answer was generated and billed: its usage is on the error. Otherwise estimate the input.
       const usage = NoObjectGeneratedError.isInstance(err) ? err.usage : undefined
-      const costUsd = usage ? estimateCost(usage.inputTokens ?? 0, usage.outputTokens ?? 0) : estimateCost(estimateInputTokens(args), 0)
+      const input = estimateInput(args)
+      // Images: their tokens plus any per-image price the catalog lists (an overcount at worst, never an undercount).
+      const costUsd = usage
+        ? estimateCost(id, usage.inputTokens ?? 0, usage.outputTokens ?? 0, args.prices)
+        : estimateCost(id, input.tokens, 0, args.prices) + input.files * (args.prices?.get(id)?.image ?? 0)
+      // Repair pass: an almost-valid answer is already paid for; fixing it beats paying the next model for the same work.
+      // Never for finishReason "length": a token-limit cut means content may be missing, so the next model is asked.
+      const repaired =
+        NoObjectGeneratedError.isInstance(err) && err.text && err.finishReason !== 'length' ? repairJson(err.text, args.schema) : undefined
+      if (repaired && Result.isSuccess(repaired)) {
+        attempts.push({ model: id, ok: true, repaired: true, costUsd })
+        return Result.success({ output: repaired.value, model: id, costUsd: total(attempts), inputTokens: usage?.inputTokens, outputTokens: usage?.outputTokens, attempts })
+      }
       attempts.push({ model: id, ok: false, error: message, costUsd })
       if (APICallError.isInstance(err) && err.statusCode === 402) return failed('AI.PaymentRequired', 'OpenRouter credit exhausted (402)', attempts)
     }

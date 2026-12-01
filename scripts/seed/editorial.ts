@@ -61,7 +61,8 @@ const tagIds = new Map<string, number>()
 let tagWrites = 0
 // Photos get tags once, on the run that creates them: once any of these tags exists, the attaching has been done and a
 // re-run must not put back a tag the owner removed from a photo (or re-create one the owner deleted and re-attach it).
-const tagsExisted = (await payload.find({ collection: 'tags', locale: 'tr', where: { slug: { in: tagDefs.map((d) => d.slug.tr) } }, limit: 1, depth: 0 })).totalDocs > 0
+// trash: a tag in the trash counts too (#281).
+const tagsExisted = (await payload.find({ collection: 'tags', locale: 'tr', where: { slug: { in: tagDefs.map((d) => d.slug.tr) } }, limit: 1, depth: 0, trash: true })).totalDocs > 0
 for (const def of tagsExisted ? [] : tagDefs) {
   console.log(`${dry}tag ${def.key}: create`)
   tagWrites++

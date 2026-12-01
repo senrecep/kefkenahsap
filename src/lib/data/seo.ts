@@ -111,7 +111,7 @@ async function loadSitemapPhotos(payload: Payload): Promise<SitemapPhoto[]> {
       l."titles"
     FROM "media" m
     LEFT JOIN (SELECT "_parent_id", json_object_agg("_locale", "title") AS titles FROM "media_locales" GROUP BY "_parent_id") l ON l."_parent_id" = m."id"
-    WHERE m."status" = 'approved' AND m."seo_filename" IS NOT NULL
+    WHERE m."status" = 'approved' AND m."seo_filename" IS NOT NULL AND m."deleted_at" IS NULL
     ORDER BY m."id" DESC`)
   return res.rows.map((r) => {
     const row = r as { slug: string; updated: string | Date; filename: string | null; prefix: string | null; width: number | string | null; height: number | string | null; titles: ByLocale } & Record<string, unknown>
