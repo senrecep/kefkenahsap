@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { SystemDateTimeProvider } from 'tsentials/time'
 
 import { roleOf } from '@/access'
+import { AssistantBox } from './kolay/AssistantBox'
 import { budgetLine, homeCards, type HomeCardKey } from './kolay/home'
 import { budgetUsedPct, homeCounts } from './kolay/homeData'
 import './kolay/home.css'
@@ -24,7 +25,8 @@ const shy: Partial<Record<HomeCardKey, string>> = { failed: 'Hazırlana\u00ADmay
 
 /**
  * #291: dashboard for the everyday jobs (surface brief "FIRST VIEWPORT"): a greeting and big action cards with what waits.
- * Cards whose screen is not built yet stay out (src/components/admin/kolay/home.ts). The assistant box comes with #310.
+ * Cards whose screen is not built yet stay out (src/components/admin/kolay/home.ts). #310: the assistant box sits between
+ * the greeting and the cards; its chat opens in place (there is no `asistan` view yet).
  */
 export async function EditorHome({ payload, user }: ServerProps) {
   if (!user) return null
@@ -37,6 +39,7 @@ export async function EditorHome({ payload, user }: ServerProps) {
       <h2 id="editor-home-title" className="editor-home__greeting">
         {firstName ? `Merhaba, ${firstName}` : 'Merhaba'}
       </h2>
+      <AssistantBox api={payload.config.routes.api} />
       <ul className="editor-home__cards">
         {cards.map(({ key, label, href, count }) => {
           const Icon = icons[key]

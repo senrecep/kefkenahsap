@@ -25,9 +25,9 @@ import { type AgentCall, type StoredAction, argsHash, checkConfirm, expiresAt, p
 /**
  * One row of the card: what the server found for an id, never the model's words. #309: `uses` = where a photo going
  * to the trash is shown (#278), `warnings` = what the trash confirmation says for a category or page, `goesLive` = a
- * restore puts it back on the site (decision 88: restoring is in effect publishing).
+ * restore puts it back on the site (decision 88: restoring is in effect publishing). #310: `thumb` = a photo's CDN thumbnail for the chat card.
  */
-export type Target = { collection: string; id: number; title: string; uses?: MediaUse[]; warnings?: string[]; goesLive?: boolean }
+export type Target = { collection: string; id: number; title: string; thumb?: string; uses?: MediaUse[]; warnings?: string[]; goesLive?: boolean }
 /** Server-read names the card shows next to the targets (#309): the category or tags a photo card writes. */
 export type CardDetails = { category?: { id: number; title: string }; tags?: { id: number; title: string }[] }
 export type TargetResult = { id: number; ok: boolean; error?: string }
@@ -94,7 +94,10 @@ async function readTargets(req: PayloadRequest, call: AgentCall): Promise<Result
       const byId = new Map(found.docs.map((d) => [d.id as number, d as unknown as Record<string, unknown>]))
       const missing = ids.filter((id) => !byId.has(id))
       if (missing.length) return Result.failure(Err.notFound('Agent.TargetNotFound', `Bulunamayan kayıt: ${missing.join(', ')}`))
-      const targets: Target[] = ids.map((id) => ({ collection, id, title: titleOf(byId.get(id), titleKey) }))
+      const targets: Target[] = ids.map((id) => {
+        const thumb = collection === 'media' ? (byId.get(id)!.thumbnailURL as string | null | undefined) : undefined
+        return { collection, id, title: titleOf(byId.get(id), titleKey), ...(thumb ? { thumb } : {}) }
+      })
 
       if (restore)
         for (const t of targets) {

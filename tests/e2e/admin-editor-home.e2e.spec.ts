@@ -42,10 +42,11 @@ test.describe('editor home (#291)', () => {
       const home = page.locator('.editor-home')
       await expect(home.getByRole('heading', { name: 'Merhaba, Ahmet' })).toBeVisible()
       await expect(home.locator('.editor-home__label')).toHaveText(['Fotoğraf ekle', 'Onay bekleyenler', 'Yeni talepler', 'Hazırlanamayanlar', 'Yeni yazı', 'Kategori metni', 'Hazırlananlar'])
-      // Hazırlananlar came with #296, Yeni yazı with #297, Kategori metni with #302; the project wizard, the trash and the assistant box (#310) wait.
+      // Hazırlananlar came with #296, Yeni yazı with #297, Kategori metni with #302; the project wizard and the trash wait.
       for (const name of ['Fotoğraflardan proje', 'Çöp kutusu'])
         await expect(home.getByRole('link', { name })).toHaveCount(0)
-      await expect(page.getByPlaceholder('Ne yapmak istiyorsunuz?')).toHaveCount(0)
+      // #310: the assistant box sits between the greeting and the cards.
+      await expect(home.getByLabel('Ne yapmak istiyorsunuz?')).toBeVisible()
       // The editor sees no budget line below 80% (the test DB spends nothing).
       await expect(home.locator('.editor-home__budget')).toHaveCount(0)
 
