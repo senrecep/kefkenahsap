@@ -30,11 +30,13 @@ const GROUPS: [PreparedGroup['key'], string, string[]][] = [
  */
 export function preparedGroups(runs: PreparedRun[], views: AdminViews, nowMs: number, admin = '/admin'): PreparedGroup[] {
   const wizard = viewHref(views, ['yeni-yazi'], admin)
+  const projectWizard = viewHref(views, ['yeni-proje'], admin)
   const item = (r: PreparedRun): PreparedItem => {
     const [collection, docId] = r.resultRef?.split(':') ?? []
     const form = r.status === 'ready' && collection && docId ? `${admin}/collections/${collection}/${docId}` : null
-    // #299: a project run opens its project form until the project wizard screen comes (kp-project-wizard-ui).
-    if (r.kind === 'draftProject') return { id: r.id, topic: 'Fotoğraflardan proje', when: ago(r.createdAt, nowMs), href: form, error: r.status === 'failed' ? (r.error ?? null) : null }
+    // #299/#301: a project run returns to the project wizard once registered; until then a ready one opens its form.
+    if (r.kind === 'draftProject')
+      return { id: r.id, topic: 'Fotoğraflardan proje', when: ago(r.createdAt, nowMs), href: projectWizard ? `${projectWizard}?run=${r.id}` : form, error: r.status === 'failed' ? (r.error ?? null) : null }
     const topic = (r.input as { topic?: unknown } | null)?.topic
     return {
       id: r.id,
