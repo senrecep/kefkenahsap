@@ -7,6 +7,8 @@ const SRC = join(__dirname, '../..')
 // Files allowed to publish from an update call, with the reason.
 const ALLOWED: Record<string, string> = {
   'lib/publish/publishDoc.ts': 'the seam itself',
+  // The Homepage global always publishes every language (no per-locale drafts to protect); it stops on a pending draft.
+  'lib/home/heroSwap.ts': 'decision 70 hero swap of the Homepage global (#278)',
 }
 const PUBLISHES = /draft:\s*false|_status:\s*['"]published['"]|publishSpecificLocale/
 

@@ -35,7 +35,7 @@ afterAll(async () => {
 })
 
 describe('tagImage job', () => {
-  // Flake in PR #191's CI: the every-minute autoRun cron ran inside this process too. When a tick landed between a
+  // Flake in PR #191's CI: the then every-minute autoRun cron (now the 10 s kick, #272) ran inside this process too. When a tick landed between a
   // test's queue() and run(), the cron took the job, run() found nothing and returned, and the assertion read the photo
   // before the cron's run had written it. Tests run the queue themselves only.
   it('the autoRun cron never runs jobs under test', async () => {

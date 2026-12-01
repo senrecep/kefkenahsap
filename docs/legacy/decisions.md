@@ -110,3 +110,4 @@ Analiz ve spike raporları: `docs/kolay-panel/`. Plan: `docs/PLAN.md` §15.
 93. Taslaklı koleksiyonlarda Payload'ın hazır Sil/Geri yükle girişleri editörden gizlenir; admin kullanmaya devam eder (spike #275).
 94. Eski WP fotoğrafı çöpteyken eski upload ve attachment adresleri de kategori sayfasına 302 döner; kalıcı silinince 301 (karar 88'i genişletir).
 95. Tombstone hedefinde kategori var ama o dilde slug'ı yoksa hedef o dilin galeri sayfasıdır (karar 91'i genişletir).
+96. Fotoğraflar (Media) karar 92'nin istisnasıdır: taslak olmadığı için çöpe atma ve geri yükleme Payload'ın kendi çöp yolunu kullanır (sunucu zamanı, yetki ayrımı, publishGate `trash: true`). Kolon seam'i yalnızca taslaklı koleksiyonlar içindir (sahip onayı 2026-11-30, #277).

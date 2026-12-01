@@ -26,13 +26,13 @@ const userIds: number[] = []
 const otherIds: { collection: 'categories' | 'projects'; id: number }[] = []
 const tokens: Record<'admin' | 'editor', string> = { admin: '', editor: '' }
 
-const rest = async (who: 'admin' | 'editor', method: string, url: string, body?: unknown) => {
+const rest = async (who: 'admin' | 'editor' | 'anon', method: string, url: string, body?: unknown) => {
   const res = await handleEndpoints({
     config,
     request: new Request(`http://localhost:3000/api${url}`, {
       method,
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      headers: { 'Content-Type': 'application/json', Authorization: `JWT ${tokens[who]}` },
+      headers: { 'Content-Type': 'application/json', ...(who === 'anon' ? {} : { Authorization: `JWT ${tokens[who]}` }) },
     }),
   })
   return { status: res.status, json: (await res.json()) as Record<string, unknown> }
@@ -92,6 +92,18 @@ describe('reads', () => {
     expect((await rest('admin', 'GET', `/media?${q}&trash=true`)).json.totalDocs).toBe(1)
     expect((await rest('admin', 'GET', `/media/count?${q}&trash=true`)).json.totalDocs).toBe(1)
     expect((await rest('admin', 'GET', `/media/${m.id}?depth=0&trash=true`)).status).toBe(200)
+  })
+
+  it('an anonymous visitor cannot read a trashed photo, even with ?trash=true', async () => {
+    const m = await photo()
+    await trash(m.id)
+    const q = `where[id][equals]=${m.id}&depth=0&trash=true`
+    expect((await rest('anon', 'GET', `/media?${q}`)).json.totalDocs).toBe(0)
+    expect((await rest('anon', 'GET', `/media/count?${q}`)).json.totalDocs).toBe(0)
+    expect((await rest('anon', 'GET', `/media/${m.id}?depth=0&trash=true`)).status).toBe(404)
+    // A live approved photo is still public.
+    const live = await photo()
+    expect((await rest('anon', 'GET', `/media/${live.id}?depth=0`)).status).toBe(200)
   })
 })
 
@@ -225,5 +237,17 @@ describe('queued AI jobs on a trashed photo', () => {
     expect((await run(tagImageTask)).output.result).toBe('Media.NotFound')
     expect((await run(translateMediaTask)).output.result).toBe('Media.NotFound')
     expect((await run(seoRenameTask)).output.result).toBe('Media.NotFound')
+  })
+})
+
+describe('admin Turkish (owner decision on #277: fix the bad trash/restore strings)', () => {
+  it('overrides the restore strings media shows, and no count string puts the plural label after the number', async () => {
+    const general = ((await config).i18n?.translations as { tr: { general: Record<string, string> } }).tr.general
+    // Media has no drafts: RestoreButton shows aboutToRestore / aboutToRestoreCount (Payload's own: "'yi geri yüklemek üzeresiniz").
+    expect(general.aboutToRestore).toBe('{{label}} <1>{{title}}</1> geri yüklenecek. Emin misiniz?')
+    for (const key of ['aboutToTrashCount', 'aboutToRestoreCount', 'aboutToRestoreAsDraftCount', 'aboutToPermanentlyDeleteTrash']) {
+      expect(general[key], key).toBeDefined()
+      expect(general[key], key).not.toMatch(/\{\{count\}\}(<\/0>)?\s*(<1>)?\{\{label\}\}/)
+    }
   })
 })
