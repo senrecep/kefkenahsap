@@ -4,7 +4,6 @@ import { routing, type Locale } from '@/i18n/routing'
 
 import { getPayload, TAGS } from './payload'
 
-// Kept in a module free of next/cache: the trash endpoint (collection config) reads it too (#282).
 export { CMS_PAGES } from '@/lib/i18n/cms-pages'
 
 /** Published `pages` doc whose slug (in `locale`) is one of `slugs`; null → the page falls back to its in-repo template. */
