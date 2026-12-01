@@ -52,6 +52,18 @@ export async function checkRateLimit(exec: Executor, userId: number, clock: Date
   return Result.failure(Err.forbidden('AI.RateLimited', `user ${userId}: ${AI_RATE_LIMIT.limit} requests (${pending} pending) in ${windowMs / 60_000} min`, ErrorMetadata.fromRecord({ retryAfterSec })))
 }
 
+/**
+ * A wizard run counts once against the rate limit, at its start: its queued/running runs have no ai_usage row yet, and
+ * the job skips the check (rateChecked), so it never fails a run already accepted (ANALYSIS.md question 38b). Every
+ * start (POST /api/ai/runs, the agent's draft tools) calls this after aiGate.
+ * shortcut: two parallel starts can both pass (not under the reserve lock); fine for one editor's button presses.
+ */
+export async function checkWizardRunLimit(payload: Payload, userId: number, clock: DateTimeProvider = SystemDateTimeProvider): Promise<Result<void>> {
+  const pending = await payload.count({ collection: 'ai-runs', where: { user: { equals: userId }, status: { in: ['queued', 'running'] } } })
+  if (pending.totalDocs === 0) return Result.success(undefined)
+  return checkRateLimit((payload.db as unknown as PostgresAdapter).drizzle, userId, clock, pending.totalDocs)
+}
+
 /** The signed-in staff user of a request, for the ai-usage row (only the users collection is related). */
 export const usageUser = (req: PayloadRequest): number | undefined =>
   req.user?.collection === 'users' && typeof req.user.id === 'number' ? req.user.id : undefined

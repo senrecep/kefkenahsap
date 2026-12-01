@@ -11,7 +11,8 @@ import { aiModel, MAX_OUTPUT_TOKENS, resolveChain } from '@/ai/models'
 import { DraftProjectSchema, draftProjectInput, draftProjectSystem } from '@/ai/prompts/draftProject'
 import { budgetedRun } from '@/ai/reserve'
 import { cleanBodyMarkdown } from '@/ai/wizard/guide'
-import { freeSlug, runErrorMessage, saveErrorOf, WIZARD_QUEUE } from '@/ai/wizard/runs'
+import { createWithFreeSlug } from '@/ai/wizard/runGuide'
+import { runErrorMessage, saveErrorOf, WIZARD_QUEUE } from '@/ai/wizard/runs'
 import { routing } from '@/i18n/routing'
 import { mediaBucket, readObject } from '@/lib/media/renameStored'
 import { slugify } from '@/lib/slug'
@@ -120,13 +121,16 @@ export async function runProjectJob(payload: Payload, runId: number, clock: Date
     const story = convertMarkdownToLexical({ editorConfig, markdown: cleanBodyMarkdown(output.storyMarkdown, new Set()) })
 
     const base = slugify(output.title)
-    const baseSlug = base.ok ? base.value : `proje-${runId}`
-    const taken = await payload.find({ collection: 'projects', locale: lang, where: { slug: { like: baseSlug } }, trash: true, depth: 0, pagination: false, select: { slug: true } })
-    const slug = freeSlug(baseSlug, new Set(taken.docs.map((d) => d.slug).filter((s): s is string => !!s)))
-
-    const data = projectDraftData(output, { slug, story, gallery: photos.map((m) => m.id), links: projectLinks(photos), facts: checked.data })
     // draft: true and no `_status` in the data, so this path cannot publish (karar 22).
-    const project = await payload.create({ collection: 'projects', locale: lang, draft: true, depth: 0, data: data as never })
+    const project = await createWithFreeSlug(payload, 'projects', base.ok ? base.value : `proje-${runId}`, (slug) =>
+      payload.create({
+        collection: 'projects',
+        locale: lang,
+        draft: true,
+        depth: 0,
+        data: projectDraftData(output, { slug, story, gallery: photos.map((m) => m.id), links: projectLinks(photos), facts: checked.data }) as never,
+      }),
+    )
     await payload.update({
       collection: 'ai-runs',
       id: runId,
