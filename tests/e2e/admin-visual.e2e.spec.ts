@@ -69,13 +69,13 @@ test.describe('admin visual: tap areas grow invisibly', () => {
   for (const width of [390, 1440])
     for (const theme of ['light', 'dark'] as const)
       test(`${width} ${theme}`, async ({ browser }) => {
-        // No theme cookie: Payload follows prefers-color-scheme ("Otomatik" in the account settings).
+        // `theme` is the device's colour preference; #273 keeps the admin light whatever it is.
         const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: theme })
         try {
           const p = await context.newPage()
           const at = (screen: string) => `[${width} ${theme}] ${screen}`
           await login({ page: p, user })
-          await expect.poll(() => p.evaluate(() => document.documentElement.dataset.theme)).toBe(theme)
+          await expect.poll(() => p.evaluate(() => document.documentElement.dataset.theme)).toBe('light')
           await expectClean(p, at('dashboard'))
           if (width < 769) {
             await p.locator('.app-header__mobile-nav-toggler').click()

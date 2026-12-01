@@ -13,7 +13,7 @@ export const translateMediaTask: TaskConfig<'translateMedia'> = {
   // delete a queued tagImage); a duplicate run is harmless, it reads its work from provenance.
   concurrency: ({ input }) => `media:${input.mediaId}`,
   handler: async ({ input, req }) => {
-    const r = await syncMediaLocales({ payload: req.payload, req, id: input.mediaId, force: false })
+    const r = await syncMediaLocales({ payload: req.payload, req, id: input.mediaId, force: false, source: 'job' })
     // Refusals (budget, model failure, photo deleted) are recorded on the photo; the job itself is done.
     return { output: { result: r.ok ? `ok:${r.value.locales.join(',') || 'none'}${r.value.stale.length ? ` stale:${r.value.stale.join(',')}` : ''}` : r.errors[0]!.code } }
   },

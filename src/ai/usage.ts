@@ -36,7 +36,7 @@ export function summarizeUsage(rows: readonly Row[], budgetUsd: number | null | 
   }
 }
 
-/** ai-usage rows since the 1st of this month (UTC): the budget stop and the cost panel read the same rows. */
+/** ai-usage rows since the 1st of this month (UTC), reserved and settled, for the cost panel (the budget sums the same rows in SQL: monthSpentUsd). */
 export async function monthUsage(payload: Payload, req: PayloadRequest | undefined, clock: DateTimeProvider) {
   const res = await payload.find({
     collection: 'ai-usage',
