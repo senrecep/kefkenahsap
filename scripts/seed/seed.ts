@@ -75,7 +75,12 @@ for (const [index, cat] of SEED_CATEGORIES.entries()) {
   // Category (published, TR + EN)
   // Also by the key: on a database seeded before a rename (scripts/seed/categories-rename.ts not run yet) the record still
   // has the old slug, and must not get a twin.
-  const existing = await payload.find({ collection: 'categories', locale: 'tr', where: { slug: { in: [cat.slug.tr, cat.key] } }, limit: 1 })
+  // trash: a trashed category still holds its (unique) slug; it and its photos are left alone, never recreated (#281).
+  const existing = await payload.find({ collection: 'categories', locale: 'tr', where: { slug: { in: [cat.slug.tr, cat.key] } }, limit: 1, trash: true })
+  if (existing.docs[0]?.deletedAt) {
+    console.log(`category ${index + 1}/${SEED_CATEGORIES.length} ${cat.slug.tr} is in the trash: skipped`)
+    continue
+  }
   let categoryId = existing.docs[0]?.id
   if (!categoryId) {
     const c = await payload.create({

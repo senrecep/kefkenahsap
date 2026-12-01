@@ -20,12 +20,15 @@ import { LeadPhotos } from './collections/LeadPhotos'
 import { EmailTemplates } from './collections/EmailTemplates'
 import { OutgoingEmails } from './collections/OutgoingEmails'
 import { purgeExpiredLeads } from './jobs/purgeExpiredLeads'
+import { purgeTrash } from './jobs/purgeTrash'
 import { tagImageTask } from './jobs/tagImage'
 import { releaseStuckReservations } from './ai/reserve'
 import { startJobKick } from './jobs/kick'
 import { releaseStuckJobs, releaseStuckRuns } from './jobs/releaseStuck'
 import { translateMediaTask } from './jobs/translateMedia'
 import { seoRenameTask } from './jobs/seoRename'
+import { AgentActions } from './collections/AgentActions'
+import { LegacyTombstones } from './collections/LegacyTombstones'
 import { AiUsage } from './collections/AiUsage'
 import { AiRuns } from './collections/AiRuns'
 import { aiRunSaveEndpoint, aiRunStartEndpoint, aiRunStatusEndpoint } from './endpoints/aiRuns'
@@ -34,7 +37,7 @@ import { wizardGuideTask } from './jobs/wizardGuide'
 import { draftCategoryTask } from './jobs/draftCategory'
 import { AiSettings } from './globals/AiSettings'
 import { isFakeAi } from './ai/models'
-import { aiAgentEndpoint, aiDraftEndpoint, aiTranslateEndpoint, aiTagMediaEndpoint, aiTranslateMediaEndpoint } from './endpoints/ai'
+import { aiAgentConfirmEndpoint, aiAgentEndpoint, aiDraftEndpoint, aiTagNamesEndpoint, aiTranslateEndpoint, aiTagMediaEndpoint, aiTranslateMediaEndpoint } from './endpoints/ai'
 import { resendAdapter } from '@payloadcms/email-resend'
 import { redirectsPlugin } from '@payloadcms/plugin-redirects'
 import { hiddenFromEditor, isStaff } from './access'
@@ -90,7 +93,7 @@ export default buildConfig({
   csrf: process.env.SITE_ENV && process.env.NEXT_PUBLIC_SITE_URL ? [new URL(process.env.NEXT_PUBLIC_SITE_URL).origin] : [],
   // Nothing uses GraphQL (the site reads through the Local API); off, scanners get a 404 and the duplicate-type schema build never runs.
   graphQL: { disable: true },
-  collections: [Users, Media, Categories, Tags, Projects, References, Pages, Guides, Regions, Leads, LeadPhotos, OutgoingEmails, EmailTemplates, AiUsage, AiRuns],
+  collections: [Users, Media, Categories, Tags, Projects, References, Pages, Guides, Regions, Leads, LeadPhotos, OutgoingEmails, EmailTemplates, AiUsage, AiRuns, AgentActions, LegacyTombstones],
   // Real e-mail only outside tests; without a key Payload logs e-mails to the console.
   email:
     process.env.RESEND_API_KEY && process.env.NODE_ENV !== 'test'
@@ -122,6 +125,8 @@ export default buildConfig({
     aiRunSaveEndpoint,
     aiTranslateMediaEndpoint,
     aiTagMediaEndpoint,
+    aiAgentConfirmEndpoint,
+    aiTagNamesEndpoint,
     aiDraftEndpoint,
     aiAgentEndpoint,
   ],
@@ -193,7 +198,7 @@ export default buildConfig({
     if (runs) payload.logger.warn(`ai: marked ${runs} stuck wizard run(s) failed`)
   },
   jobs: {
-    tasks: [purgeExpiredLeads, tagImageTask, translateMediaTask, seoRenameTask, wizardGuideTask, draftProjectTask, draftCategoryTask],
+    tasks: [purgeExpiredLeads, purgeTrash, tagImageTask, translateMediaTask, seoRenameTask, wizardGuideTask, draftProjectTask, draftCategoryTask],
     // #272: no Payload crons. This hook only starts the in-process job kick (src/jobs/kick.ts): handleSchedules, then each
     // queue with its own limit, every 10 s. Payload calls it exactly where it would
     // start its crons (first admin/REST request after a start; not next build, migrations or scripts). Assumes one app replica (docs/RUNBOOK.md).

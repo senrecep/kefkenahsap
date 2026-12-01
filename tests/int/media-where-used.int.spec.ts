@@ -122,6 +122,8 @@ describe('GET /api/media/:id/where-used', () => {
 
     const res = await rest('editor', 'GET', `/media/${m}/where-used`)
     expect(res.status).toBe(200)
+    // #286: the Sil dialog asks for a new hero first (same rule as the trash guard).
+    expect(res.json.hero).toBe(true)
     const rows = (res.json.uses as { collection: string; id: unknown; title: string; field: string }[]).map((u) => `${u.collection}:${u.id}:${u.field}:${u.title}`)
     expect(rows.sort()).toEqual(
       [
@@ -144,7 +146,7 @@ describe('GET /api/media/:id/where-used', () => {
 
   it('an unused photo has no rows; an unknown id is 404', async () => {
     const m = await photo()
-    expect((await rest('admin', 'GET', `/media/${m}/where-used`)).json.uses).toEqual([])
+    expect((await rest('admin', 'GET', `/media/${m}/where-used`)).json).toEqual({ uses: [], hero: false })
     expect((await rest('admin', 'GET', '/media/987654321/where-used')).status).toBe(404)
   })
 })
@@ -168,6 +170,16 @@ describe('hero guard on trash', () => {
     const r = await trash('admin', drafted)
     expect(r.status).toBe(400)
     expect(JSON.stringify(r.json)).toContain('Önce yeni ana sayfa fotoğrafı seçin')
+  })
+
+  it('#286: bulk Sil reports the hero photo as failed with the Turkish message and trashes the others', async () => {
+    const [img, plain] = [await photo(), await photo()]
+    await publishHome({ image: img })
+    const r = await rest('editor', 'POST', '/media/bulk', { action: 'trash', ids: [img, plain] })
+    expect(r.status).toBe(200)
+    expect(r.json.done).toEqual([plain])
+    expect(r.json.failed).toEqual([{ id: img, message: 'Önce yeni ana sayfa fotoğrafı seçin.' }])
+    expect((await payload.findByID({ collection: 'media', id: img, depth: 0 })).deletedAt ?? null).toBeNull()
   })
 
   it('lets a slide go to the trash (decision 91)', async () => {

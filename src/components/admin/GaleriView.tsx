@@ -10,6 +10,7 @@ import { GaleriClient } from './GaleriClient'
 export async function GaleriView({ initPageResult, params, searchParams }: AdminViewServerProps) {
   const { req, locale, permissions, visibleEntities } = initPageResult
   const user = req.user as { role?: string } | null
+  // #286/#289: the editor's redirect from Payload's media trash URLs lands on Çöp kutusu.
   if (!user?.role) redirect(`${req.payload.config.routes.admin}/login`)
 
   const query = { depth: 0, limit: 200, locale: 'tr', overrideAccess: false, pagination: false, req } as const
@@ -39,6 +40,7 @@ export async function GaleriView({ initPageResult, params, searchParams }: Admin
         aiEnabled={aiAvailable(aiSettings.enabled)}
         // #291: a ?durum= link (editor home cards) picks the pill; otherwise karar 91's opening rule.
         initialFilter={filterFromParam(searchParams?.durum) ?? openingFilter(pending.totalDocs)}
+        isAdmin={user.role === 'admin'}
         categories={categories.docs.map((c) => ({ id: c.id, name: c.name || `#${c.id}` }))}
         projects={projects.docs.map((p) => ({ id: p.id, name: p.title || `#${p.id}` }))}
         tags={tags.docs.map((t) => ({ id: t.id, axis: t.axis, slug: t.slug ?? '', name: t.name }))}
