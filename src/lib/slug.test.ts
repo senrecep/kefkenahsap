@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Result } from 'tsentials/result'
 
-import { RESERVED_CATEGORY_SLUGS, slugify } from './slug'
+import { nextFreeSlug, RESERVED_CATEGORY_SLUGS, slugify } from './slug'
 
 const value = (input: string, max?: number) => {
   const r = slugify(input, max)
@@ -104,5 +104,22 @@ describe('RESERVED_CATEGORY_SLUGS (#172)', () => {
 
   it('holds the calculator page in every locale (#233), so no category can shadow it', () => {
     for (const s of ['malzeme-hesaplayici', 'material-calculator', 'kalkulyator-materialov', 'materialrechner']) expect(RESERVED_CATEGORY_SLUGS.has(s), s).toBe(true)
+  })
+})
+
+describe('nextFreeSlug (#283)', () => {
+  it('keeps a free slug as it is', () => {
+    expect(nextFreeSlug('ahsap-deck', [])).toBe('ahsap-deck')
+    expect(nextFreeSlug('ahsap-deck', ['ahsap-deck-2'])).toBe('ahsap-deck')
+  })
+
+  it('counts a taken slug (also one in the trash; the caller reads with trash:true) and suggests -2, then -3', () => {
+    expect(nextFreeSlug('ahsap-deck', ['ahsap-deck'])).toBe('ahsap-deck-2')
+    expect(nextFreeSlug('ahsap-deck', ['ahsap-deck', 'ahsap-deck-2'])).toBe('ahsap-deck-3')
+  })
+
+  it('stays within the 80-character slug limit by shortening the base', () => {
+    const base = 'a'.repeat(80)
+    expect(nextFreeSlug(base, [base])).toBe(`${'a'.repeat(78)}-2`)
   })
 })
