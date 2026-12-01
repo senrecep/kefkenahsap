@@ -39,6 +39,7 @@ import * as migration_20261201_104722_purge_trash_task from './20261201_104722_p
 import * as migration_20261201_105706_taxonomy_trash from './20261201_105706_taxonomy_trash';
 import * as migration_20261201_111250_content_trash from './20261201_111250_content_trash';
 import * as migration_20261201_133125_ai_runs from './20261201_133125_ai_runs';
+import * as migration_20261201_141746_draft_project from './20261201_141746_draft_project';
 
 export const migrations = [
   {
@@ -244,6 +245,11 @@ export const migrations = [
   {
     up: migration_20261201_133125_ai_runs.up,
     down: migration_20261201_133125_ai_runs.down,
-    name: '20261201_133125_ai_runs'
+    name: '20261201_133125_ai_runs',
+  },
+  {
+    up: migration_20261201_141746_draft_project.up,
+    down: migration_20261201_141746_draft_project.down,
+    name: '20261201_141746_draft_project'
   },
 ];
