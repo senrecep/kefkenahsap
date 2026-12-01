@@ -16,6 +16,9 @@ beforeAll(async () => {
   // Without crons, like a cached instance that a public page created before any admin request.
   payload = await getPayload({ config: await config })
   await payload.delete({ collection: 'payload-jobs', where: { taskSlug: { equals: 'purgeExpiredLeads' } } })
+  // Earlier suites leave queued jobs (e.g. #303 translateDoc) that never ran with the runner off; a round takes the
+  // oldest 5, so the job queued below would wait behind them. Int files run serially (fileParallelism: false).
+  await payload.delete({ collection: 'payload-jobs', where: { completedAt: { exists: false } } })
   // Vitest turns the runner off (#192); this suite checks that boot starts it, so turn it on here only.
   shouldAutoRun = payload.config.jobs.shouldAutoRun
   payload.config.jobs.shouldAutoRun = () => true
