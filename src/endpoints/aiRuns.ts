@@ -1,12 +1,13 @@
+import type { PostgresAdapter } from '@payloadcms/db-postgres'
 import { addDataAndFileToRequest, type Endpoint } from 'payload'
 import { Err } from 'tsentials/errors'
+import { SystemDateTimeProvider } from 'tsentials/time'
 
 import { aiErrorResponse, aiGate, isJsonRequest, positiveId } from '@/ai/guard'
+import { checkRateLimit } from '@/ai/reserve'
 import { startGuideRun } from '@/ai/wizard/runGuide'
 import { canReadRun, parseGuideRunInput, runErrorMessage } from '@/ai/wizard/runs'
 import { kickJobs } from '@/jobs/kick'
-
-// One wizard run counts once against #269's per-user DB rate limit, however long it takes (ANALYSIS.md question 38b).
 
 const WIZARD_MESSAGES: Record<string, { status: number; message: string }> = {
   'Wizard.TopicRequired': { status: 400, message: 'Yazının konusunu birkaç kelimeyle yazın.' },
@@ -40,7 +41,16 @@ export const aiRunStartEndpoint: Endpoint = {
     const input = parseGuideRunInput(body)
     if (!input.ok) return respond(input.errors[0]!, log)
     // aiGate let only staff through, and staff are rows of the users collection.
-    const run = await startGuideRun(req.payload, { userId: req.user!.id as number, input: input.value })
+    const userId = req.user!.id as number
+    // One wizard run counts once against #269's rate limit, here: its queued/running runs have no ai_usage row yet, and
+    // the job skips the check (rateChecked), so it never fails a run already accepted (ANALYSIS.md question 38b).
+    // shortcut: two parallel starts can both pass (not under the reserve lock); fine for one editor's button presses.
+    const pending = await req.payload.count({ collection: 'ai-runs', where: { user: { equals: userId }, status: { in: ['queued', 'running'] } } })
+    if (pending.totalDocs > 0) {
+      const limited = await checkRateLimit((req.payload.db as unknown as PostgresAdapter).drizzle, userId, SystemDateTimeProvider, pending.totalDocs)
+      if (!limited.ok) return aiErrorResponse(limited.errors[0]!, log)
+    }
+    const run = await startGuideRun(req.payload, { userId, input: input.value })
     if (!run.ok) return aiErrorResponse(run.errors[0]!, log)
     kickJobs()
     return Response.json({ id: run.value.id, status: 'queued' }, { status: 202 })

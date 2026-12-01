@@ -20,8 +20,8 @@ export const JOB_QUEUES = [
 ] as const
 
 /**
- * A queued job waits at most this long, plus the round in front of it. There is no kick at queue time: jobs are queued
- * from afterChange hooks, before the save commits, so an immediate round could run a job against the old document.
+ * A queued job waits at most this long, plus the round in front of it. No kick from afterChange hooks: they queue before
+ * the save commits, so an immediate round could run a job against the old document. kickJobs() is only for rows already committed.
  */
 export const KICK_INTERVAL_MS = 10_000
 
