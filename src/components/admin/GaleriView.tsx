@@ -3,8 +3,10 @@ import { DefaultTemplate } from '@payloadcms/next/templates'
 import { redirect } from 'next/navigation'
 
 import { aiAvailable } from '@/ai/models'
+import { MAX_WIZARD_PHOTOS } from '@/ai/wizard/runs'
 import { filterFromParam, mediaWhere, openingFilter } from '@/lib/media/galeri'
 import { GaleriClient } from './GaleriClient'
+import { viewHref } from './kolay/tabs'
 
 /** /admin/galeri — Fotoğraflar: mobile-first upload, review and ordering of all media (PLAN §4 "Admin deneyimi", karar 68). */
 export async function GaleriView({ initPageResult, params, searchParams }: AdminViewServerProps) {
@@ -25,6 +27,8 @@ export async function GaleriView({ initPageResult, params, searchParams }: Admin
     req.payload.count({ collection: 'media', where: mediaWhere({ filter: 'pending' }), overrideAccess: false, req }),
   ])
 
+  const projectHref = viewHref(req.payload.config.admin.components?.views ?? {}, ['yeni-proje'], req.payload.config.routes.admin)
+
   return (
     <DefaultTemplate
       i18n={req.i18n}
@@ -40,6 +44,7 @@ export async function GaleriView({ initPageResult, params, searchParams }: Admin
       <GaleriClient
         aiEnabled={aiAvailable(aiSettings.enabled)}
         isAdmin={user.role === 'admin'}
+        projectWizard={projectHref ? { href: projectHref, max: MAX_WIZARD_PHOTOS } : undefined}
         // #291: a ?durum= link (editor home cards) picks the pill; otherwise karar 91's opening rule.
         initialFilter={trashFirst ? 'trash' : (filterFromParam(searchParams?.durum) ?? openingFilter(pending.totalDocs))}
         categories={categories.docs.map((c) => ({ id: c.id, name: c.name || `#${c.id}` }))}

@@ -705,6 +705,12 @@
   min-block-size: 56px;
 }
 
+/* #301: a link styled as the bar's primary button, full width so it reads as the selection's next step. */
+.galeri__bulk-project {
+  flex: 1 1 100%;
+  text-decoration: none;
+}
+
 .galeri__bulk-narrow {
   display: none;
 }

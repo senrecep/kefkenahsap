@@ -114,6 +114,7 @@ export function GaleriClient({
   categories,
   initialFilter,
   isAdmin,
+  projectWizard,
   projects,
   tags: initialTags,
 }: {
@@ -121,6 +122,8 @@ export function GaleriClient({
   categories: Option[]
   isAdmin: boolean
   initialFilter: PhotoFilter
+  /** #301: the project wizard (`yeni-proje`) and its photo limit, once registered. */
+  projectWizard?: { href: string; max: number }
   projects: Option[]
   tags: TagRef[]
 }) {
@@ -1084,6 +1087,18 @@ export function GaleriClient({
                     Vazgeç
                   </button>
                 </form>
+              )}
+              {/* #301: the selection becomes a project; unapproved photos may be in it (karar 91). */}
+              {projectWizard && !inTrash && selected.length > 0 && (
+                <div className="galeri__bulk-row">
+                  {selected.length <= projectWizard.max ? (
+                    <a className="galeri__btn galeri__btn--primary galeri__bulk-project" href={`${projectWizard.href}?foto=${selected.join(',')}`}>
+                      Bu fotoğraflardan proje
+                    </a>
+                  ) : (
+                    <p className="galeri__bulk-count">Proje için en çok {projectWizard.max} fotoğraf seçin.</p>
+                  )}
+                </div>
               )}
               <div className="galeri__bulk-row">
                 <p className="galeri__bulk-count">{selected.length} fotoğraf seçildi</p>

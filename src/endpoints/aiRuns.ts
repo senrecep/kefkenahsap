@@ -3,7 +3,7 @@ import { Err } from 'tsentials/errors'
 
 import { aiErrorResponse, aiGate, aiLimiter, isJsonRequest, positiveId } from '@/ai/guard'
 import { parseProjectRunInput } from '@/ai/project/project'
-import { startProjectRun } from '@/ai/project/runProject'
+import { saveProjectRun, startProjectRun } from '@/ai/project/runProject'
 import { parseSaveInput } from '@/ai/wizard/review'
 import { saveGuideRun, startGuideRun } from '@/ai/wizard/runGuide'
 import { canReadRun, parseGuideRunInput, runErrorMessage } from '@/ai/wizard/runs'
@@ -19,6 +19,7 @@ const WIZARD_MESSAGES: Record<string, { status: number; message: string }> = {
   'Wizard.NarrationRequired': { status: 400, message: 'İşi birkaç cümleyle anlatın.' },
   'Wizard.NarrationTooLong': { status: 400, message: 'Anlatım en çok 4.000 karakter olabilir. Kısaltıp yeniden deneyin.' },
   'Wizard.PhotosRequired': { status: 400, message: 'Projeye en az bir fotoğraf seçin.' },
+  'Wizard.BadFact': { status: 400, message: 'Künyede hatalı bir değer var. Yılı 1980–2100 arasında, alanı birimiyle yazın.' },
   'Run.NotFound': { status: 404, message: 'Bu hazırlık bulunamadı.' },
   'Run.Forbidden': { status: 403, message: 'Bu hazırlığı yalnızca başlatan kişi görebilir.' },
   'Run.NotReady': { status: 409, message: 'Yazı hâlâ hazırlanıyor ya da hazırlanamadı. Hazır olunca kaydedebilirsiniz.' },
@@ -79,7 +80,7 @@ async function readableRun(req: Parameters<Endpoint['handler']>[0]) {
 
 /**
  * POST /api/ai/runs/:id/save { rejectedPhotoIds?, rejectCover? } (#297, "Taslağı kaydet"): the run's guide draft without
- * the photos the person unticked. Never publishes (karar 91); publishing is the edit screen's, behind its confirmation.
+ * the photos the person unticked. A project run (#301) takes { facts, gallery, cover, tags } instead (parseProjectSave). Never publishes (karar 91); publishing is the edit screen's, behind its confirmation.
  */
 export const aiRunSaveEndpoint: Endpoint = {
   path: '/ai/runs/:id/save',
@@ -90,9 +91,13 @@ export const aiRunSaveEndpoint: Endpoint = {
     const { run, refusal } = await readableRun(req)
     if (!run) return respond(refusal, log)
     await addDataAndFileToRequest(req)
-    const input = parseSaveInput(req.data)
-    if (!input.ok) return respond(input.errors[0]!, log)
-    const saved = await saveGuideRun(req, run, input.value)
+    let saved
+    if (run.kind === 'draftProject') saved = await saveProjectRun(req, run, req.data)
+    else {
+      const input = parseSaveInput(req.data)
+      if (!input.ok) return respond(input.errors[0]!, log)
+      saved = await saveGuideRun(req, run, input.value)
+    }
     if (!saved.ok) return respond(saved.errors[0]!, log)
     return Response.json({ id: saved.value.id })
   },

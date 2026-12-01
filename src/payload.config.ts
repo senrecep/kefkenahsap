@@ -79,6 +79,7 @@ export default buildConfig({
       views: {
         galeri: { Component: '/components/admin/GaleriView#GaleriView', path: '/galeri' },
         hazirlananlar: { Component: '/components/admin/HazirlananlarView#HazirlananlarView', path: '/hazirlananlar' },
+        'yeni-proje': { Component: '/components/admin/YeniProjeView#YeniProjeView', path: '/yeni-proje' },
         'yeni-yazi': { Component: '/components/admin/YeniYaziView#YeniYaziView', path: '/yeni-yazi' },
       },
     },

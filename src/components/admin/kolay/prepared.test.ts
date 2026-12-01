@@ -63,4 +63,12 @@ describe('preparedGroups (#296)', () => {
     const [ready] = preparedGroups([project], { 'yeni-yazi': { path: '/yeni-yazi' } }, now)
     expect(ready!.items[0]).toMatchObject({ topic: 'Fotoğraflardan proje', href: '/admin/collections/projects/9' })
   })
+
+  it('#301: once the project wizard is registered, every project run returns to it on that run', () => {
+    const views = { 'yeni-yazi': { path: '/yeni-yazi' }, 'yeni-proje': { path: '/yeni-proje' } }
+    const ready = run(6, 'ready', 3, { kind: 'draftProject', resultRef: 'projects:9' })
+    const failed = run(7, 'failed', 3, { kind: 'draftProject', error: 'Proje hazırlanamadı.' })
+    const groups = preparedGroups([ready, failed], views, now)
+    expect(groups.flatMap((g) => g.items.map((i) => i.href))).toEqual(['/admin/yeni-proje?run=6', '/admin/yeni-proje?run=7'])
+  })
 })

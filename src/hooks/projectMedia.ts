@@ -1,0 +1,26 @@
+import type { CollectionAfterChangeHook } from 'payload'
+
+type Rel = number | { id: number } | null | undefined
+const relId = (r: Rel) => (typeof r === 'object' && r ? r.id : r) ?? undefined
+
+/**
+ * #301 (karar 91: `projects.gallery` and `media.project` stay two links): when a project is published, its gallery
+ * and cover photos that belong to no project yet point at it. A photo already linked to another project keeps its
+ * link, and nothing is unlinked; changing a link stays a hand edit in the photo panel. Draft saves do nothing, so the
+ * wizard's draft leaves `media.project` empty (#299). Runs in the publish transaction (same `req`).
+ */
+export const linkMediaOnPublish: CollectionAfterChangeHook = async ({ data, doc, req }) => {
+  if (data._status === 'draft' || doc._status !== 'published') return doc
+  const ids = [...new Set([...((doc.gallery ?? []) as Rel[]), doc.cover as Rel].map(relId).filter((id): id is number => id !== undefined))]
+  if (!ids.length) return doc
+  await req.payload.update({
+    collection: 'media',
+    where: { and: [{ id: { in: ids } }, { project: { exists: false } }] },
+    data: { project: doc.id },
+    depth: 0,
+    overrideAccess: true,
+    req,
+    context: { skipAi: true },
+  })
+  return doc
+}
