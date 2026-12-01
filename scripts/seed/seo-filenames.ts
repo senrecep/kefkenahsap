@@ -1,7 +1,7 @@
 // #209: queues a seoRename job (src/jobs/seoRename.ts) for every approved or hidden photo whose stored file is not yet named
 // after its SEO name (admin uploads from before the rename-on-approval rule). The jobs do the work, so this is the same code
 // path as an approval: objects are copied, the document is pointed at the copies without re-stamping, the old objects are
-// deleted and their CDN URLs purged. The server's job runner (every minute) picks them up; this script does not rename.
+// deleted and their CDN URLs purged. The server's job runner (every 10 s, src/jobs/kick.ts) picks them up; this script does not rename.
 // Seeded photos (seedKey) and photos already renamed are skipped; pending photos are renamed when approved. Idempotent:
 // a photo with an unfinished job is not queued again. Note: the public URL of an approved photo changes.
 // --dry-run queues nothing; a non-local database needs --yes.

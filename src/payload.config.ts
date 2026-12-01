@@ -22,10 +22,11 @@ import { OutgoingEmails } from './collections/OutgoingEmails'
 import { purgeExpiredLeads } from './jobs/purgeExpiredLeads'
 import { purgeTrash } from './jobs/purgeTrash'
 import { tagImageTask } from './jobs/tagImage'
-import { releaseStuckMediaJobs } from './jobs/releaseStuck'
+import { startJobKick } from './jobs/kick'
+import { releaseStuckJobs } from './jobs/releaseStuck'
+import { releaseStuckReservations } from './ai/reserve'
 import { translateMediaTask } from './jobs/translateMedia'
 import { seoRenameTask } from './jobs/seoRename'
-import { SEO_RENAME_QUEUE } from './lib/media/seoName'
 import { LegacyTombstones } from './collections/LegacyTombstones'
 import { AiUsage } from './collections/AiUsage'
 import { AiSettings } from './globals/AiSettings'
@@ -52,6 +53,8 @@ const dirname = path.dirname(filename)
 export default buildConfig({
   admin: {
     user: Users.slug,
+    // #273: Kolay Panel is always light (surface brief); hides the theme switch and ignores a stored dark choice.
+    theme: 'light',
     dateFormat: 'd MMMM yyyy HH:mm',
     // #27: installable admin. Manifest is static (public/admin.webmanifest, scope /admin); no service worker (see PR).
     meta: {
@@ -70,6 +73,7 @@ export default buildConfig({
       graphics: { Logo: '/components/admin/Brand#Logo', Icon: '/components/admin/Brand#Icon' },
       beforeDashboard: ['/components/admin/EditorHome#EditorHome'],
       beforeNavLinks: ['/components/admin/GaleriNavLink#GaleriNavLink'],
+      header: ['/components/admin/kolay/TabBar#TabBar'],
       views: {
         galeri: { Component: '/components/admin/GaleriView#GaleriView', path: '/galeri' },
       },
@@ -121,10 +125,14 @@ export default buildConfig({
         version: { publishIn: 'Yayınla: {{locale}}', publishAllLocales: 'Tüm dilleri yayınla' },
         // #277: Payload's trash/restore Turkish ("taşımayı düşünüyorsunuz", "Onarımı onaylayın") reads as machine translation.
         general: {
+          // Count strings say "kayıt": Payload passes the plural label, and Turkish takes the singular after a number.
           aboutToTrash: '{{label}} <1>{{title}}</1> çöp kutusuna taşınacak. Emin misiniz?',
-          aboutToTrashCount: '{{count}} {{label}} çöp kutusuna taşınacak.',
+          aboutToTrashCount: 'Seçilen {{count}} kayıt çöp kutusuna taşınacak.',
+          aboutToRestore: '{{label}} <1>{{title}}</1> geri yüklenecek. Emin misiniz?',
+          aboutToRestoreCount: 'Seçilen {{count}} kayıt geri yüklenecek.',
           aboutToRestoreAsDraft: '{{label}} <1>{{title}}</1> taslak olarak geri yüklenecek. Emin misiniz?',
-          aboutToRestoreAsDraftCount: '{{count}} {{label}} taslak olarak geri yüklenecek.',
+          aboutToRestoreAsDraftCount: 'Seçilen {{count}} kayıt taslak olarak geri yüklenecek.',
+          aboutToPermanentlyDeleteTrash: 'Çöp kutusundaki <0>{{count}}</0> kayıt (<1>{{label}}</1>) kalıcı olarak silinecek. Emin misiniz?',
           confirmRestoration: 'Geri yüklemeyi onayla',
           deletePermanently: 'Çöp kutusuna atmadan kalıcı olarak sil',
           documentIsTrashed: 'Bu {{label}} çöp kutusunda; yalnızca görüntülenebilir.',
@@ -154,24 +162,29 @@ export default buildConfig({
     // The Homepage global always publishes every language (see its beforeOperation hook).
     defaultLocalePublishOption: 'active',
   },
-  // #203: photo jobs left "processing" by a process that died would block their photo forever (concurrency key).
+  // #203/#272: jobs left "processing" by a process that died would block their photo (concurrency key) or schedule forever.
   onInit: async (payload) => {
-    const released = await releaseStuckMediaJobs(payload, SystemDateTimeProvider).catch((err: unknown) => {
-      payload.logger.warn({ err }, 'jobs: could not release stuck photo jobs')
+    const released = await releaseStuckJobs(payload, SystemDateTimeProvider).catch((err: unknown) => {
+      payload.logger.warn({ err }, 'jobs: could not release stuck jobs')
       return 0
     })
-    if (released) payload.logger.warn(`jobs: released ${released} stuck photo job(s)`)
+    if (released) payload.logger.warn(`jobs: released ${released} stuck job(s)`)
+    // #268: AI budget reservations of a process that died mid-call are closed at their estimate.
+    const expired = await releaseStuckReservations(payload, SystemDateTimeProvider).catch((err: unknown) => {
+      payload.logger.warn({ err }, 'ai: could not close expired budget reservations')
+      return 0
+    })
+    if (expired) payload.logger.warn(`ai: closed ${expired} expired budget reservation(s)`)
   },
   jobs: {
     tasks: [purgeExpiredLeads, purgeTrash, tagImageTask, translateMediaTask, seoRenameTask],
-    // Runs queued jobs (AI tagging, retention, purge) every minute; tasks are added per feature.
-    // seoRename has its own queue (SEO_RENAME_QUEUE): after a bulk approve its jobs would otherwise fill the default queue's
-    // 10-per-run limit and delay translations and tagging. The per-photo concurrency key is not queue-scoped, so a photo's
-    // jobs still never run together. The default queue's limit is raised for the same reason (many uploads queue tagImage).
-    autoRun: [
-      { cron: '* * * * *', queue: 'default', limit: 50 },
-      { cron: '* * * * *', queue: SEO_RENAME_QUEUE, limit: 50 },
-    ],
+    // #272: no Payload crons. This hook only starts the in-process job kick (src/jobs/kick.ts): handleSchedules, then each
+    // queue with its own limit, every 10 s. Payload calls it exactly where it would
+    // start its crons (first admin/REST request after a start; not next build, migrations or scripts). Assumes one app replica (docs/RUNBOOK.md).
+    autoRun: (payload) => {
+      startJobKick(payload)
+      return []
+    },
     // tagImage + translateMedia: one job per photo at a time (adds payload_jobs.concurrency_key).
     enableConcurrencyControl: true,
     // Never under Vitest: tests run the queue themselves, and a cron tick between a test's queue() and run() took the job
