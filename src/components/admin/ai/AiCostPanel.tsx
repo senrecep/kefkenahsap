@@ -9,6 +9,9 @@ const TASK_LABELS: Record<string, string> = {
   translate: 'Çeviri',
   draftGuide: 'Rehber taslağı',
   draftProjectStory: 'Proje hikayesi taslağı',
+  wizardGuide: 'Rehber sihirbazı',
+  draftProject: 'Fotoğraflardan proje',
+  draftCategory: 'Kategori metni',
 }
 const usd = (n: number) => `${n.toFixed(2)} $`
 

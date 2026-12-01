@@ -55,13 +55,65 @@ const RESPONDERS: Partial<Record<AiTask, Responder>> = {
     const input = JSON.parse(userText(call)) as { notes: string[]; photos: string[] }
     return { paragraphs: [input.notes.join(' '), ...(input.photos.length ? [`Fotoğraflar: ${input.photos.join('; ')}`] : [])], _status: 'published' }
   },
+  // #296: the first offered photo and category plus an id the server never offered (photo 999999), which the job must
+  // drop; `_status` proves the guide is built field by field.
+  wizardGuide: (call) => {
+    const input = JSON.parse(userText(call)) as { topic: string; notes: string[]; photos: { id: number }[]; categories: { id: number }[] }
+    const photo = input.photos[0]?.id
+    return {
+      title: input.topic,
+      excerpt: `Taslak: ${input.topic}`,
+      bodyMarkdown: [`## ${input.topic}`, ...input.notes, ...(photo ? [`![media:${photo}]()`] : []), '![media:999999]()'].join('\n\n'),
+      faq: [{ q: `${input.topic} nasıl yapılır?`, a: input.notes[0] ?? 'Notlara göre.' }],
+      seo: { title: input.topic.slice(0, 60), description: `Taslak: ${input.topic}`.slice(0, 155) },
+      coverMediaId: photo ?? 999999,
+      relatedCategoryIds: [...input.categories.slice(0, 1).map((c) => c.id), 999999],
+      _status: 'published',
+    }
+  },
+  // #299: the story restates the narration; the künye has sourced values for "Beykoz'da 40 m² iroko", plus a city the
+  // source does not say and an invented year (both must come back as questions); testimonial, price and `_status`
+  // prove the project is built field by field. The cover is the second offered photo.
+  draftProject: (call) => {
+    const input = JSON.parse(userText(call)) as { story: string; photos: { id: number }[] }
+    return {
+      title: `Proje: ${input.photos.length} fotoğraf`,
+      storyMarkdown: input.story,
+      coverMediaId: input.photos[1]?.id ?? input.photos[0]?.id ?? null,
+      facts: {
+        city: { value: 'İstanbul', source: "Beykoz'da" },
+        district: { value: 'Beykoz', source: "Beykoz'da" },
+        year: { value: 2020, source: '2020' },
+        area: { value: 40, unit: 'm2', source: '40 m²' },
+        wood: { value: 'iroko', source: 'iroko' },
+      },
+      testimonial: { quote: 'Harika iş', author: 'Ali' },
+      price: '50.000 TL',
+      _status: 'published',
+    }
+  },
+  // #302: ~330 words (inside 300–600 for short notes); the table row and image prove the job cleans the body, and
+  // `priceGuide`/`_status` prove the draft is built field by field.
+  draftCategory: (call) => {
+    const input = JSON.parse(userText(call)) as { name: string; notes: string[]; photos: string[] }
+    const filler = Array.from({ length: 35 }, () => 'Bu cümle kategori için hazırlanan deneme metninin bir parçasıdır.').join(' ')
+    return {
+      shortDesc: `Taslak: ${input.name}`,
+      bodyMarkdown: [`## ${input.name}`, ...input.notes, filler, '| Fiyat | 100 TL |', '![media:999999]()'].join('\n\n'),
+      faq: [{ q: `${input.name} nasıl yapılır?`, a: input.notes[0] ?? 'Notlara göre.' }],
+      priceGuide: { min: 1, max: 2 },
+      _status: 'published',
+    }
+  },
 }
 
 /** Tests only: runs before the fake answers, e.g. a person saving while the model is working (#203). */
 export const fakeHooks: { beforeAnswer?: (task: AiTask) => Promise<void> } = {}
 
-/** The last fake calls (system prompt + model id), newest last; tests read what the model was told. */
-export const fakeCalls: { task: AiTask; model: string; system: string }[] = []
+/** The last fake calls (system prompt, model id, file parts sent), newest last; tests read what the model was told. */
+export const fakeCalls: { task: AiTask; model: string; system: string; files: number }[] = []
+const fileCount = (call: FakeCall) =>
+  call.prompt.flatMap((m) => (m.role === 'user' && Array.isArray(m.content) ? m.content : [])).filter((p: { type?: string }) => p.type === 'file').length
 const systemText = (call: FakeCall) =>
   call.prompt.filter((m) => m.role === 'system').map((m) => (typeof m.content === 'string' ? m.content : '')).join('\n')
 
@@ -113,7 +165,7 @@ export function fakeModel(task: AiTask, id: string): LanguageModel {
       const respond = RESPONDERS[task]
       if (!respond) throw new Error(`No fake response for task ${task}`)
       await fakeHooks.beforeAnswer?.(task)
-      fakeCalls.push({ task, model: id, system: systemText(call as FakeCall) })
+      fakeCalls.push({ task, model: id, system: systemText(call as FakeCall), files: fileCount(call as FakeCall) })
       if (fakeCalls.length > 20) fakeCalls.shift()
       return {
         content: [{ type: 'text', text: JSON.stringify(respond(call as FakeCall)) }],

@@ -226,7 +226,7 @@ export const getImage = (locale: Locale, slug: string) =>
     { tags, revalidate: HOUR },
   )()
 
-/** Resolve `?kategori=&etiket=` slugs; `unknown` means a filter that no longer exists (empty result, not everything). */
+/** Resolve `?kategori=&etiket=` slugs; `unknown` means a filter that no longer exists, e.g. trashed (the page 404s, #281). */
 export async function resolveGalleryFilter(locale: Locale, q: GalleryQuery) {
   const [categories, tags] = await Promise.all([getNavCategories(locale), getGalleryTags(locale)])
   const category = q.category ? categories.find((c) => c.slug === q.category) : undefined

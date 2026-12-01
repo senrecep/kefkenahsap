@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Result } from 'tsentials/result'
 
-import { allowedPhotoIds, draftData, draftUpdateArgs, guideLexical, isDraftable, parseNotes, siteFacts, storyLexical } from './draft'
+import { allowedPhotoIds, draftData, draftUpdateArgs, guideLexical, hasText, isDraftable, parseNotes, siteFacts, storyLexical } from './draft'
 
 describe('parseNotes: the editor’s bullet notes', () => {
   it('one note per line, list markers and blanks dropped', () => {
@@ -82,5 +82,14 @@ describe('draft scope guards', () => {
     expect(allowedPhotoIds([1, 2, 3, 9], { gallery: [1, { id: 2 }], cover: 3 })).toEqual([1, 2, 3])
     expect(allowedPhotoIds([1], {})).toEqual([])
     expect(allowedPhotoIds([5], { gallery: null, cover: { id: 5 } })).toEqual([5])
+  })
+})
+
+describe('hasText: picks "AI ile taslak" or "AI ile yeniden yaz" (#298)', () => {
+  it('true only when some text node has non-blank text', () => {
+    expect(hasText(null)).toBe(false)
+    expect(hasText(storyLexical(['   ']))).toBe(false)
+    expect(hasText({ root: { children: [{ type: 'paragraph', children: [{ type: 'text', text: '  ' }] }] } })).toBe(false)
+    expect(hasText(storyLexical(['Elle yazıldı']))).toBe(true)
   })
 })

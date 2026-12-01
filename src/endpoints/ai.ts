@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto'
 
 import { addDataAndFileToRequest, type Endpoint } from 'payload'
-import { Err } from 'tsentials/errors'
+import { Err, type AppError } from 'tsentials/errors'
 import { SystemDateTimeProvider } from 'tsentials/time'
 
+import { roleOf } from '@/access'
 import { parseAgentBody } from '@/ai/agent/messages'
 import { runAgent } from '@/ai/agent/run'
 import { aiErrorResponse, aiGate, isJsonRequest, positiveId } from '@/ai/guard'
@@ -13,7 +14,10 @@ import { aiAvailable } from '@/ai/models'
 import { retryTagImage } from '@/ai/tagMedia'
 import { syncMediaLocales } from '@/ai/translate/media'
 import { translateDocument } from '@/ai/translate/run'
+import { confirmAgentAction } from '@/lib/agent/confirm'
 import { isTranslatable } from '@/ai/translate/segments'
+import { suggestTagNames } from '@/ai/translate/tagNames'
+import { parseNewTag } from '@/lib/media/tagCreate'
 
 /** POST /api/ai/translate { collection, id }: the "AI ile çevir" button. */
 export const aiTranslateEndpoint: Endpoint = {
@@ -87,6 +91,27 @@ export const aiTagMediaEndpoint: Endpoint = {
   },
 }
 
+/**
+ * POST /api/ai/tag-names { name } (#300, decision 91): the new-tag card's "Diğer dilleri öner". Returns the suggested
+ * names only; the tag is written by POST /api/tags/quick when the user presses "Oluştur".
+ */
+export const aiTagNamesEndpoint: Endpoint = {
+  path: '/ai/tag-names',
+  method: 'post',
+  handler: async (req) => {
+    const log = (o: { code: string; detail: string }) => req.payload.logger.warn({ ...o, msg: 'ai tag-names refused/failed' })
+    if (!isJsonRequest(req.headers)) return aiErrorResponse(Err.validation('AI.BadContentType', 'non-JSON body'), log)
+    const gate = await aiGate(req.payload, req)
+    if (!gate.ok) return aiErrorResponse(gate.errors[0]!, log)
+    await addDataAndFileToRequest(req)
+    // Same name rules as the creation itself; the axis is not needed to translate a name.
+    const parsed = parseNewTag({ name: (req.data as { name?: unknown } | undefined)?.name, axis: 'type' })
+    if (!parsed.ok) return aiErrorResponse(parsed.errors[0]!, log)
+    const r = await suggestTagNames({ payload: req.payload, req, name: parsed.value.name, ...gate.value })
+    return r.ok ? Response.json(r.value) : aiErrorResponse(r.errors[0]!, log)
+  },
+}
+
 const MAX_PHOTOS = 12
 
 /**
@@ -147,6 +172,36 @@ export const aiAgentEndpoint: Endpoint = {
     } catch (e) {
       req.payload.logger.error({ err: e, msg: 'ai agent failed' })
       return aiErrorResponse(Err.unexpected('AI.AgentFailed', 'agent failed (see error log)'))
+    }
+  },
+}
+
+const AGENT_STATUS: Partial<Record<AppError['type'], number>> = { Validation: 400, Unauthorized: 401, Forbidden: 403, NotFound: 404, Conflict: 409 }
+/** Edge mapping for "Evet": the error's own Turkish text, except unexpected ones (logged where they happened). */
+function agentFail(e: AppError): Response {
+  const status = AGENT_STATUS[e.type] ?? 500
+  return Response.json({ error: status === 500 ? 'İşlem tamamlanamadı. Tekrar deneyin.' : e.description, code: e.code }, { status, headers: { 'Cache-Control': 'private, no-store' } })
+}
+
+/**
+ * POST /api/ai/agent/confirm { id } (#305, decision 79): "Evet" on an agent card. No model call, so no budget gate:
+ * a full budget never blocks an approval. Only the user the card was opened for can run it, once (src/lib/agent/confirm.ts).
+ */
+export const aiAgentConfirmEndpoint: Endpoint = {
+  path: '/ai/agent/confirm',
+  method: 'post',
+  handler: async (req) => {
+    if (!req.user || !roleOf(req.user)) return agentFail(Err.unauthorized('Auth.Required', 'Bu işlem için yönetim paneline giriş yapın.'))
+    if (!isJsonRequest(req.headers)) return aiErrorResponse(Err.validation('AI.BadContentType', 'non-JSON body'))
+    await addDataAndFileToRequest(req)
+    const id = positiveId((req.data as { id?: unknown } | undefined)?.id)
+    if (id === undefined) return agentFail(Err.validation('Agent.BadRequest', 'Geçersiz onay kartı.'))
+    try {
+      const r = await confirmAgentAction({ req, id, clock: SystemDateTimeProvider })
+      return r.ok ? Response.json(r.value, { headers: { 'Cache-Control': 'private, no-store' } }) : agentFail(r.errors[0]!)
+    } catch (e) {
+      req.payload.logger.error({ err: e, id, msg: 'agent confirm failed' })
+      return agentFail(Err.unexpected('Agent.ConfirmFailed', 'see error log'))
     }
   },
 }
