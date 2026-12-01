@@ -15,7 +15,8 @@ export const trashOrAdminDelete: Access = (args) => (args.data?.deletedAt ? isSt
 
 /**
  * #281, decision 93: on a drafts collection Payload's Restore re-saves the latest (EN AI) draft into the main row and
- * restores as draft by default (spike #275 §2), so only the admin may use it; the editor's restore comes with #283's seam.
+ * restores as draft by default (spike #275 §2), so only the admin may use it; the editor restores through the seam
+ * (POST /api/<collection>/:id/restore, #283), and no longer sees Payload's button (staffUpdatesUntrashed).
  * Scripts and the local API (no user) pass.
  */
 export const adminRestoresOnly: CollectionBeforeChangeHook = ({ data, originalDoc, req }) => {
