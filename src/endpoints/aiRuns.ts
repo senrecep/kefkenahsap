@@ -41,19 +41,13 @@ const respond = (err: { code: string; description: string }, log: (o: { code: st
   return Response.json({ error: m.message, code: err.code }, { status: m.status })
 }
 
-const startGuide = async (payload: Payload, userId: number, body: unknown) => {
-  const input = parseGuideRunInput(body)
-  return input.ok ? startGuideRun(payload, { userId, input: input.value }) : input
+// Each kind's body parser, returning the start to run once #269's rate check passes (a bad body gets its 400 first).
+type Start = (payload: Payload, userId: number) => Promise<Result<{ id: number }>>
+const starters: Record<string, (body: unknown) => Result<Start>> = {
+  wizardGuide: (body) => Result.map(parseGuideRunInput(body), (input): Start => (payload, userId) => startGuideRun(payload, { userId, input })),
+  draftProject: (body) => Result.map(parseProjectRunInput(body), (input): Start => (payload, userId) => startProjectRun(payload, { userId, input })),
+  draftCategory: (body) => Result.map(parseCategoryRunInput(body), (input): Start => (payload, userId) => startCategoryRun(payload, { userId, input })),
 }
-const startCategory = async (payload: Payload, userId: number, body: unknown) => {
-  const input = parseCategoryRunInput(body)
-  return input.ok ? startCategoryRun(payload, { userId, input: input.value }) : Result.failure<{ id: number }>(input.errors[0]!)
-}
-const startProject = async (payload: Payload, userId: number, body: unknown) => {
-  const input = parseProjectRunInput(body)
-  return input.ok ? startProjectRun(payload, { userId, input: input.value }) : Result.failure<{ id: number }>(input.errors[0]!)
-}
-const starters: Record<string, typeof startGuide> = { wizardGuide: startGuide, draftProject: startProject, draftCategory: startCategory }
 
 /**
  * POST /api/ai/runs { kind: 'wizardGuide', topic, notes?, mediaIds? } (#296), { kind: 'draftProject', narration,
@@ -72,8 +66,10 @@ export const aiRunStartEndpoint: Endpoint = {
     const body = (req.data ?? {}) as { kind?: unknown }
     // aiGate let only staff through, and staff are rows of the users collection.
     const userId = req.user!.id as number
-    const start = Object.hasOwn(starters, String(body.kind)) ? starters[String(body.kind)] : undefined
-    if (!start) return respond(Err.validation('Wizard.BadRequest', `kind=${String(body.kind)}`), log)
+    const parse = Object.hasOwn(starters, String(body.kind)) ? starters[String(body.kind)] : undefined
+    if (!parse) return respond(Err.validation('Wizard.BadRequest', `kind=${String(body.kind)}`), log)
+    const start = parse(body)
+    if (!start.ok) return respond(start.errors[0]!, log)
     // One wizard run counts once against #269's rate limit, here: its queued/running runs have no ai_usage row yet, and
     // the job skips the check (rateChecked), so it never fails a run already accepted (ANALYSIS.md question 38b).
     // shortcut: two parallel starts can both pass (not under the reserve lock); fine for one editor's button presses.
@@ -82,7 +78,7 @@ export const aiRunStartEndpoint: Endpoint = {
       const limited = await checkRateLimit((req.payload.db as unknown as PostgresAdapter).drizzle, userId, SystemDateTimeProvider, pending.totalDocs)
       if (!limited.ok) return aiErrorResponse(limited.errors[0]!, log)
     }
-    const run = await start(req.payload, userId, body)
+    const run = await start.value(req.payload, userId)
     if (!run.ok) return respond(run.errors[0]!, log)
     kickJobs()
     return Response.json({ id: run.value.id, status: 'queued' }, { status: 202 })

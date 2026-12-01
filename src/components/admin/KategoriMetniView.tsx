@@ -79,9 +79,11 @@ export async function KategoriMetniView({ initPageResult, params, searchParams }
     step = (
       <>
         <p className="wizard__step">Adım 2 / 3</p>
-        <h1 className="wizard__title">Hazırlanamadı</h1>
-        <p className="wizard__error" role="alert">
+        <h1 className="wizard__title wizard__failed">
           <TriangleAlert aria-hidden size={24} strokeWidth={1.75} />
+          Hazırlanamadı
+        </h1>
+        <p className="wizard__error" role="alert">
           {run.error}
         </p>
         <div className="wizard__actions">
