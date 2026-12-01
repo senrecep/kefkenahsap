@@ -14,7 +14,7 @@ const name = `Deck E2E ${run}`
 let categoryId: number
 
 const audit = async (page: Page) => {
-  const { violations } = await new AxeBuilder({ page }).include('.kp-wizard').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
+  const { violations } = await new AxeBuilder({ page }).include('.wizard').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
   expect(violations.filter((v) => v.impact === 'critical' || v.impact === 'serious').map((v) => v.id)).toEqual([])
 }
 

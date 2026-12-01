@@ -59,8 +59,26 @@ const MESSAGES: Record<string, string> = {
   'Run.Stuck': 'Hazırlık yarıda kaldı (sunucu yeniden başladı). Sihirbazı yeniden başlatın.',
 }
 
+/**
+ * #297: why "Taslağı kaydet" failed. Only an unexpected error says "try again"; a refused update (403) or a rejected
+ * value (400) would fail the same way next time.
+ */
+export function saveErrorOf(e: unknown, guideId: number) {
+  const status = (e as { status?: number } | null)?.status
+  const detail = String((e as Error)?.message ?? e).slice(0, 300)
+  if (status === 404) return Err.notFound('Run.DraftGone', `guide ${guideId}`)
+  if (status === 403) return Err.forbidden('Run.SaveForbidden', detail)
+  if (status === 400) return Err.validation('Run.SaveInvalid', detail)
+  return Err.unexpected('Run.SaveFailed', detail)
+}
+
+const PROJECT_MESSAGES: Record<string, string> = {
+  'AI.BudgetInsufficient': 'Bu proje aylık yapay zekâ bütçesinin kalanını aşabilir. Anlatımı kısaltın ya da yöneticiden bütçeyi artırmasını isteyin.',
+}
+
 /** The text a failed run shows the editor; the error's description goes to the log only. */
-export const runErrorMessage = (code: string) => MESSAGES[code] ?? GENERAL
+export const runErrorMessage = (code: string, kind?: unknown) =>
+  kind === 'draftProject' ? (PROJECT_MESSAGES[code] ?? MESSAGES[code] ?? 'Proje hazırlanamadı. Sihirbazı yeniden başlatın.') : (MESSAGES[code] ?? GENERAL)
 
 /** The admin reads every run, an editor only their own (GET /api/ai/runs/:id answers 403 otherwise). */
 export function canReadRun(user: { id: number | string; role?: string } | null | undefined, run: { user?: number | { id: number } | null }): boolean {

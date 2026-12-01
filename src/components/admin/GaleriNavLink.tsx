@@ -2,26 +2,25 @@ import type { ServerProps } from 'payload'
 import Link from 'next/link'
 
 import { roleOf } from '@/access'
-
-// Editors reach these only through Fotoğraflar (edit photo, add category). `admin.hidden` would also 404 those screens, so hide the nav links and dashboard cards only.
-const editorHiddenLinks = ['media', 'categories']
-  .flatMap((slug) => [`.nav a[href*="/collections/${slug}"]`, `.collections__card-list > :has(#card-${slug})`])
-  .join(',')
+import { editorHiddenEntities, navLinks } from './kolay/nav'
 
 /**
- * Puts "Fotoğraflar" (the /admin/galeri view, karar 68) and "Kategoriler (metin)" (the category text wizard, #302) at the
- * top of the admin sidebar (reuses Payload's nav link classes). Editors do not see the categories list, so this is their way in.
+ * The Kolay links at the top of the admin sidebar: Ana sayfa (editors), Fotoğraflar (the /admin/galeri view, karar 68) and Kategoriler (metin) (#302; reuses Payload's nav link classes).
+ * The nav itself is cut per role in kolay/Nav (#293). Payload's dashboard cards compute their own visibility, so the editor's are hidden here.
  */
-export function GaleriNavLink({ user }: ServerProps) {
+export function GaleriNavLink({ user, payload }: ServerProps) {
+  const { collections, globals, admin, routes } = payload.config
+  const hiddenCards = editorHiddenEntities({ collections: collections.map((c) => c.slug), globals: globals.map((g) => g.slug) })
+    .map((slug) => `.collections__card-list > :has(#card-${slug})`)
+    .join(',')
   return (
     <>
-      {roleOf(user) === 'editor' && <style>{`${editorHiddenLinks}{display:none}`}</style>}
-      <Link className="nav__link" href="/admin/galeri" prefetch={false}>
-        <span className="nav__link-label">Fotoğraflar</span>
-      </Link>
-      <Link className="nav__link" href="/admin/kategori-metni" prefetch={false}>
-        <span className="nav__link-label">Kategoriler (metin)</span>
-      </Link>
+      {roleOf(user) === 'editor' && <style>{`${hiddenCards}{display:none}`}</style>}
+      {navLinks(user, admin.components?.views ?? {}, routes.admin).map(({ label, href }) => (
+        <Link key={href} className="nav__link" href={href} prefetch={false}>
+          <span className="nav__link-label">{label}</span>
+        </Link>
+      ))}
     </>
   )
 }

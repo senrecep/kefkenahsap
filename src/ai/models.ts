@@ -2,8 +2,8 @@ import { createOpenRouter } from '@openrouter/ai-sdk-provider'
 import type { LanguageModel } from 'ai'
 
 
-export type AiTask = 'tagImage' | 'translate' | 'draftGuide' | 'draftProjectStory' | 'wizardGuide' | 'draftCategory'
-export const AI_TASKS: AiTask[] = ['tagImage', 'translate', 'draftGuide', 'draftProjectStory', 'wizardGuide', 'draftCategory']
+export type AiTask = 'tagImage' | 'translate' | 'draftGuide' | 'draftProjectStory' | 'wizardGuide' | 'draftProject' | 'draftCategory'
+export const AI_TASKS: AiTask[] = ['tagImage', 'translate', 'draftGuide', 'draftProjectStory', 'wizardGuide', 'draftProject', 'draftCategory']
 
 /** Defaults verified in the F0 spike (docs/SPIKE.md); admins override per task in aiSettings. */
 export const DEFAULT_CHAINS: Record<AiTask, string[]> = {
@@ -12,6 +12,8 @@ export const DEFAULT_CHAINS: Record<AiTask, string[]> = {
   draftGuide: ['anthropic/claude-sonnet-5.5', 'google/gemini-3.8-flash'],
   draftProjectStory: ['anthropic/claude-sonnet-5.5', 'google/gemini-3.8-flash'],
   wizardGuide: ['anthropic/claude-sonnet-5.5', 'google/gemini-3.8-flash'],
+  // Vision (up to 6 photos) + narration: both models read images (tagImage chain).
+  draftProject: ['anthropic/claude-sonnet-5.5', 'google/gemini-3.8-flash'],
   draftCategory: ['anthropic/claude-sonnet-5.5', 'google/gemini-3.8-flash'],
 }
 
@@ -26,6 +28,8 @@ export const MAX_OUTPUT_TOKENS: Record<AiTask, number> = {
   draftProjectStory: 8000,
   // Full package: body with tables, FAQ and SEO (spike ai-infra: ~4k output).
   wizardGuide: 16000,
+  // Title, a 1–3 paragraph story and five künye fields.
+  draftProject: 8000,
   // 600 words + FAQ (~1.5k tokens) with room for a reasoning model's thinking.
   draftCategory: 8000,
 }

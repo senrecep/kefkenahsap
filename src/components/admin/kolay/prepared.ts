@@ -36,11 +36,15 @@ const WIZARDS: Record<string, [view: string, fallback: string]> = {
  * to its form.
  */
 export function preparedGroups(runs: PreparedRun[], views: AdminViews, nowMs: number, admin = '/admin'): PreparedGroup[] {
+  const projectWizard = viewHref(views, ['yeni-proje'], admin)
   const item = (r: PreparedRun): PreparedItem => {
     const [view, fallback] = WIZARDS[r.kind ?? 'wizardGuide'] ?? WIZARDS.wizardGuide!
     const wizard = viewHref(views, [view], admin)
     const [collection, docId] = r.resultRef?.split(':') ?? []
     const form = r.status === 'ready' && collection && docId ? `${admin}/collections/${collection}/${docId}` : null
+    // #299/#301: a project run returns to the project wizard once registered; until then a ready one opens its form.
+    if (r.kind === 'draftProject')
+      return { id: r.id, topic: 'Fotoğraflardan proje', when: ago(r.createdAt, nowMs), href: projectWizard ? `${projectWizard}?run=${r.id}` : form, error: r.status === 'failed' ? (r.error ?? null) : null }
     const topic = (r.input as { topic?: unknown } | null)?.topic
     return {
       id: r.id,

@@ -25,7 +25,7 @@ export const AiRuns: CollectionConfig = {
   },
   access: { read: ownOrAdmin, create: () => false, update: () => false, delete: isAdmin },
   fields: [
-    { name: 'kind', type: 'select', required: true, index: true, label: 'Tür', options: [{ label: 'Rehber yazısı', value: 'wizardGuide' }, { label: 'Kategori metni', value: 'draftCategory' }] },
+    { name: 'kind', type: 'select', required: true, index: true, label: 'Tür', options: [{ label: 'Rehber yazısı', value: 'wizardGuide' }, { label: 'Fotoğraflardan proje', value: 'draftProject' }, { label: 'Kategori metni', value: 'draftCategory' }] },
     {
       name: 'status',
       type: 'select',
@@ -41,9 +41,10 @@ export const AiRuns: CollectionConfig = {
       ],
     },
     { name: 'input', type: 'json', label: 'Girdi' },
-    // #302: a category text waits here (shortDesc, Lexical body, faq) until "Taslağı kaydet" writes it as a draft.
-    { name: 'output', type: 'json', label: 'Hazırlanan metin' },
     { name: 'resultRef', type: 'text', label: 'Oluşan taslak', admin: { description: 'koleksiyon:id' } },
+    // What the wizard screen shows after a run. #299: a project's checked künye with its sources, the questions, the gaps.
+    // #302: a category text (shortDesc, Lexical body, faq), kept here until "Taslağı kaydet" writes it as a draft.
+    { name: 'output', type: 'json', label: 'Hazırlanan çıktı' },
     { name: 'error', type: 'textarea', label: 'Hata' },
     // Not required: deleting a user keeps their runs (the column is set to null).
     { name: 'user', type: 'relationship', relationTo: 'users', index: true, label: 'Kullanıcı' },

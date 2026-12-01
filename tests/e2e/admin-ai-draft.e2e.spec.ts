@@ -72,4 +72,25 @@ test.describe('AI ile taslak', () => {
     expect(res.status()).toBe(401)
     await anon.dispose()
   })
+
+  test('#298: the REST restore route always restores as a draft, even with ?draft=false', async ({ request }) => {
+    const payload = await getPayload({ config })
+    const run = Date.now()
+    const guide = await payload.create({ collection: 'guides', locale: 'tr', data: { title: `Eski ${run}`, _status: 'published' } })
+    try {
+      const [v1] = (await payload.findVersions({ collection: 'guides', where: { parent: { equals: guide.id } }, sort: '-updatedAt', limit: 1 })).docs
+      await payload.update({ collection: 'guides', id: guide.id, locale: 'tr', data: { title: `Yeni ${run}`, _status: 'published' } })
+      const auth = await request.post('/api/users/login', { data: { email: testUser.email, password: testUser.password } })
+      expect(auth.ok()).toBe(true)
+      const res = await request.post(`/api/guides/versions/${v1!.id}?draft=false`)
+      expect(res.status()).toBe(200)
+
+      const published = await payload.findByID({ collection: 'guides', id: guide.id, locale: 'tr', draft: false })
+      expect(published.title).toBe(`Yeni ${run}`)
+      const draft = await payload.findByID({ collection: 'guides', id: guide.id, locale: 'tr', draft: true })
+      expect(draft.title).toBe(`Eski ${run}`)
+    } finally {
+      await payload.delete({ collection: 'guides', id: guide.id })
+    }
+  })
 })

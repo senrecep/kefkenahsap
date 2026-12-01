@@ -1,9 +1,11 @@
 import type { Where } from 'payload'
 
 import { routing } from '@/i18n/routing'
+import { TRASH_DAYS } from '@/lib/trash/purge'
 
 import type { I18nSync } from './i18nSync'
 import type { MediaStatus } from './publish'
+import type { MediaUse } from './whereUsed'
 import { approvalTags, type TagRef } from './taxonomy'
 
 /** Target size for the client-side downscale: long edge ≤ max, never upscaled. */
@@ -21,12 +23,13 @@ type AiState = { status?: MediaStatus | null; aiSuggestion?: unknown; alt?: stri
 
 /**
  * #216: a pending photo with nothing to review (no suggestion, no alt text) whose tagImage job failed (aiFailure, written
- * by the job) or is gone (the row is deleted on completion, so only the clock can tell): shows "AI önerisi alınamadı"
- * and the retry button instead of waiting forever.
+ * by the job) or is gone: shows "Hazırlanamadı" and the retry button instead of waiting forever. #287: `jobQueued` is
+ * whether a tagImage job row is still queued or running (a success deletes the row); when nobody asked, only the clock
+ * can tell. A photo untouched for 15 minutes is stuck even with a job row left (its process died).
  */
-export function aiStalled(doc: AiState, nowMs: number, aiEnabled: boolean): boolean {
+export function aiStalled(doc: AiState, nowMs: number, aiEnabled: boolean, jobQueued?: boolean): boolean {
   if (!aiEnabled || doc.status === 'approved' || doc.status === 'hidden' || doc.aiSuggestion || doc.alt?.trim()) return false
-  if (doc.aiFailure) return true
+  if (doc.aiFailure || jobQueued === false) return true
   const touched = doc.updatedAt ? Date.parse(doc.updatedAt) : NaN
   return nowMs - touched >= AI_STALL_MS
 }
@@ -35,15 +38,21 @@ export function aiStalled(doc: AiState, nowMs: number, aiEnabled: boolean): bool
  * Status badge shown on each Fotoğraflar card, worded as in the Kolay Panel state table (surface brief). A pending image
  * is "ready to review" once it has an AI suggestion or alt text.
  */
-export function mediaBadge(doc: AiState, nowMs: number, aiEnabled: boolean): { tone: BadgeTone; label: string } {
+export function mediaBadge(doc: AiState, nowMs: number, aiEnabled: boolean, jobQueued?: boolean): { tone: BadgeTone; label: string } {
   if (doc.status === 'approved') return { tone: 'ok', label: 'Sitede' }
   if (doc.status === 'hidden') return { tone: 'muted', label: 'Gizli' }
   if (doc.aiSuggestion || doc.alt?.trim()) return { tone: 'wait', label: 'Onayınızı bekliyor' }
   // AI is off (setting or no key): no job is coming, so neither "hazırlıyor" nor an error is true.
   if (!aiEnabled) return { tone: 'muted', label: 'Yapay zekâ kapalı' }
-  if (aiStalled(doc, nowMs, true)) return { tone: 'bad', label: 'Hazırlanamadı' }
+  if (aiStalled(doc, nowMs, true, jobQueued)) return { tone: 'bad', label: 'Hazırlanamadı' }
   return { tone: 'busy', label: 'Yapay zekâ hazırlıyor' }
 }
+
+/**
+ * #287: the per-photo job reads to keep when the grid reloads in full. A "no job" read may be stale (retried from another
+ * tab), so it is dropped and the card falls back to the clock; a "queued" read only keeps the card polling until corrected.
+ */
+export const stillQueued = (jobs: Record<number, boolean>): Record<number, boolean> => Object.fromEntries(Object.entries(jobs).filter(([, queued]) => queued))
 
 type Orderable = { id: number | string; _media_media_order?: string | null }
 
@@ -73,8 +82,8 @@ export function reorder<T extends Orderable>(
 /** #284: photos per "Daha fazla göster" page (surface brief §2). */
 export const PAGE_SIZE = 48
 
-/** #284: the Fotoğraflar filter pills. Kategorisiz is a pill of its own, so it cannot combine with a chosen category. */
-export type PhotoFilter = MediaStatus | 'all' | 'uncategorized'
+/** #284: the Fotoğraflar filter pills. Kategorisiz is a pill of its own, so it cannot combine with a chosen category. #286: Çöp kutusu. */
+export type PhotoFilter = MediaStatus | 'all' | 'uncategorized' | 'trash'
 
 /**
  * #284: Fotoğraflar view → Payload `where`. Search looks in the title and the tarif (alt text). `exclude` drops the photos
@@ -83,7 +92,9 @@ export type PhotoFilter = MediaStatus | 'all' | 'uncategorized'
  */
 export function mediaWhere({ filter, category, q, exclude }: { filter: PhotoFilter; category?: number; q?: string; exclude?: readonly number[] }): Where {
   const and: Where[] = []
-  if (filter === 'uncategorized') and.push({ category: { exists: false } })
+  // The request also sends trash=true: Payload leaves trashed photos out of every other read.
+  if (filter === 'trash') and.push({ deletedAt: { exists: true } })
+  else if (filter === 'uncategorized') and.push({ category: { exists: false } })
   // A missing status is the collection default, pending (as mediaBadge reads it).
   else if (filter === 'pending') and.push({ or: [{ status: { equals: 'pending' } }, { status: { exists: false } }] })
   else if (filter !== 'all') and.push({ status: { equals: filter } })
@@ -113,12 +124,45 @@ export const FILTER_PARAM: Record<PhotoFilter, string> = {
   approved: 'sitede',
   hidden: 'gizli',
   uncategorized: 'kategorisiz',
+  trash: 'cop',
 }
 
 /** #291: a `?durum=` search param → its pill; anything unknown (or repeated) → undefined, so the opening rule applies. */
 export function filterFromParam(value: string | string[] | undefined): PhotoFilter | undefined {
   if (typeof value !== 'string') return undefined
   return (Object.keys(FILTER_PARAM) as PhotoFilter[]).find((f) => FILTER_PARAM[f] === value)
+}
+
+const DAY_MS = 86_400_000
+
+/** #286: the Çöp kutusu card line. The purge deletes TRASH_DAYS after `deletedAt`; whole days left, rounded up. */
+export function trashLabel(deletedAt: string | null | undefined, nowMs: number): string {
+  const at = deletedAt ? Date.parse(deletedAt) : NaN
+  if (Number.isNaN(at)) return ''
+  // Capped: the page's clock ticks once a minute, so a photo trashed just now can look slightly in the future.
+  const days = Math.min(TRASH_DAYS, Math.ceil((at + TRASH_DAYS * DAY_MS - nowMs) / DAY_MS))
+  return days > 0 ? `${days} gün sonra silinecek` : 'Bugün silinecek'
+}
+
+const USE_KIND: Record<string, string> = {
+  categories: 'Kategori',
+  projects: 'Proje',
+  guides: 'Rehber yazısı',
+  pages: 'Sayfa',
+  regions: 'Bölge',
+  references: 'Referans',
+}
+const GLOBAL_LINE: Record<string, string> = { homepage: 'Ana sayfa', siteSettings: 'Site bilgileri (paylaşım görseli)' }
+
+/** #286: the Sil dialog's "Bu fotoğraf şu sayfalarda kullanılıyor" lines, one per page (several fields of a page are one line). */
+export function whereUsedLines(uses: readonly MediaUse[]): string[] {
+  const lines = uses.map((u) => {
+    if (GLOBAL_LINE[u.collection]) return GLOBAL_LINE[u.collection]!
+    const title = u.title || `#${u.id}`
+    // media.category: the photo is shown in its own category's gallery.
+    return u.field === 'media.category' ? `Kategori galerisi: ${title}` : `${USE_KIND[u.collection] ?? u.collection}: ${title}`
+  })
+  return [...new Set(lines)]
 }
 
 /** Karar 91: Fotoğraflar opens on "Onay bekleyen" when anything waits, else on "Tümü". */
@@ -155,4 +199,30 @@ export function localesStatus(sync: I18nSync | null | undefined): { tone: BadgeT
   ] as const
   const label = parts.filter(([l]) => l.length).map(([l, text]) => `${text}: ${l.join(', ')}`).join(' · ')
   return label ? { tone: 'wait', label } : { tone: 'ok', label: 'Diller: güncel' }
+}
+
+// The Tags collection's axis order (src/collections/Tags.ts); labels shortened and in plain Turkish for the editor.
+export const AXIS_LABELS: [string, string][] = [
+  ['type', 'Ürün türü'],
+  ['wood', 'Ahşap türü'],
+  ['setting', 'Mekan'],
+  ['finish', 'Renk / cila'],
+  ['stage', 'Aşama'],
+]
+
+/** #289: the edit panel's tag checkboxes, under their axis; names sorted the Turkish way, empty axes left out. */
+export function tagGroups(tags: readonly TagRef[]): { axis: string; label: string; tags: TagRef[] }[] {
+  return AXIS_LABELS.map(([axis, label]) => ({
+    axis,
+    label,
+    tags: tags.filter((t) => t.axis === axis).sort((a, b) => a.name.localeCompare(b.name, 'tr')),
+  })).filter((g) => g.tags.length > 0)
+}
+
+/**
+ * #289: the keys of the edit panel's form that differ from what it opened with. Only those are saved, so a field the
+ * editor did not touch never overwrites a value written meanwhile (the AI's title and tarif on a fresh upload).
+ */
+export function editChanges<T extends Record<string, unknown>>(before: T, after: T): Partial<T> {
+  return Object.fromEntries(Object.entries(after).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(before[k]))) as Partial<T>
 }

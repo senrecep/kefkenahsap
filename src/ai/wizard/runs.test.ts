@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { canReadRun, freeSlug, guideDraftData, parseGuideRunInput, runErrorMessage } from './runs'
+import { canReadRun, freeSlug, guideDraftData, parseGuideRunInput, runErrorMessage, saveErrorOf } from './runs'
 
 describe('parseGuideRunInput (#296)', () => {
   it('trims the topic, splits notes into lines and keeps positive photo ids', () => {
@@ -91,5 +91,15 @@ describe('guideDraftData (#296)', () => {
 
   it('leaves the cover out when the model chose none', () => {
     expect(guideDraftData({ ...output, coverMediaId: null }, { slug: 's', body: {} })).not.toHaveProperty('cover')
+  })
+})
+
+describe('saveErrorOf (#297, "Taslağı kaydet")', () => {
+  it('a refused update is not told to retry: 403 forbidden, 400 validation, 404 gone, anything else unexpected', () => {
+    const code = (e: unknown) => [saveErrorOf(e, 7).code, saveErrorOf(e, 7).type]
+    expect(code({ status: 403, message: 'You are not allowed to perform this action.' })).toEqual(['Run.SaveForbidden', 'Forbidden'])
+    expect(code({ status: 400, message: 'The following field is invalid: title' })).toEqual(['Run.SaveInvalid', 'Validation'])
+    expect(code({ status: 404 })).toEqual(['Run.DraftGone', 'NotFound'])
+    expect(code(new Error('db down'))).toEqual(['Run.SaveFailed', 'Unexpected'])
   })
 })
