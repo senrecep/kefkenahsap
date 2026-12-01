@@ -54,11 +54,12 @@ try {
       const src = path.join(ARCHIVE, meta.source)
       const seedKey = archiveSeedKey(meta)
 
-      const found = await payload.find({ collection: 'media', locale: 'en', fallbackLocale: false, where: { seedKey: { equals: seedKey } }, limit: 1, depth: 0 })
+      // trash: a trashed photo still holds the (unique) seedKey; it is left alone, never recreated (#277).
+      const found = await payload.find({ collection: 'media', locale: 'en', fallbackLocale: false, where: { seedKey: { equals: seedKey } }, limit: 1, depth: 0, trash: true })
       if (found.docs.length) {
         skipped++
         // Repair a run that died between the TR create and the other locales: empty fields only (#192).
-        await fillLocales(payload, 'media', found.docs[0]!.id, mediaMetaTexts(meta), { label: seedKey })
+        if (!found.docs[0]!.deletedAt) await fillLocales(payload, 'media', found.docs[0]!.id, mediaMetaTexts(meta), { label: seedKey })
         continue
       }
       if (!existsSync(src)) throw new Error(`missing archive photo: ${src}`)

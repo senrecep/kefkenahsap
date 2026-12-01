@@ -20,17 +20,25 @@ import { LeadPhotos } from './collections/LeadPhotos'
 import { EmailTemplates } from './collections/EmailTemplates'
 import { OutgoingEmails } from './collections/OutgoingEmails'
 import { purgeExpiredLeads } from './jobs/purgeExpiredLeads'
+import { purgeTrash } from './jobs/purgeTrash'
 import { tagImageTask } from './jobs/tagImage'
 import { startJobKick } from './jobs/kick'
-import { releaseStuckJobs } from './jobs/releaseStuck'
+import { releaseStuckJobs, releaseStuckRuns } from './jobs/releaseStuck'
 import { releaseStuckReservations } from './ai/reserve'
 import { translateMediaTask } from './jobs/translateMedia'
 import { translateDocTask } from './jobs/translateDoc'
 import { seoRenameTask } from './jobs/seoRename'
+import { LegacyTombstones } from './collections/LegacyTombstones'
 import { AiUsage } from './collections/AiUsage'
+import { AiRuns } from './collections/AiRuns'
+import { aiRunSaveEndpoint, aiRunStartEndpoint, aiRunStatusEndpoint } from './endpoints/aiRuns'
+import { draftProjectTask } from './jobs/draftProject'
+import { wizardGuideTask } from './jobs/wizardGuide'
+import { draftCategoryTask } from './jobs/draftCategory'
 import { AiSettings } from './globals/AiSettings'
 import { isFakeAi } from './ai/models'
-import { aiDraftEndpoint, aiTranslateEndpoint, aiTagMediaEndpoint, aiTranslateMediaEndpoint } from './endpoints/ai'
+import { aiDraftEndpoint, aiTagNamesEndpoint, aiTranslateEndpoint, aiTagMediaEndpoint, aiTranslateMediaEndpoint } from './endpoints/ai'
+import { trashEmptyEndpoint } from './endpoints/trashEmpty'
 import { resendAdapter } from '@payloadcms/email-resend'
 import { redirectsPlugin } from '@payloadcms/plugin-redirects'
 import { hiddenFromEditor, isStaff } from './access'
@@ -52,6 +60,8 @@ const dirname = path.dirname(filename)
 export default buildConfig({
   admin: {
     user: Users.slug,
+    // #273: Kolay Panel is always light (surface brief); hides the theme switch and ignores a stored dark choice.
+    theme: 'light',
     dateFormat: 'd MMMM yyyy HH:mm',
     // #27: installable admin. Manifest is static (public/admin.webmanifest, scope /admin); no service worker (see PR).
     meta: {
@@ -70,8 +80,15 @@ export default buildConfig({
       graphics: { Logo: '/components/admin/Brand#Logo', Icon: '/components/admin/Brand#Icon' },
       beforeDashboard: ['/components/admin/EditorHome#EditorHome', '/components/admin/TranslationsPending#TranslationsPending'],
       beforeNavLinks: ['/components/admin/GaleriNavLink#GaleriNavLink'],
+      Nav: '/components/admin/kolay/Nav#Nav',
+      header: ['/components/admin/kolay/TabBar#TabBar'],
       views: {
         galeri: { Component: '/components/admin/GaleriView#GaleriView', path: '/galeri' },
+        hazirlananlar: { Component: '/components/admin/HazirlananlarView#HazirlananlarView', path: '/hazirlananlar' },
+        'yeni-proje': { Component: '/components/admin/YeniProjeView#YeniProjeView', path: '/yeni-proje' },
+        'yeni-yazi': { Component: '/components/admin/YeniYaziView#YeniYaziView', path: '/yeni-yazi' },
+        'cop-kutusu': { Component: '/components/admin/TrashView#TrashView', path: '/cop-kutusu' },
+        'kategori-metni': { Component: '/components/admin/KategoriMetniView#KategoriMetniView', path: '/kategori-metni' },
       },
     },
   },
@@ -80,7 +97,7 @@ export default buildConfig({
   csrf: process.env.SITE_ENV && process.env.NEXT_PUBLIC_SITE_URL ? [new URL(process.env.NEXT_PUBLIC_SITE_URL).origin] : [],
   // Nothing uses GraphQL (the site reads through the Local API); off, scanners get a 404 and the duplicate-type schema build never runs.
   graphQL: { disable: true },
-  collections: [Users, Media, Categories, Tags, Projects, References, Pages, Guides, Regions, Leads, LeadPhotos, OutgoingEmails, EmailTemplates, AiUsage],
+  collections: [Users, Media, Categories, Tags, Projects, References, Pages, Guides, Regions, Leads, LeadPhotos, OutgoingEmails, EmailTemplates, AiUsage, AiRuns, LegacyTombstones],
   // Real e-mail only outside tests; without a key Payload logs e-mails to the console.
   email:
     process.env.RESEND_API_KEY && process.env.NODE_ENV !== 'test'
@@ -107,9 +124,14 @@ export default buildConfig({
       },
     },
     aiTranslateEndpoint,
+    aiRunStartEndpoint,
+    aiRunStatusEndpoint,
+    aiRunSaveEndpoint,
     aiTranslateMediaEndpoint,
     aiTagMediaEndpoint,
+    aiTagNamesEndpoint,
     aiDraftEndpoint,
+    trashEmptyEndpoint,
   ],
   // The admin is Turkish only (one editor, one language); content localization below is separate.
   i18n: {
@@ -119,6 +141,21 @@ export default buildConfig({
     translations: {
       tr: {
         version: { publishIn: 'Yayınla: {{locale}}', publishAllLocales: 'Tüm dilleri yayınla' },
+        // #277: Payload's trash/restore Turkish ("taşımayı düşünüyorsunuz", "Onarımı onaylayın") reads as machine translation.
+        general: {
+          // Count strings say "kayıt": Payload passes the plural label, and Turkish takes the singular after a number.
+          aboutToTrash: '{{label}} <1>{{title}}</1> çöp kutusuna taşınacak. Emin misiniz?',
+          aboutToTrashCount: 'Seçilen {{count}} kayıt çöp kutusuna taşınacak.',
+          aboutToRestore: '{{label}} <1>{{title}}</1> geri yüklenecek. Emin misiniz?',
+          aboutToRestoreCount: 'Seçilen {{count}} kayıt geri yüklenecek.',
+          aboutToRestoreAsDraft: '{{label}} <1>{{title}}</1> taslak olarak geri yüklenecek. Emin misiniz?',
+          aboutToRestoreAsDraftCount: 'Seçilen {{count}} kayıt taslak olarak geri yüklenecek.',
+          aboutToPermanentlyDeleteTrash: 'Çöp kutusundaki <0>{{count}}</0> kayıt (<1>{{label}}</1>) kalıcı olarak silinecek. Emin misiniz?',
+          confirmRestoration: 'Geri yüklemeyi onayla',
+          deletePermanently: 'Çöp kutusuna atmadan kalıcı olarak sil',
+          documentIsTrashed: 'Bu {{label}} çöp kutusunda; yalnızca görüntülenebilir.',
+          trash: 'Çöp kutusu',
+        },
         // The redirects plugin ships no Turkish.
         'plugin-redirects': {
           customUrl: 'Adres (URL)',
@@ -156,9 +193,15 @@ export default buildConfig({
       return 0
     })
     if (expired) payload.logger.warn(`ai: closed ${expired} expired budget reservation(s)`)
+    // #296: wizard runs left "running" by that process end "failed", so their job never pays again.
+    const runs = await releaseStuckRuns(payload, SystemDateTimeProvider).catch((err: unknown) => {
+      payload.logger.warn({ err }, 'ai: could not release stuck wizard runs')
+      return 0
+    })
+    if (runs) payload.logger.warn(`ai: marked ${runs} stuck wizard run(s) failed`)
   },
   jobs: {
-    tasks: [purgeExpiredLeads, tagImageTask, translateMediaTask, translateDocTask, seoRenameTask],
+    tasks: [purgeExpiredLeads, purgeTrash, tagImageTask, translateMediaTask, translateDocTask, seoRenameTask, wizardGuideTask, draftProjectTask, draftCategoryTask],
     // #272: no Payload crons. This hook only starts the in-process job kick (src/jobs/kick.ts): handleSchedules, then each
     // queue with its own limit, every 10 s. Payload calls it exactly where it would
     // start its crons (first admin/REST request after a start; not next build, migrations or scripts). Assumes one app replica (docs/RUNBOOK.md).

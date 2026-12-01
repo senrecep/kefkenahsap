@@ -18,13 +18,109 @@
   }
 }
 
+/* #273: Kolay Panel tokens (surface brief "OWN-WORLD"): the public site's world inside Payload's shell. Always light
+   (`admin.theme: 'light'`), so only the light values are mapped. Only the semantic stops Payload paints with are
+   remapped; the rest of its grey scale stays as it is. Pairs are checked for AA in src/components/admin/kolay/tokens.test.ts. */
+:root {
+  --kp-paper: #fbfaf7;
+  --kp-mist: #f2f0eb;
+  --kp-line: #e4e1da;
+  --kp-field-line: #8a877f;
+  --kp-ink: #1d1f1c;
+  --kp-ink-soft: #5c5f58;
+  --kp-action: #0b7a3e;
+  --kp-action-deep: #075c2e;
+  --kp-white: #ffffff;
+  --kp-pending: #8a5300;
+  --kp-pending-wash: #fdf3e1;
+  --kp-error: #b42318;
+  --kp-error-wash: #fef3f2;
+  --kp-radius: 10px;
+  --kp-float: 0 8px 24px rgb(29 31 28 / 0.16);
+  --kp-font-heading: 'Montserrat', var(--kp-font-fallback);
+  --kp-font-fallback: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
+
+  --theme-bg: var(--kp-paper);
+  --theme-input-bg: var(--kp-white);
+  --theme-text: var(--kp-ink);
+  --theme-elevation-0: var(--kp-paper);
+  --theme-elevation-50: var(--kp-mist);
+  --theme-elevation-100: var(--kp-line);
+  --theme-elevation-150: var(--kp-line);
+  --theme-elevation-650: var(--kp-ink-soft);
+  --theme-elevation-800: var(--kp-ink);
+  --theme-success-500: var(--kp-action);
+  --font-body: 'Source Sans 3', var(--kp-font-fallback);
+  --style-radius-m: var(--kp-radius);
+
+  /* The site's two-tone focus ring: ink outline with a white halo, visible on paper, green and photos. */
+  --accessibility-outline: 3px solid var(--kp-ink);
+  --accessibility-outline-offset: 2px;
+}
+
+/* Self-hosted like the public site (src/app/fonts, OFL). The generated admin layout cannot take next/font. */
+@font-face {
+  font-family: 'Montserrat';
+  src: url('../fonts/Montserrat.woff2') format('woff2');
+  font-weight: 600;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Source Sans 3';
+  src: url('../fonts/SourceSans3.woff2') format('woff2');
+  font-weight: 400 600;
+  font-display: swap;
+}
+
+:focus-visible {
+  outline: var(--accessibility-outline);
+  outline-offset: var(--accessibility-outline-offset);
+}
+
+/* The white halo only on links and buttons: inputs keep Payload's own focus and validation shadows. */
+a:focus-visible,
+button:focus-visible {
+  box-shadow: 0 0 0 2px var(--kp-white);
+}
+
+h1,
+h2,
+h3,
+h4,
+.btn,
+.nav__link-label,
+.nav-group__toggle,
+.tabs-field__tab-button {
+  font-family: var(--kp-font-heading);
+  font-weight: 600;
+}
+
+/* #273: 18px base, line-height 1.5 (brief "Type"); px because Payload's root is 12–13px and its layout is rem-based (#27). */
 .template-default__wrap,
 .template-default__wrap input,
 .template-default__wrap textarea,
 .template-default__wrap select,
 .template-default__wrap .react-select,
 .nav__link {
-  font-size: 16px;
+  font-size: 18px;
+  line-height: 1.5;
+}
+
+/* Payload sets labels to 13px explicitly, so they never inherit the base: the most-read text on a form gets it too. */
+.template-default__wrap .field-label:not(.unstyled) {
+  font-size: 18px;
+  line-height: 1.4;
+}
+
+/* A white input on paper has only its border for an edge: --kp-line (1.3:1) under WCAG 1.4.11's 3:1, so inputs get
+   their own darker step (hover darker still). Set as variables on the controls, so Payload's error borders still win;
+   card and table hairlines keep --kp-line. */
+.field-type input,
+.field-type textarea,
+.rs__control {
+  --theme-elevation-150: var(--kp-field-line);
+  --theme-elevation-250: var(--kp-ink-soft);
 }
 
 .nav__link,
@@ -189,6 +285,12 @@ a.pill {
   block-size: 48px;
 }
 
+/* #286: Payload's list tabs (Tüm Görseller / Çöp kutusu) are a no-wrap row in the header's `auto` grid column; at 390 with
+   the 18px base they pushed the Görseller list 21px sideways. Let them wrap under each other instead. */
+.default-list-view-tabs {
+  flex-wrap: wrap;
+}
+
 /* #241: a picked photo's row (upload fields, e.g. the hero slides) on a phone: the 22px edit and remove icons sat 0px apart,
    so their 48px tap areas covered each other, and the file name link ran on under them (clipped only by its <p>).
    Each button becomes its own 48px box, and the link a 48px-high block that ends where its column does. */
@@ -298,7 +400,7 @@ a.pill {
 
 /* Nav group headings ("İçerik", "Yönetim") were 12px grey: readable, still quieter than the links. */
 .nav-group__toggle {
-  font-size: 14px;
+  font-size: 16px;
 }
 
 /* Asc/desc arrows sit side by side so each can be 48px without doubling the header height. */
@@ -371,7 +473,7 @@ a.pill {
 
 .cell-filename .file__filename {
   color: var(--theme-elevation-650);
-  font-size: 14px;
+  font-size: 16px;
 }
 
 /* Dashboard cards: compact rows (no empty body), title readable, the whole card is the link (.card__click overlay). */
@@ -387,7 +489,7 @@ a.pill {
   line-height: 1.3;
 }
 
-/* Brand (admin.components.graphics). The lockup's grey "AHŞAP DEKORASYON" needs a light ground in dark mode. */
+/* Brand (admin.components.graphics). */
 .brand-logo {
   display: block;
   inline-size: 247px;
@@ -395,62 +497,10 @@ a.pill {
   block-size: auto;
 }
 
-html[data-theme='dark'] .brand-logo {
-  padding-block: 8px;
-  padding-inline: 12px;
-  border-radius: 8px;
-  background: #fbfaf7;
-}
-
 .brand-icon {
   display: block;
   inline-size: 24px;
   block-size: 24px;
-}
-
-/* Dashboard: the everyday job first (EditorHome, admin.components.beforeDashboard). */
-.editor-home {
-  display: grid;
-  gap: 4px;
-  margin-block: 24px 32px;
-  padding-block: 20px;
-  padding-inline: 24px;
-  border-radius: 8px;
-  background: #0b7a3e; /* site action green: white text 5.4:1 */
-  color: #fff;
-  text-decoration: none;
-  transition: background-color 150ms ease-out;
-}
-
-.editor-home:hover {
-  background: #075c2e;
-}
-
-.editor-home:focus-visible {
-  outline: 3px solid #0b7a3e;
-  outline-offset: 3px;
-}
-
-.editor-home__title {
-  font-size: 28px;
-  font-weight: 700;
-  line-height: 1.2;
-}
-
-.editor-home__text {
-  font-size: 18px;
-}
-
-.editor-home__count {
-  justify-self: start;
-  margin-block-start: 8px;
-  padding-block: 4px;
-  padding-inline: 12px;
-  border-radius: 999px;
-  background: #fff;
-  color: #075c2e;
-  font-size: 16px;
-  font-weight: 700;
 }
 
 /* #303: "Çevirisi bekleyenler" (admin only), under the everyday tile. */

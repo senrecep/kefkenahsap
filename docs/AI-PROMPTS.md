@@ -9,6 +9,8 @@ Kod: `src/ai/` (zincir: `models.ts`, çalıştırıcı: `run.ts`, prompt'lar: `p
 | translate | `anthropic/claude-sonnet-5.5` → `google/gemini-3.8-flash` | `AI_TRANSLATE_MODELS` |
 | draftGuide | `anthropic/claude-sonnet-5.5` → `google/gemini-3.8-flash` | `AI_DRAFTGUIDE_MODELS` |
 | draftProjectStory | `anthropic/claude-sonnet-5.5` → `google/gemini-3.8-flash` | `AI_DRAFTPROJECTSTORY_MODELS` |
+| wizardGuide | `anthropic/claude-sonnet-5.5` → `google/gemini-3.8-flash` | `AI_WIZARDGUIDE_MODELS` |
+| draftCategory | `anthropic/claude-sonnet-5.5` → `google/gemini-3.8-flash` | `AI_DRAFTCATEGORY_MODELS` |
 
 Admin › AI Ayarları: her görevin zinciri sıralı model listesidir; öneriler OpenRouter `/models` listesinden gelir (1 saat önbellek), liste alınamazsa model kimliği elle yazılır. Aynı ekrandaki maliyet paneli bu ayın `ai-usage` kayıtlarını görev başına toplar ve aylık limitin ne kadarının kullanıldığını gösterir.
 
@@ -68,3 +70,15 @@ Yazı ve proje düzenleme ekranlarındaki **AI ile taslak** (`POST /api/ai/draft
 - Sonuç **her zaman taslak sürümdür**: güncellemeyi yalnızca `draftUpdateArgs` kurar (`draft: true`, `_status` silinir); uç nokta istekten yalnızca `collection, id, notes, mediaIds` okur. Dolu gövde/hikaye üzerine yazılmaz.
 - Fotoğraf açıklamaları yalnızca bu kaydın kendi galerisinden/kapağından ve **onaylı** (yayında) görsellerden alınır.
 - Aynı güvenlik kapısı: giriş yapmış yönetim kullanıcısı, yalnızca JSON istek, sıkı id kontrolü, kullanıcı başına sınır, aylık bütçe; hata mesajları kod başına sabit Türkçe metin.
+
+## Rehber sihirbazı (`prompts/wizardGuide.ts`, `wizardGuide@1`)
+Kolay Panel rehber sihirbazının (karar 74) model sözleşmesi; iş (`ai-runs`) ve ekran ayrı işlerde gelir. Girdi: konu, notlar, sunucunun verdiği aday fotoğraflar (`id`, açıklama) ve kategoriler. Çıktı: `title`, `excerpt`, `bodyMarkdown`, `faq[]` (`q`, `a`), `seo` (başlık ≤60, açıklama ≤155), `coverMediaId`, `relatedCategoryIds`. Şemada fiyat ya da yıl alanı yoktur. Sistem prompt'u Site Bilgileri'nin dolu alanlarını ve bugünün tarihini (çağıranın `DateTimeProvider`'ından) taşır.
+- Gövde Markdown'dan Lexical'a `src/ai/wizard/lexical.ts` ile çevrilir: `##`/`###`, paragraf, listeler, kalın/eğik, GFM tablo (tablo düğümü) ve `![media:N]()` (upload düğümü). Bağlantı, alıntı, H1, kod çevrilmez (sihirbaz izin listesi; yazı editörünün kendisi karar 91 gereği mevcut içerik taranana kadar değişmez).
+- Fotoğraf süzgeci (`src/ai/wizard/guide.ts`, `cleanWizardGuide`): `N` ve kapak yalnızca aday listesinden, `status=approved` ve çöpte olmayan fotoğraflardan olabilir; dışındaki her görsel çevrilmeden önce silinir, kapak `null` olur; kategoriler yalnızca sunulan listeden kalır. Bağlantılar düz metne döner.
+- İddia denetimi (`claimFlags`): metindeki TL/₺ tutarları ve girdide geçmeyen yıllar önizlemede uyarı olarak gösterilmek üzere listelenir.
+
+## Kategori metni (`prompts/draftCategory.ts`, `draftCategory@1`)
+Kolay Panel kategori metni sihirbazının (karar 78, #302) model sözleşmesi. Girdi: kategori adı, kullanıcının notları, o kategorideki onaylı ve çöpte olmayan fotoğrafların açıklamaları (en çok 40). Çıktı: `shortDesc`, `bodyMarkdown` (şemada 300–600 kelime; `##`, `-`, `**` gibi işaretler kelime sayılmaz), `faq[]` (`q`, `a`, en az 1). Şemada fiyat, yıl ya da başka iddia alanı yoktur (karar 34); sistem prompt'u fiyat soran SSS cevabının fiyat vermemesini ister.
+- Gövde kategori editörünün özelliklerine çevrilir (`categoryEditorConfig`: paragraf, `##`/`###`, listeler, kalın/eğik). Tablo satırları, görseller ve bağlantılar çevrilmeden önce silinir (`cleanCategoryMarkdown`).
+- İş (`draftCategory`, `ai-wizard` kuyruğu) metni kategoriye yazmaz, `ai-runs.output`'ta tutar. "Taslağı kaydet" (`POST /api/ai/runs/:id/save`) yalnızca `shortDesc`, `body`, `faq` alanlarını TR **taslağı** olarak yazar; `priceGuide` ve yayındaki metin değişmez. Yayın normal düzenleme ekranından yapılır (karar 91).
+- Önizleme `claimFlags` ile TL tutarlarını ve girdide geçmeyen yılları uyarı olarak gösterir.

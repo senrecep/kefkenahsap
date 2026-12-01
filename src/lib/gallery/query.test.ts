@@ -54,14 +54,15 @@ describe('parseGalleryQuery', () => {
 })
 
 describe('galleryWhere', () => {
-  it('always limits the public gallery to approved images that have their own page (seoFilename)', () => {
-    expect(galleryWhere({})).toEqual({ and: [{ status: { equals: 'approved' } }, { seoFilename: { exists: true } }] })
+  it('always limits the public gallery to approved, untrashed images that have their own page (seoFilename)', () => {
+    expect(galleryWhere({})).toEqual({ and: [{ status: { equals: 'approved' } }, { deletedAt: { exists: false } }, { seoFilename: { exists: true } }] })
   })
 
   it('adds category, tag and keyset (id below the cursor) conditions', () => {
     expect(galleryWhere({ categoryId: 174, tagId: 5, cursor: 300 })).toEqual({
       and: [
         { status: { equals: 'approved' } },
+        { deletedAt: { exists: false } },
         { seoFilename: { exists: true } },
         { category: { equals: 174 } },
         { tags: { in: [5] } },

@@ -457,6 +457,12 @@
           "notNull": true,
           "default": "now()"
         },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "timestamp(3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "url": {
           "name": "url",
           "type": "varchar",
@@ -911,6 +917,21 @@
           "columns": [
             {
               "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "media_deleted_at_idx": {
+          "name": "media_deleted_at_idx",
+          "columns": [
+            {
+              "expression": "deleted_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -1434,12 +1455,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "i18n_sync": {
-          "name": "i18n_sync",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
         "cover_id": {
           "name": "cover_id",
           "type": "integer",
@@ -1900,12 +1915,6 @@
         "version__order": {
           "name": "version__order",
           "type": "varchar",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "version_i18n_sync": {
-          "name": "version_i18n_sync",
-          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },
@@ -2556,12 +2565,6 @@
           "primaryKey": true,
           "notNull": true
         },
-        "i18n_sync": {
-          "name": "i18n_sync",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
         "featured": {
           "name": "featured",
           "type": "boolean",
@@ -3146,12 +3149,6 @@
         "parent_id": {
           "name": "parent_id",
           "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "version_i18n_sync": {
-          "name": "version_i18n_sync",
-          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },
@@ -4076,12 +4073,6 @@
           "primaryKey": true,
           "notNull": true
         },
-        "i18n_sync": {
-          "name": "i18n_sync",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
         "updated_at": {
           "name": "updated_at",
           "type": "timestamp(3) with time zone",
@@ -4291,12 +4282,6 @@
         "parent_id": {
           "name": "parent_id",
           "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "version_i18n_sync": {
-          "name": "version_i18n_sync",
-          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },
@@ -4750,12 +4735,6 @@
           "type": "serial",
           "primaryKey": true,
           "notNull": true
-        },
-        "i18n_sync": {
-          "name": "i18n_sync",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
         },
         "show_author": {
           "name": "show_author",
@@ -5261,12 +5240,6 @@
         "parent_id": {
           "name": "parent_id",
           "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "version_i18n_sync": {
-          "name": "version_i18n_sync",
-          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },
@@ -5789,12 +5762,6 @@
           "primaryKey": true,
           "notNull": true
         },
-        "i18n_sync": {
-          "name": "i18n_sync",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
         "updated_at": {
           "name": "updated_at",
           "type": "timestamp(3) with time zone",
@@ -5992,12 +5959,6 @@
         "parent_id": {
           "name": "parent_id",
           "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "version_i18n_sync": {
-          "name": "version_i18n_sync",
-          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },
@@ -7263,6 +7224,144 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.legacy_tombstones": {
+      "name": "legacy_tombstones",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "seed_key": {
+          "name": "seed_key",
+          "type": "varchar",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "stems": {
+          "name": "stems",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "seo_filename": {
+          "name": "seo_filename",
+          "type": "varchar",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "category_id": {
+          "name": "category_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "category_slug": {
+          "name": "category_slug",
+          "type": "varchar",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp(3) with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp(3) with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "legacy_tombstones_seed_key_idx": {
+          "name": "legacy_tombstones_seed_key_idx",
+          "columns": [
+            {
+              "expression": "seed_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "legacy_tombstones_category_idx": {
+          "name": "legacy_tombstones_category_idx",
+          "columns": [
+            {
+              "expression": "category_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "legacy_tombstones_updated_at_idx": {
+          "name": "legacy_tombstones_updated_at_idx",
+          "columns": [
+            {
+              "expression": "updated_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "legacy_tombstones_created_at_idx": {
+          "name": "legacy_tombstones_created_at_idx",
+          "columns": [
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "legacy_tombstones_category_id_categories_id_fk": {
+          "name": "legacy_tombstones_category_id_categories_id_fk",
+          "tableFrom": "legacy_tombstones",
+          "tableTo": "categories",
+          "columnsFrom": [
+            "category_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.redirects": {
       "name": "redirects",
       "schema": "",
@@ -8193,6 +8292,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "legacy_tombstones_id": {
+          "name": "legacy_tombstones_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "redirects_id": {
           "name": "redirects_id",
           "type": "integer",
@@ -8456,6 +8561,21 @@
           "method": "btree",
           "with": {}
         },
+        "payload_locked_documents_rels_legacy_tombstones_id_idx": {
+          "name": "payload_locked_documents_rels_legacy_tombstones_id_idx",
+          "columns": [
+            {
+              "expression": "legacy_tombstones_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "payload_locked_documents_rels_redirects_id_idx": {
           "name": "payload_locked_documents_rels_redirects_id_idx",
           "columns": [
@@ -8661,6 +8781,19 @@
           "tableTo": "ai_usage",
           "columnsFrom": [
             "ai_usage_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "payload_locked_documents_rels_legacy_tombstones_fk": {
+          "name": "payload_locked_documents_rels_legacy_tombstones_fk",
+          "tableFrom": "payload_locked_documents_rels",
+          "tableTo": "legacy_tombstones",
+          "columnsFrom": [
+            "legacy_tombstones_id"
           ],
           "columnsTo": [
             "id"
@@ -14719,7 +14852,13 @@
           "type": "numeric",
           "primaryKey": false,
           "notNull": false,
-          "default": 10
+          "default": 25
+        },
+        "alerts_sent": {
+          "name": "alerts_sent",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
         },
         "updated_at": {
           "name": "updated_at",
@@ -15157,7 +15296,6 @@
         "purgeExpiredLeads",
         "tagImage",
         "translateMedia",
-        "translateDoc",
         "seoRename"
       ]
     },
@@ -15177,7 +15315,6 @@
         "purgeExpiredLeads",
         "tagImage",
         "translateMedia",
-        "translateDoc",
         "seoRename"
       ]
     },
@@ -15241,6 +15378,6 @@
     "tables": {},
     "columns": {}
   },
-  "id": "02cf5928-4abf-4e36-b98f-f33bad4d0c04",
+  "id": "e61e286e-09ed-43c6-9a25-ee2ccc59b7a6",
   "prevId": "00000000-0000-0000-0000-000000000000"
 }

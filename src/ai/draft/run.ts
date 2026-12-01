@@ -7,15 +7,14 @@ import { modelPrices } from '../catalog'
 import { aiModel, MAX_OUTPUT_TOKENS, resolveChain } from '../models'
 import { DRAFT_PROMPT_VERSION, draftInput, draftSystem, GuideDraftSchema, StoryDraftSchema } from '../prompts/draft'
 import { budgetedRun, usageUser } from '../reserve'
-import { allowedPhotoIds, DRAFT_BODY, DRAFT_TASKS, draftData, draftUpdateArgs, siteFacts, type DraftCollection } from './draft'
+import { allowedPhotoIds, DRAFT_TASKS, draftData, draftUpdateArgs, siteFacts, type DraftCollection } from './draft'
 
 const MAX_PHOTOS = 12
-const hasText = (v: unknown): boolean =>
-  !!v && typeof v === 'object' && (('text' in v && typeof v.text === 'string' && v.text.trim() !== '') || Object.values(v).some(hasText))
 
 /**
  * "AI ile taslak": title + the editor's notes (+ captions of chosen photos) → a Turkish draft of the guide body/excerpt or
- * the project story. Writes only empty fields and only as a draft version (draftUpdateArgs); never publishes.
+ * the project story. A filled body/story is rewritten too, but only as a draft version (draftUpdateArgs, decision 81): the
+ * published record keeps its text and the old text stays in Sürümler. Never publishes.
  */
 export async function draftDocument(a: {
   payload: Payload
@@ -31,9 +30,6 @@ export async function draftDocument(a: {
     .findByID({ collection, id, locale: 'tr', fallbackLocale: false, draft: true, depth: 0, req, overrideAccess: false })
     .catch(() => null)
   if (!doc) return Result.failure(Err.notFound('Draft.NotFound', 'Kayıt bulunamadı. Önce kaydedin.'))
-  const body = DRAFT_BODY[collection]
-  if (hasText((doc as unknown as Record<string, unknown>)[body]))
-    return Result.failure(Err.validation('Draft.NotEmpty', `${collection === 'guides' ? 'Yazı' : 'Hikaye'} alanı dolu; taslak yalnızca boş alana yazılır.`))
   if (!doc.title?.trim()) return Result.failure(Err.validation('Draft.TitleRequired', 'Önce Türkçe başlığı yazıp kaydedin.'))
 
   // Captions only from this document's own photos, and only approved ones (a caption is published text, not a guess).
