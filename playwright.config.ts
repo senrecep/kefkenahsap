@@ -57,7 +57,8 @@ export default defineConfig({
     // Locally reuse a running `bun dev`; in CI always start our own server on the probed free port.
     reuseExistingServer: !process.env.CI,
     // AI buttons and upload tagging answer from the fake model; e2e never reaches OpenRouter.
-    env: { AI_FAKE_PROVIDER: '1' },
+    // The tombstone redirects (#279) need the proxy's internal token; .env wins when it sets one.
+    env: { AI_FAKE_PROVIDER: '1', INTERNAL_API_TOKEN: process.env.INTERNAL_API_TOKEN || 'e2e-internal-token' },
     // A static file: the readiness probe must not render (and cache) a data page before globalSetup seeds.
     url: `http://localhost:${process.env.E2E_PORT ?? 3000}/brand/logo.png`,
   },

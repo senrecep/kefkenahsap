@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { Err } from 'tsentials/errors'
+import { Err, ErrorMetadata } from 'tsentials/errors'
 
 import { aiErrorResponse, isJsonRequest, positiveId } from './guard'
 
@@ -20,6 +20,15 @@ describe('aiErrorResponse: fixed Turkish messages, details only in the server lo
     expect(aiErrorResponse(Err.forbidden('AI.BudgetExceeded', 'x')).status).toBe(403)
     expect(aiErrorResponse(Err.validation('AI.BadContentType', 'x')).status).toBe(415)
     expect(aiErrorResponse(Err.validation('Translate.TooLong', 'x')).status).toBe(400)
+  })
+
+  it('rate limit: says in how many minutes to try again (rounded up) and sets Retry-After', async () => {
+    const res = aiErrorResponse(Err.forbidden('AI.RateLimited', 'user 7', ErrorMetadata.fromRecord({ retryAfterSec: 241 })))
+    expect(res.status).toBe(429)
+    expect(res.headers.get('retry-after')).toBe('241')
+    expect((await res.json()).error).toBe('AI istek sınırına ulaştınız (10 dakikada 10 istek). 5 dakika sonra tekrar deneyin.')
+    const soon = aiErrorResponse(Err.forbidden('AI.RateLimited', 'user 7', ErrorMetadata.fromRecord({ retryAfterSec: 3 })))
+    expect((await soon.json()).error).toContain('1 dakika sonra')
   })
 
   it('an unknown code gets a generic message, not its description', async () => {

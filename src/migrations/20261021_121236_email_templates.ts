@@ -170,9 +170,8 @@ export async function seedEmailTemplates(db: MigrateUpArgs['db']): Promise<void>
 export async function down({ db, payload, req }: MigrateDownArgs): Promise<void> {
   await db.execute(sql`
    ALTER TABLE "email_templates" DISABLE ROW LEVEL SECURITY;
-  DROP TABLE "email_templates" CASCADE;
   ALTER TABLE "payload_locked_documents_rels" DROP CONSTRAINT "payload_locked_documents_rels_email_templates_fk";
-  
+  DROP TABLE "email_templates" CASCADE;
   DROP INDEX "payload_locked_documents_rels_email_templates_id_idx";
   ALTER TABLE "payload_locked_documents_rels" DROP COLUMN "email_templates_id";`)
 }

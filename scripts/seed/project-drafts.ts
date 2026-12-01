@@ -18,7 +18,8 @@ let skipped = 0
 for (const c of clusters) {
   // shortcut: matched by the Turkish working title (Projects has no field for the cluster key, and we don't add one
   // just for this); if the owner renames a draft, a re-run creates the suggestion again — delete the duplicate.
-  const existing = await payload.find({ collection: 'projects', locale: 'tr', draft: true, where: { title: { equals: c.title } }, limit: 1, depth: 0 })
+  // trash: a draft the editor trashed counts as present, so a re-run never recreates it (#282).
+  const existing = await payload.find({ collection: 'projects', locale: 'tr', draft: true, trash: true, where: { title: { equals: c.title } }, limit: 1, depth: 0 })
   if (existing.docs.length) {
     skipped++
     continue
