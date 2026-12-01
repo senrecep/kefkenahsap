@@ -45,7 +45,7 @@ test('Galeri: "Filigran ekleme" applies to the next uploads', async ({ page }) =
   try {
     await login({ page, user })
     await page.goto('/admin/galeri')
-    await page.getByLabel('Kategori').selectOption({ label: `E2E Filigran ${run}` })
+    await page.getByRole('combobox', { name: 'Kategori', exact: true }).selectOption({ label: `E2E Filigran ${run}` })
     await page.getByLabel(/Filigran ekleme/).check()
     await page.locator('.galeri__add input[type="file"]').setInputFiles({ name: `isaretsiz-${run}.jpg`, mimeType: 'image/jpeg', buffer: photo })
     await expect(page.getByText('1 fotoğraf yüklendi.')).toBeVisible({ timeout: 60_000 })
