@@ -29,6 +29,7 @@ import { translateMediaTask } from './jobs/translateMedia'
 import { translateDocTask } from './jobs/translateDoc'
 import { seoRenameTask } from './jobs/seoRename'
 import { LegacyTombstones } from './collections/LegacyTombstones'
+import { AgentActions } from './collections/AgentActions'
 import { AiUsage } from './collections/AiUsage'
 import { AiRuns } from './collections/AiRuns'
 import { aiRunSaveEndpoint, aiRunStartEndpoint, aiRunStatusEndpoint } from './endpoints/aiRuns'
@@ -37,7 +38,7 @@ import { wizardGuideTask } from './jobs/wizardGuide'
 import { draftCategoryTask } from './jobs/draftCategory'
 import { AiSettings } from './globals/AiSettings'
 import { isFakeAi } from './ai/models'
-import { aiDraftEndpoint, aiTagNamesEndpoint, aiTranslateEndpoint, aiTagMediaEndpoint, aiTranslateMediaEndpoint } from './endpoints/ai'
+import { aiAgentConfirmEndpoint, aiDraftEndpoint, aiTagNamesEndpoint, aiTranslateEndpoint, aiTagMediaEndpoint, aiTranslateMediaEndpoint } from './endpoints/ai'
 import { trashEmptyEndpoint } from './endpoints/trashEmpty'
 import { resendAdapter } from '@payloadcms/email-resend'
 import { redirectsPlugin } from '@payloadcms/plugin-redirects'
@@ -97,7 +98,7 @@ export default buildConfig({
   csrf: process.env.SITE_ENV && process.env.NEXT_PUBLIC_SITE_URL ? [new URL(process.env.NEXT_PUBLIC_SITE_URL).origin] : [],
   // Nothing uses GraphQL (the site reads through the Local API); off, scanners get a 404 and the duplicate-type schema build never runs.
   graphQL: { disable: true },
-  collections: [Users, Media, Categories, Tags, Projects, References, Pages, Guides, Regions, Leads, LeadPhotos, OutgoingEmails, EmailTemplates, AiUsage, AiRuns, LegacyTombstones],
+  collections: [Users, Media, Categories, Tags, Projects, References, Pages, Guides, Regions, Leads, LeadPhotos, OutgoingEmails, EmailTemplates, AiUsage, AiRuns, LegacyTombstones, AgentActions],
   // Real e-mail only outside tests; without a key Payload logs e-mails to the console.
   email:
     process.env.RESEND_API_KEY && process.env.NODE_ENV !== 'test'
@@ -130,6 +131,7 @@ export default buildConfig({
     aiTranslateMediaEndpoint,
     aiTagMediaEndpoint,
     aiTagNamesEndpoint,
+    aiAgentConfirmEndpoint,
     aiDraftEndpoint,
     trashEmptyEndpoint,
   ],

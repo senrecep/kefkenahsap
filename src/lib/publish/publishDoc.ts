@@ -5,7 +5,8 @@ import { ResultAsync } from 'tsentials/result'
 import { routing, type Locale } from '@/i18n/routing'
 
 /** The collections with drafts (versions.drafts); the Homepage global always publishes every language and is not here. */
-export type PublishCollection = 'guides' | 'pages' | 'projects' | 'categories' | 'regions'
+export const PUBLISH_COLLECTIONS = ['guides', 'pages', 'projects', 'categories', 'regions'] as const
+export type PublishCollection = (typeof PUBLISH_COLLECTIONS)[number]
 
 /**
  * #265, PLAN §15.3: the one way code publishes a document. It publishes only the request's language (or the default
