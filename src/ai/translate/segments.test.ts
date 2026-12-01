@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { applySegments, collectSegments, isMissing, isTranslatable, sourceChars, TRANSLATE_SPECS } from './segments'
+import { applySegments, clearFields, collectSegments, fieldTexts, isMissing, isTranslatable, onlyFields, sourceChars, TRANSLATE_SPECS } from './segments'
 
 const text = (t: string, format = 0) => ({ mode: 'normal', text: t, type: 'text', style: '', detail: 0, format, version: 1 })
 // Shaped like the seed guides: heading, paragraph with bold + link, list, a line break, a table cell.
@@ -103,7 +103,7 @@ describe('translate segments: only Lexical text nodes and plain text fields go t
 
 describe('translate scope guards', () => {
   it('isTranslatable: own keys only (no prototype keys, no other collections)', () => {
-    for (const c of ['categories', 'projects', 'pages', 'guides']) expect(isTranslatable(c)).toBe(true)
+    for (const c of ['categories', 'projects', 'pages', 'guides', 'regions']) expect(isTranslatable(c)).toBe(true)
     for (const c of ['users', 'media', 'ai-usage', 'constructor', '__proto__', 'toString', 'hasOwnProperty', ''])
       expect(isTranslatable(c), c).toBe(false)
   })
@@ -128,5 +128,45 @@ describe('translate scope guards', () => {
 
   it('sourceChars: total characters a press would send', () => {
     expect(sourceChars([{ id: 'a', text: 'abc' }, { id: 'b', text: 'de' }])).toBe(5)
+  })
+})
+
+describe('field texts (#303: what the provenance hashes)', () => {
+  it('one string per spec field: plain text as is, Lexical as its text nodes, arrays as their translated keys', () => {
+    const t = fieldTexts(guideTr, TRANSLATE_SPECS.guides)
+    expect(Object.keys(t).sort()).toEqual(['body', 'excerpt', 'faq', 'seo.description', 'seo.title', 'title'])
+    expect(t.title).toBe('Deck bakımı')
+    expect(t['seo.description']).toBe('')
+    expect(t.body).toBe(JSON.stringify(["Deck'e ne zaman bakım gerekir?", 'Emprenyeli çam ', 'her yıl', 'deck sayfası', '   ', 'Kamelya', 'Iroko']))
+    expect(t.faq).toBe(JSON.stringify([['Ne sıklıkla?', 'Yılda bir.']]))
+  })
+
+  it('Payload row ids and Lexical formats do not count: a saved copy of the same text reads the same', () => {
+    const saved = { ...guideTr, faq: [{ id: 'other-id', q: 'Ne sıklıkla?', a: 'Yılda bir.' }], body: JSON.parse(JSON.stringify(body).replace('"format":1', '"format":0')) }
+    expect(fieldTexts(saved, TRANSLATE_SPECS.guides)).toEqual(fieldTexts(guideTr, TRANSLATE_SPECS.guides))
+  })
+
+  it('blank Lexical (an empty paragraph) and an empty array read as empty', () => {
+    const t = fieldTexts({ title: 'x', body: { root: { type: 'root', children: [{ type: 'paragraph', children: [] }] } }, faq: [] }, TRANSLATE_SPECS.guides)
+    expect(t.body).toBe('')
+    expect(t.faq).toBe('')
+  })
+})
+
+describe('onlyFields / clearFields (#303: rewrite only the planned fields)', () => {
+  it('a spec limited to some fields collects only those, even when the target already has text', () => {
+    const spec = onlyFields(TRANSLATE_SPECS.guides, ['excerpt', 'faq'])
+    const segs = collectSegments(guideTr, {}, spec)
+    expect(segs.map((s) => s.text)).toEqual(['Yılda bir kez yağlayın.', 'Ne sıklıkla?', 'Yılda bir.'])
+    const out = Object.fromEntries(segs.map((s) => [s.id, `EN:${s.text}`]))
+    expect(applySegments(guideTr, { title: 'Deck care', excerpt: 'Old' }, spec, out)).toEqual({
+      excerpt: 'EN:Yılda bir kez yağlayın.',
+      faq: [{ q: 'EN:Ne sıklıkla?', a: 'EN:Yılda bir.' }],
+    })
+  })
+
+  it('clears text (keeping the group’s other values), Lexical and array fields', () => {
+    const target = { seo: { title: 'Deck care', description: 'Kept' }, body, faq: [{ q: 'q', a: 'a' }] }
+    expect(clearFields(target, TRANSLATE_SPECS.guides, ['seo.title', 'body', 'faq'])).toEqual({ seo: { title: null, description: 'Kept' }, body: null, faq: [] })
   })
 })

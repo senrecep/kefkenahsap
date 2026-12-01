@@ -1,0 +1,118 @@
+/* #291: editor home (surface brief "FIRST VIEWPORT"): greeting, big plain cards (2 per row on phone, 4 from 1024px in a
+   960px column), the budget line. Paper cards with a hairline: Action Green stays for each screen's primary action. */
+.editor-home {
+  max-inline-size: 960px;
+  margin-block: 24px 32px;
+}
+
+.editor-home__greeting {
+  margin-block: 0 16px;
+  font-size: 32px;
+  line-height: 1.2;
+}
+
+.editor-home__cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.editor-home__card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  block-size: 100%;
+  min-block-size: 96px;
+  padding-block: 16px;
+  padding-inline: 16px;
+  border: 1px solid var(--kp-line);
+  border-radius: var(--kp-radius);
+  background: var(--kp-white);
+  color: var(--kp-ink);
+  text-decoration: none;
+  transition: background-color 150ms ease-out, border-color 150ms ease-out;
+}
+
+.editor-home__card:hover {
+  border-color: var(--kp-field-line);
+  background: var(--kp-mist);
+}
+
+.editor-home__label {
+  font-family: var(--kp-font-heading);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+/* The count sits in the top end corner; filled only when something waits (text, not colour alone, carries it). */
+.editor-home__count {
+  position: absolute;
+  inset-block-start: 12px;
+  inset-inline-end: 12px;
+  min-inline-size: 32px;
+  padding-block: 2px;
+  padding-inline: 8px;
+  border-radius: 999px;
+  background: var(--kp-mist);
+  color: var(--kp-ink-soft);
+  font-size: 18px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.editor-home__count--on {
+  background: var(--kp-pending-wash);
+  color: var(--kp-pending);
+}
+
+.editor-home__budget {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-block: 16px 0;
+  padding-block: 12px;
+  padding-inline: 16px;
+  border-radius: var(--kp-radius);
+  font-size: 17px;
+}
+
+.editor-home__budget--info {
+  background: var(--kp-mist);
+  color: var(--kp-ink-soft);
+}
+
+.editor-home__budget--warn {
+  background: var(--kp-pending-wash);
+  color: var(--kp-pending);
+}
+
+.editor-home__budget svg {
+  flex: none;
+}
+
+@media (min-width: 1024px) {
+  .editor-home__cards {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .editor-home__card {
+    min-block-size: 120px;
+    padding-inline: 20px;
+  }
+
+  .editor-home__label {
+    font-size: 22px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .editor-home__card {
+    transition: none;
+  }
+}

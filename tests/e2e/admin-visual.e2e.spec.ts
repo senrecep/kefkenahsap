@@ -69,13 +69,13 @@ test.describe('admin visual: tap areas grow invisibly', () => {
   for (const width of [390, 1440])
     for (const theme of ['light', 'dark'] as const)
       test(`${width} ${theme}`, async ({ browser }) => {
-        // No theme cookie: Payload follows prefers-color-scheme ("Otomatik" in the account settings).
+        // `theme` is the device's colour preference; #273 keeps the admin light whatever it is.
         const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: theme })
         try {
           const p = await context.newPage()
           const at = (screen: string) => `[${width} ${theme}] ${screen}`
           await login({ page: p, user })
-          await expect.poll(() => p.evaluate(() => document.documentElement.dataset.theme)).toBe(theme)
+          await expect.poll(() => p.evaluate(() => document.documentElement.dataset.theme)).toBe('light')
           await expectClean(p, at('dashboard'))
           if (width < 769) {
             await p.locator('.app-header__mobile-nav-toggler').click()
@@ -84,10 +84,14 @@ test.describe('admin visual: tap areas grow invisibly', () => {
           }
 
           await p.goto('/admin/galeri')
-          await p.getByLabel('Kategori').selectOption({ label: category })
+          await p.getByRole('combobox', { name: 'Kategori', exact: true }).selectOption({ label: category })
           await expect(p.locator('.galeri__card')).toHaveCount(2)
           await expectClean(p, at('Galeri'))
-          await p.getByRole('button', { name: 'Sırala', exact: true }).click()
+          // #284: the card's "Daha fazla" menu (Payload Popup), then Sırala from it.
+          await p.locator('.galeri__card').first().getByRole('button', { name: 'Daha fazla' }).click()
+          await expect(p.locator('.galeri__menu:visible')).toBeVisible()
+          await expectClean(p, at('Fotoğraflar menu'))
+          await p.locator('.galeri__menu:visible').getByRole('button', { name: 'Sırala' }).click()
           await expect(p.locator('.galeri__row')).toHaveCount(2)
           await expectClean(p, at('Galeri sorting'))
 

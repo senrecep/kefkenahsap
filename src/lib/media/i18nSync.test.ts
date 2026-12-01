@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { backfillSync, changedFields, type I18nSync, planSync, rebasePlan, remainingPending, settleSync, textHash } from './i18nSync'
+import { awaitingLocales, backfillSync, changedFields, type I18nSync, planSync, rebasePlan, remainingPending, settleSync, textHash } from './i18nSync'
 
 // Provenance of a locale field the AI wrote from a given TR text.
 const made = (tr: string, ai: string) => ({ src: textHash(tr), ai: textHash(ai) })
@@ -185,5 +185,44 @@ describe('backfillSync (seeded photos: their non-TR texts came from the seed AI 
     const tr = { alt: 'Çam kamelya' }
     const sync = { ...backfillSync(tr, { en: { alt: 'Pine gazebo' } })!, pending: ['alt' as const] }
     expect(planSync({ tr: { alt: 'Teak kamelya' }, locales: { en: { alt: 'Pine gazebo' } }, sync, force: false }).translate).toEqual({ en: ['alt'] })
+  })
+})
+
+describe('planSync over other fields (#303: documents; every field pending)', () => {
+  const fields = ['title', 'body'] as const
+  const tr = { title: 'Deck bakımı', body: '["Yılda bir"]' }
+
+  it('every field pending: empty or AI-owned changed fields are translated, hand text is kept, unchanged ones skipped', () => {
+    const sync: I18nSync<(typeof fields)[number]> = { prov: { de: { title: made('Deck bakımı', 'Deckpflege'), body: made('["Eski"]', '["Alt"]') } }, pending: [...fields] }
+    const plan = planSync({
+      tr,
+      locales: { en: { title: 'Deck care (by hand)', body: '' }, de: { title: 'Deckpflege', body: '["Alt"]' } },
+      sync,
+      force: false,
+      fields,
+    })
+    expect(plan).toEqual({ translate: { en: ['body'], de: ['body'] }, clear: {}, edited: ['en'] })
+  })
+
+  it('nothing changed since the last run → nothing to do (no model call)', () => {
+    const sync: I18nSync<(typeof fields)[number]> = { prov: { en: { title: made(tr.title, 'Deck care'), body: made(tr.body, '["Once a year"]') } }, pending: [...fields] }
+    const plan = planSync({ tr, locales: { en: { title: 'Deck care', body: '["Once a year"]' } }, sync, force: false, fields })
+    expect(plan).toEqual({ translate: {}, clear: {}, edited: [] })
+  })
+})
+
+describe('awaitingLocales (#303 "Çevirisi bekleyenler")', () => {
+  const sync: I18nSync<'title' | 'body'> = { prov: { en: { title: made('Deck', 'Deck care') }, de: { body: made('x', 'y') } } }
+
+  it('a locale the AI wrote whose draft text is not the published text waits for the admin', () => {
+    const draft = { en: { title: 'Deck care', body: '' }, de: { title: '', body: 'y' } }
+    const published = { en: { title: '', body: '' }, de: { title: '', body: 'y' } }
+    expect(awaitingLocales(sync, draft, published)).toEqual(['en'])
+  })
+
+  it('published as it is (or edited by hand and published) → not waiting; no AI provenance → never listed', () => {
+    const same = { en: { title: 'Deck care (fixed)' }, de: { body: 'y' }, ru: { title: 'Unpublished hand draft' } }
+    expect(awaitingLocales(sync, same, { en: { title: 'Deck care (fixed)' }, de: { body: 'y' }, ru: {} })).toEqual([])
+    expect(awaitingLocales(null, same, {})).toEqual([])
   })
 })
