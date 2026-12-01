@@ -96,7 +96,7 @@ describe('translateMedia (#203)', () => {
     expect((await read(id, 'en')).alt).toBe('[EN] Havuz kenarında teak deck')
     expect(((await read(id, 'tr')).i18nSync as I18nSync).stale).toEqual({ de: 'edited' })
 
-    const r = await syncMediaLocales({ payload, req: await createLocalReq({}, payload), id, force: true })
+    const r = await syncMediaLocales({ payload, req: await createLocalReq({}, payload), id, force: true, source: 'button' })
     expect(r.ok).toBe(true)
     const de = await read(id, 'de')
     expect(de.alt).toBe('[DE] Havuz kenarında teak deck')

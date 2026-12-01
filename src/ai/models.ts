@@ -13,6 +13,25 @@ export const DEFAULT_CHAINS: Record<AiTask, string[]> = {
   draftProjectStory: ['anthropic/claude-sonnet-5.5', 'google/gemini-3.8-flash'],
 }
 
+/**
+ * Output cap per call (#267). A cap that cuts the JSON off is a billed schema failure, so these are generous: translate
+ * fits the longest allowed source (20k chars) into every other locale; reasoning models count thinking tokens here too.
+ */
+export const MAX_OUTPUT_TOKENS: Record<AiTask, number> = {
+  tagImage: 8000,
+  translate: 32000,
+  draftGuide: 16000,
+  draftProjectStory: 8000,
+}
+
+/**
+ * Output cap for a translation of `sourceChars` into `locales` languages (~4 chars/token, ×1.5, + 2000 for JSON and
+ * slack), at most MAX_OUTPUT_TOKENS.translate. OpenRouter checks the balance against max_tokens × the completion price
+ * before it runs a call and answers 402 when short, so a photo's alt/caption must not reserve the full translate cap.
+ */
+export const translateOutputCap = (sourceChars: number, locales: number) =>
+  Math.min(MAX_OUTPUT_TOKENS.translate, 2000 + Math.ceil((sourceChars / 4) * 1.5 * locales))
+
 const clean = (ids: readonly (string | null | undefined)[]) => ids.map((s) => s?.trim() ?? '').filter(Boolean)
 
 /** Model chain for a task: env (AI_<TASK>_MODELS) > admin settings > defaults. */
