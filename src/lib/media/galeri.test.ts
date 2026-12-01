@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Where } from 'payload'
 
-import { aiReview, aiStalled, fitWithin, localesStatus, mediaBadge, mediaWhere, openingFilter, PAGE_SIZE, editChanges, reorder, stillQueued, tagGroups, trashLabel, whereParams, whereUsedLines } from './galeri'
+import { aiReview, aiStalled, editChanges, FILTER_PARAM, filterFromParam, fitWithin, localesStatus, mediaBadge, mediaWhere, openingFilter, PAGE_SIZE, reorder, stillQueued, tagGroups, trashLabel, whereParams, whereUsedLines } from './galeri'
 import type { TagRef } from './taxonomy'
 
 describe('fitWithin (client downscale to a 2560px long edge, PLAN §4)', () => {
@@ -400,5 +400,22 @@ describe('editChanges (#289: the edit panel saves only what the editor changed)'
 
   it('a cleared value is sent', () => {
     expect(editChanges(before, { ...before, category: null })).toEqual({ category: null })
+  })
+})
+
+describe('filterFromParam (#291: ?durum= deep link into Fotoğraflar)', () => {
+  it('reads the Turkish pill names', () => {
+    expect(['tumu', 'onay-bekleyen', 'sitede', 'gizli', 'kategorisiz', 'cop'].map(filterFromParam)).toEqual(['all', 'pending', 'approved', 'hidden', 'uncategorized', 'trash'])
+  })
+
+  it('ignores anything else, including the internal names and repeated params', () => {
+    expect(filterFromParam('pending')).toBeUndefined()
+    expect(filterFromParam('__proto__')).toBeUndefined()
+    expect(filterFromParam(undefined)).toBeUndefined()
+    expect(filterFromParam(['sitede', 'gizli'])).toBeUndefined()
+  })
+
+  it('names each filter back with its param', () => {
+    expect(FILTER_PARAM.pending).toBe('onay-bekleyen')
   })
 })

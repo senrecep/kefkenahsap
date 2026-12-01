@@ -7,7 +7,7 @@ export type ShellTab = { key: TabKey; label: string; href: string | null; items:
 export type AdminViews = Record<string, { path?: string } | undefined>
 
 /** The route of the first registered view among `keys`, under the admin route. */
-const viewHref = (views: AdminViews, keys: string[], admin: string) => {
+export const viewHref = (views: AdminViews, keys: string[], admin: string) => {
   const path = keys.map((k) => views[k]?.path).find(Boolean)
   return path ? `${admin}${path}` : undefined
 }

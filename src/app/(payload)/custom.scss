@@ -503,51 +503,6 @@ a.pill {
   block-size: 24px;
 }
 
-/* Dashboard: the everyday job first (EditorHome, admin.components.beforeDashboard). */
-.editor-home {
-  display: grid;
-  gap: 4px;
-  margin-block: 24px 32px;
-  padding-block: 20px;
-  padding-inline: 24px;
-  border-radius: 8px;
-  background: #0b7a3e; /* site action green: white text 5.4:1 */
-  color: #fff;
-  text-decoration: none;
-  transition: background-color 150ms ease-out;
-}
-
-.editor-home:hover {
-  background: #075c2e;
-}
-
-.editor-home:focus-visible {
-  outline: 3px solid #0b7a3e;
-  outline-offset: 3px;
-}
-
-.editor-home__title {
-  font-size: 28px;
-  font-weight: 700;
-  line-height: 1.2;
-}
-
-.editor-home__text {
-  font-size: 18px;
-}
-
-.editor-home__count {
-  justify-self: start;
-  margin-block-start: 8px;
-  padding-block: 4px;
-  padding-inline: 12px;
-  border-radius: 999px;
-  background: #fff;
-  color: #075c2e;
-  font-size: 16px;
-  font-weight: 700;
-}
-
 /* #158: edit forms. Short tab labels ("SEO", "Metin") get a 48px box; the live preview eye a 48px tap area. */
 .tabs-field__tab-button {
   min-inline-size: 48px;
