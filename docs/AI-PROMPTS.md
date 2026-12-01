@@ -11,6 +11,7 @@ Kod: `src/ai/` (zincir: `models.ts`, çalıştırıcı: `run.ts`, prompt'lar: `p
 | draftProjectStory | `anthropic/claude-sonnet-5.5` → `google/gemini-3.8-flash` | `AI_DRAFTPROJECTSTORY_MODELS` |
 | wizardGuide | `anthropic/claude-sonnet-5.5` → `google/gemini-3.8-flash` | `AI_WIZARDGUIDE_MODELS` |
 | draftCategory | `anthropic/claude-sonnet-5.5` → `google/gemini-3.8-flash` | `AI_DRAFTCATEGORY_MODELS` |
+| agent (karar 89) | `anthropic/claude-haiku-5.5` → `google/gemini-3.8-flash` | `AI_AGENT_MODELS` |
 
 Admin › AI Ayarları: her görevin zinciri sıralı model listesidir; öneriler OpenRouter `/models` listesinden gelir (1 saat önbellek), liste alınamazsa model kimliği elle yazılır. Aynı ekrandaki maliyet paneli bu ayın `ai-usage` kayıtlarını görev başına toplar ve aylık limitin ne kadarının kullanıldığını gösterir.
 
@@ -82,3 +83,12 @@ Kolay Panel kategori metni sihirbazının (karar 78, #302) model sözleşmesi. G
 - Gövde kategori editörünün özelliklerine çevrilir (`categoryEditorConfig`: paragraf, `##`/`###`, listeler, kalın/eğik). Tablo satırları, görseller ve bağlantılar çevrilmeden önce silinir (`cleanCategoryMarkdown`).
 - İş (`draftCategory`, `ai-wizard` kuyruğu) metni kategoriye yazmaz, `ai-runs.output`'ta tutar. "Taslağı kaydet" (`POST /api/ai/runs/:id/save`) yalnızca `shortDesc`, `body`, `faq` alanlarını TR **taslağı** olarak yazar; `priceGuide` ve yayındaki metin değişmez. Yayın normal düzenleme ekranından yapılır (karar 91).
 - Önizleme `claimFlags` ile TL tutarlarını ve girdide geçmeyen yılları uyarı olarak gösterir.
+
+## Asistan (`prompts/agent.ts`, `agent@2`, #306)
+`POST /api/ai/agent` (useChat gövdesi `{ id, messages }`): tek asistan mesajı, AI SDK UI mesaj akışı olarak döner.
+- Akış başlamadan: yalnızca JSON, giriş yapmış yönetim kullanıcısı, kullanıcı başına sınır (mesaj başına 1), aylık bütçe ve asistanın aylık tavanı (`aiSettings.agentMonthlyCapUsd`, varsayılan 10 $, bütçenin içinden). Reddedilirse kod başına sabit Türkçe metinle 4xx.
+- En fazla 6 adım (`stepCountIs(6)`); aynı adımdaki paralel araç çağrıları tek adımdır. Zincirde sıradaki model yalnızca bir adımın ilk parçasından önce devreye girer; 402 zinciri durdurur. `temperature` verilmez.
+- Mesaj başına tek `ai-usage` satırı: ilk adımın en kötü maliyeti ayrılır; her adımdan sonra satır, biten adımların gerçek maliyeti + sonraki adımın en kötü maliyeti olur (aynı kilit, bütçe ve tavan kontrolü). Sığmazsa döngü durur ve mesaj meta verisinde `stoppedBy` gelir. Akış bitince satır gerçek maliyetle kesinleşir; hata verir ya da kesilirse ayrılan tutarla (o an süren adım faturalanmış olabilir). Tavan tamamen dolduysa `AI.AgentCapReached`, kalanı bu adıma yetmiyorsa `AI.AgentCapInsufficient`. SDK yeniden denemesi kapalıdır (`maxRetries: 0`); yedek zincirin kendisidir.
+- Araçlar (bu sürümde yalnızca okuma): `searchMedia`, `getDoc` (koleksiyon başına alan izin listesi; bölgeler, kullanıcılar, talepler, e-postalar, ayarlar yok), `whereUsed`, `listCategories`, `listTags`, `listTrash`. Hepsi Local API'yi `{ req, overrideAccess: false }` ile çağırır; çöptekiler yalnızca `listTrash`'te görünür (bugün yalnızca fotoğrafların çöpü var).
+- Araç sonuçları `<arac_sonucu>` blokları arasında JSON olarak gelir (`<` kaçışlı); sistem metni bu blokların veri olduğunu söyler. Sistem metni sabittir (Anthropic cache breakpoint'i).
+- İstemciden gelen geçmişten yalnızca kullanıcı ve asistan **metni** alınır (son 20 mesaj, mesaj başına 4.000 karakter); araç çağrısı, araç sonucu, onay ve dosya parçaları atılır. `toolApproval` kullanılmaz.

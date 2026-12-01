@@ -2,7 +2,7 @@ import type { PostgresAdapter } from '@payloadcms/db-postgres'
 import { sql } from '@payloadcms/db-postgres'
 import type { Payload, PayloadRequest } from 'payload'
 import { Err, ErrorMetadata } from 'tsentials/errors'
-import { Result } from 'tsentials/result'
+import { Result, type VoidResult } from 'tsentials/result'
 import { type DateTimeProvider, SystemDateTimeProvider } from 'tsentials/time'
 import type { z } from 'zod'
 
@@ -62,6 +62,52 @@ export async function monthSpentUsd(payload: Payload, clock: DateTimeProvider): 
   return Number((res.rows[0] as { spent: string | number }).spent)
 }
 
+type Limits = {
+  budgetUsd: number | null | undefined
+  /** A monthly cap for this row's `source` inside the budget (only the agent has one, decision 89); null = no cap. */
+  capUsd?: number | null
+  clock: DateTimeProvider
+}
+
+/**
+ * Run under the 'ai-budget' advisory lock: this month's spend (without row `excludeId`) plus `totalUsd` fits the budget
+ * and, when `capUsd` is given, the spend of rows from the same source fits the cap.
+ */
+async function checkLimits(tx: Executor, a: Limits & { source: AiSource; totalUsd: number; excludeId?: number }): Promise<VoidResult> {
+  const res = await tx.execute(sql`
+    SELECT COALESCE(SUM("cost_usd"), 0) AS "spent", COALESCE(SUM("cost_usd") FILTER (WHERE "source" = ${a.source}), 0) AS "source_spent"
+    FROM "ai_usage" WHERE "created_at" >= ${monthStart(a.clock).toISOString()} AND "id" <> ${a.excludeId ?? 0}`)
+  const row = res.rows[0] as { spent: string | number; source_spent: string | number }
+  const fits = checkBudget(Number(row.spent), a.budgetUsd, a.totalUsd)
+  if (Result.isFailure(fits) || a.capUsd === undefined) return fits
+  const cap = checkBudget(Number(row.source_spent), a.capUsd, a.totalUsd)
+  if (!Result.isFailure(cap)) return cap
+  // A used-up cap and a cap whose rest is too small for this step tell the user different things.
+  const code = cap.errors[0]!.code === 'AI.BudgetExceeded' ? 'AI.AgentCapReached' : 'AI.AgentCapInsufficient'
+  return Result.failure(Err.forbidden(code, cap.errors[0]!.description))
+}
+
+/**
+ * #306: one agent message keeps one ai_usage row (the rate limit counts rows, decision 91: one per message). Before each
+ * further step the row is set to the real cost of the finished steps plus the next step's worst case, under the same
+ * lock and limits as reserveBudget (the rate limit is not checked again: the message was already counted).
+ */
+export async function extendReservation(payload: Payload, a: Limits & { id: number; source: AiSource; totalUsd: number }): Promise<VoidResult> {
+  const now = a.clock.utcNow().toISOString()
+  const run = await Result.tryAsync(
+    () =>
+      db(payload).transaction(async (tx) => {
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('ai-budget'))`)
+        const fits = await checkLimits(tx, { ...a, excludeId: a.id })
+        if (Result.isFailure(fits)) return fits
+        await tx.execute(sql`UPDATE "ai_usage" SET "cost_usd" = ${a.totalUsd}, "state" = 'reserved', "updated_at" = ${now} WHERE "id" = ${a.id}`)
+        return Result.ok()
+      }),
+    (e) => Err.unexpected('AI.ReserveFailed', String((e as Error)?.message ?? e).slice(0, 300)),
+  )
+  return run.ok ? run.value : run
+}
+
 /**
  * #268: holds `estimateUsd` of the monthly budget for one call. Its own short transaction on the base connection (never
  * the request's, so it commits on its own): an advisory lock serialises the read of this month's sum and the insert of
@@ -70,7 +116,7 @@ export async function monthSpentUsd(payload: Payload, clock: DateTimeProvider): 
  */
 export async function reserveBudget(
   payload: Payload,
-  a: UsageMeta & { estimateUsd: number; budgetUsd: number | null | undefined; clock: DateTimeProvider },
+  a: UsageMeta & Limits & { estimateUsd: number },
 ): Promise<Result<{ id: number }>> {
   const now = a.clock.utcNow().toISOString()
   const run = await Result.tryAsync(
@@ -82,8 +128,7 @@ export async function reserveBudget(
           const limited = await checkRateLimit(tx, a.userId, a.clock)
           if (Result.isFailure(limited)) return limited
         }
-        const sum = await tx.execute(sql`SELECT COALESCE(SUM("cost_usd"), 0) AS "spent" FROM "ai_usage" WHERE "created_at" >= ${monthStart(a.clock).toISOString()}`)
-        const fits = checkBudget(Number((sum.rows[0] as { spent: string | number }).spent), a.budgetUsd, a.estimateUsd)
+        const fits = await checkLimits(tx, { ...a, totalUsd: a.estimateUsd })
         if (Result.isFailure(fits)) return fits
         const row = await tx.execute(sql`
           INSERT INTO "ai_usage" ("task", "cost_usd", "state", "source", "user_id", "doc_ref", "conversation_id", "created_at", "updated_at")
@@ -183,7 +228,7 @@ export async function notifyBudget(payload: Payload, budgetUsd: number | null | 
 }
 
 /** The alert never fails the AI call that triggered it. */
-async function alertSafely(payload: Payload, budgetUsd: number | null | undefined, clock: DateTimeProvider, refused = false) {
+export async function alertSafely(payload: Payload, budgetUsd: number | null | undefined, clock: DateTimeProvider, refused = false) {
   const r = await Result.tryAsync(() => notifyBudget(payload, budgetUsd, clock, refused))
   if (!r.ok) payload.logger.error({ err: r.errors[0]?.description }, 'ai budget alert check failed')
 }

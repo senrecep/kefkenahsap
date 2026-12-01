@@ -29,6 +29,9 @@ export const AiSettings: GlobalConfig = {
     chain('wizardGuide', 'Rehber sihirbazı modelleri'),
     chain('draftProject', 'Fotoğraflardan proje modelleri'),
     chain('draftCategory', 'Kategori metni modelleri'),
+    chain('agent', 'Asistan modelleri'),
+    // Decision 89: the agent's own monthly cap, counted inside the monthly budget above.
+    { name: 'agentMonthlyCapUsd', type: 'number', defaultValue: 10, min: 0, label: 'Asistanın aylık tavanı (USD); aylık bütçenin içinden, dolunca asistan durur' },
     {
       name: 'glossary',
       type: 'array',
