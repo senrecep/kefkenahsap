@@ -3,6 +3,7 @@ import { addDataAndFileToRequest, commitTransaction, initTransaction, killTransa
 import { roleOf } from '@/access'
 import { isJsonRequest } from '@/ai/guard'
 import { findSimilarTag, parseNewTag, tagSaveFailure } from '@/lib/media/tagCreate'
+import { slugify } from '@/lib/slug'
 import type { TagRef } from '@/lib/media/taxonomy'
 
 const fail = (status: number, code: string, message: string) => Response.json({ code, message }, { status })
@@ -39,8 +40,12 @@ export const tagQuickEndpoint: Endpoint = {
       }
       if (!tag) {
         const doc = await payload.create({ collection: 'tags', locale: 'tr', data: { name, axis }, depth: 0, overrideAccess: false, req })
-        for (const [locale, value] of Object.entries(names))
-          await payload.update({ collection: 'tags', id: doc.id, locale: locale as never, data: { name: value }, depth: 0, overrideAccess: false, req })
+        for (const [locale, value] of Object.entries(names)) {
+          // The slug is passed explicitly: #293's slugFrom would give a generated slug a silent -2, but a name another tag
+          // already has in this language must be refused (unique index → Tag.Clash), not become a second tag of that name.
+          const slug = slugify(value, undefined, locale)
+          await payload.update({ collection: 'tags', id: doc.id, locale: locale as never, data: { name: value, ...(slug.ok ? { slug: slug.value } : {}) }, depth: 0, overrideAccess: false, req })
+        }
         tag = { id: doc.id, axis: doc.axis, slug: doc.slug ?? '', name: doc.name }
       }
       const current = (media?.tags ?? []).map((t) => (typeof t === 'number' ? t : t.id))
