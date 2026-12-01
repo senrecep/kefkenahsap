@@ -1,6 +1,8 @@
 import type { SerializedEditorState } from '@payloadcms/richtext-lexical/lexical'
-import { RichText, type JSXConvertersFunction } from '@payloadcms/richtext-lexical/react'
+import { RichText } from '@payloadcms/richtext-lexical/react'
 import type { ReactNode } from 'react'
+
+import { siteConverters } from '@/components/richtext/converters'
 
 import { latinRun } from '@/lib/guides/bidi'
 import { isGuideLink } from '@/lib/guides/links'
@@ -40,8 +42,10 @@ export function GuideBody({
   publishedHrefs,
   woodSamples,
   rtl = false,
+  locale,
 }: {
   data: SerializedEditorState
+  locale: string
   idOf: (node: unknown) => string | undefined
   tableLabel: string
   publishedHrefs: ReadonlySet<string>
@@ -49,7 +53,8 @@ export function GuideBody({
   woodSamples?: ReactNode
   rtl?: boolean
 }) {
-  const converters: JSXConvertersFunction = ({ defaultConverters }) => ({
+  // On top of the shared site converters (approved, live photos only; dead internal links as text, #276).
+  const converters = siteConverters(locale, ({ defaultConverters }) => ({
     ...defaultConverters,
     blocks: { woodSamples: () => woodSamples ?? null },
     text: (args) => {
@@ -108,7 +113,7 @@ export function GuideBody({
         </div>
       )
     },
-  })
+  }))
   return (
     <div className={prose}>
       <RichText data={data} converters={converters} disableContainer />

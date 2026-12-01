@@ -2,7 +2,7 @@ import { addDataAndFileToRequest, type Endpoint } from 'payload'
 import { Err } from 'tsentials/errors'
 import { SystemDateTimeProvider } from 'tsentials/time'
 
-import { aiErrorResponse, aiGate, aiLimiter, isJsonRequest, positiveId } from '@/ai/guard'
+import { aiErrorResponse, aiGate, isJsonRequest, positiveId } from '@/ai/guard'
 import { isDraftable, parseNotes } from '@/ai/draft/draft'
 import { draftDocument } from '@/ai/draft/run'
 import { aiAvailable } from '@/ai/models'
@@ -10,11 +10,8 @@ import { retryTagImage } from '@/ai/tagMedia'
 import { syncMediaLocales } from '@/ai/translate/media'
 import { translateDocument } from '@/ai/translate/run'
 import { isTranslatable } from '@/ai/translate/segments'
-
-const translateLimiter = aiLimiter()
-const draftLimiter = aiLimiter()
-const mediaLimiter = aiLimiter()
-const tagLimiter = aiLimiter()
+import { suggestTagNames } from '@/ai/translate/tagNames'
+import { parseNewTag } from '@/lib/media/tagCreate'
 
 /** POST /api/ai/translate { collection, id }: the "AI ile çevir" button. */
 export const aiTranslateEndpoint: Endpoint = {
@@ -23,7 +20,7 @@ export const aiTranslateEndpoint: Endpoint = {
   handler: async (req) => {
     const log = (o: { code: string; detail: string }) => req.payload.logger.warn({ ...o, msg: 'ai translate refused/failed' })
     if (!isJsonRequest(req.headers)) return aiErrorResponse(Err.validation('AI.BadContentType', 'non-JSON body'), log)
-    const gate = await aiGate(req.payload, req, translateLimiter)
+    const gate = await aiGate(req.payload, req)
     if (!gate.ok) return aiErrorResponse(gate.errors[0]!, log)
     await addDataAndFileToRequest(req)
     const { collection, id: rawId } = (req.data ?? {}) as { collection?: unknown; id?: unknown }
@@ -51,7 +48,7 @@ export const aiTranslateMediaEndpoint: Endpoint = {
   handler: async (req) => {
     const log = (o: { code: string; detail: string }) => req.payload.logger.warn({ ...o, msg: 'ai translate-media refused/failed' })
     if (!isJsonRequest(req.headers)) return aiErrorResponse(Err.validation('AI.BadContentType', 'non-JSON body'), log)
-    const gate = await aiGate(req.payload, req, mediaLimiter)
+    const gate = await aiGate(req.payload, req)
     if (!gate.ok) return aiErrorResponse(gate.errors[0]!, log)
     await addDataAndFileToRequest(req)
     const id = positiveId((req.data as { id?: unknown } | undefined)?.id)
@@ -73,7 +70,7 @@ export const aiTagMediaEndpoint: Endpoint = {
   handler: async (req) => {
     const log = (o: { code: string; detail: string }) => req.payload.logger.warn({ ...o, msg: 'ai tag-media refused/failed' })
     if (!isJsonRequest(req.headers)) return aiErrorResponse(Err.validation('AI.BadContentType', 'non-JSON body'), log)
-    const gate = await aiGate(req.payload, req, tagLimiter)
+    const gate = await aiGate(req.payload, req)
     if (!gate.ok) return aiErrorResponse(gate.errors[0]!, log)
     await addDataAndFileToRequest(req)
     const id = positiveId((req.data as { id?: unknown } | undefined)?.id)
@@ -85,6 +82,27 @@ export const aiTagMediaEndpoint: Endpoint = {
       req.payload.logger.error({ err: e, msg: 'ai tag-media failed' })
       return aiErrorResponse(Err.unexpected('AI.QueueFailed', 'queue failed (see error log)'))
     }
+  },
+}
+
+/**
+ * POST /api/ai/tag-names { name } (#300, decision 91): the new-tag card's "Diğer dilleri öner". Returns the suggested
+ * names only; the tag is written by POST /api/tags/quick when the user presses "Oluştur".
+ */
+export const aiTagNamesEndpoint: Endpoint = {
+  path: '/ai/tag-names',
+  method: 'post',
+  handler: async (req) => {
+    const log = (o: { code: string; detail: string }) => req.payload.logger.warn({ ...o, msg: 'ai tag-names refused/failed' })
+    if (!isJsonRequest(req.headers)) return aiErrorResponse(Err.validation('AI.BadContentType', 'non-JSON body'), log)
+    const gate = await aiGate(req.payload, req)
+    if (!gate.ok) return aiErrorResponse(gate.errors[0]!, log)
+    await addDataAndFileToRequest(req)
+    // Same name rules as the creation itself; the axis is not needed to translate a name.
+    const parsed = parseNewTag({ name: (req.data as { name?: unknown } | undefined)?.name, axis: 'type' })
+    if (!parsed.ok) return aiErrorResponse(parsed.errors[0]!, log)
+    const r = await suggestTagNames({ payload: req.payload, req, name: parsed.value.name, ...gate.value })
+    return r.ok ? Response.json(r.value) : aiErrorResponse(r.errors[0]!, log)
   },
 }
 
@@ -100,7 +118,7 @@ export const aiDraftEndpoint: Endpoint = {
   handler: async (req) => {
     const log = (o: { code: string; detail: string }) => req.payload.logger.warn({ ...o, msg: 'ai draft refused/failed' })
     if (!isJsonRequest(req.headers)) return aiErrorResponse(Err.validation('AI.BadContentType', 'non-JSON body'), log)
-    const gate = await aiGate(req.payload, req, draftLimiter)
+    const gate = await aiGate(req.payload, req)
     if (!gate.ok) return aiErrorResponse(gate.errors[0]!, log)
     await addDataAndFileToRequest(req)
     const { collection, id: rawId, notes, mediaIds } = (req.data ?? {}) as { collection?: unknown; id?: unknown; notes?: unknown; mediaIds?: unknown }

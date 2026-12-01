@@ -1,0 +1,121 @@
+/* #301: Fotoğraflardan proje, on top of the guide wizard's frame (wizard.css): question cards, künye rows, the photo
+   order list (↑/↓, no drag) and the preview's künye. */
+
+/* The tag choices and NewTagCard (#300) come from galeri.css, whose sizes and colours hang on .galeri's properties. */
+.pwiz {
+  --galeri-tap: 48px;
+  --galeri-action: var(--kp-action);
+  --galeri-action-deep: var(--kp-action-deep);
+}
+
+/* Fieldsets and grid items default to their min-content width; a long tag name in a select must not widen the page. */
+.pwiz > *,
+.pwiz fieldset,
+.pwiz__fact > * {
+  min-inline-size: 0;
+}
+
+.pwiz select.wizard__input {
+  max-inline-size: 100%;
+}
+.pwiz__ask,
+.pwiz__fact {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-block: 16px;
+  padding-inline: 0;
+  border: 0;
+  border-block-start: 1px solid var(--kp-line);
+}
+
+.pwiz__ask > legend {
+  float: inline-start;
+  inline-size: 100%;
+  padding: 0;
+}
+
+.pwiz__fact .wizard__help {
+  margin: 0;
+}
+
+.pwiz__unit {
+  flex: 0 0 auto;
+  inline-size: 8.5em;
+}
+
+.pwiz__photos {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pwiz__photo {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  padding: 8px;
+  border: 1px solid var(--kp-line);
+  border-radius: var(--kp-radius);
+  background: var(--kp-white);
+}
+
+.pwiz__photo[data-out] img {
+  opacity: 0.4;
+}
+
+.pwiz__photo img {
+  display: block;
+  inline-size: 96px;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: var(--kp-radius);
+  background: var(--kp-mist);
+}
+
+.pwiz__photo-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.pwiz__move {
+  display: flex;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+
+.pwiz__move .wizard__btn {
+  flex: none;
+  inline-size: 56px;
+  padding-inline: 0;
+}
+
+.pwiz__facts {
+  display: grid;
+  gap: 8px;
+  margin-block: 20px;
+  padding: 16px;
+  border: 1px solid var(--kp-line);
+  border-radius: var(--kp-radius);
+}
+
+.pwiz__facts div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.pwiz__facts dt {
+  min-inline-size: 7em;
+  color: var(--kp-ink-soft);
+}
+
+.pwiz__facts dd {
+  margin: 0;
+  font-weight: 600;
+}

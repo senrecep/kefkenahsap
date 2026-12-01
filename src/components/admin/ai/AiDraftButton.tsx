@@ -3,7 +3,7 @@
 import { useDocumentInfo, useFormFields, useFormModified } from '@payloadcms/ui'
 import { useEffect, useId, useState } from 'react'
 
-import { MAX_NOTES_CHARS } from '@/ai/draft/draft'
+import { DRAFT_BODY, hasText, isDraftable, MAX_NOTES_CHARS } from '@/ai/draft/draft'
 import './ai.css'
 
 type State = { kind: 'idle' } | { kind: 'busy' } | { kind: 'done' } | { kind: 'error'; message: string }
@@ -14,10 +14,14 @@ const idsOf = (v: unknown): number[] =>
     .map((x) => (typeof x === 'object' && x ? (x as { id?: number }).id : x))
     .filter((x): x is number => typeof x === 'number')
 
-/** "AI ile taslak": the editor's notes (+ captions of chosen photos) → a draft of the empty body/story. Never publishes. */
+/**
+ * "AI ile taslak" / "AI ile yeniden yaz": the editor's notes (+ captions of chosen photos) → a draft of the body/story.
+ * A filled one is rewritten as a draft version (decision 81); never publishes.
+ */
 export function AiDraftButton() {
   const { id, collectionSlug } = useDocumentInfo()
   const modified = useFormModified()
+  const filled = useFormFields(([fields]) => (collectionSlug && isDraftable(collectionSlug) ? hasText(fields[DRAFT_BODY[collectionSlug]]?.value) : false))
   const galleryIds = useFormFields(([fields]) => idsOf(fields.gallery?.value).concat(idsOf(fields.cover?.value)).join(','))
   const [notes, setNotes] = useState('')
   const [photos, setPhotos] = useState<Photo[]>([])
@@ -58,10 +62,11 @@ export function AiDraftButton() {
 
   const blocked = !id ? 'Önce başlığı yazıp kaydedin.' : modified ? 'Kaydedilmemiş değişiklikler var; önce kaydedin.' : null
   const what = collectionSlug === 'projects' ? 'hikayeyi' : 'yazıyı'
+  const action = filled ? 'AI ile yeniden yaz' : 'AI ile taslak'
   return (
     <div className="ai-action">
       <label className="ai-action__label" htmlFor={notesId}>
-        AI ile taslak: notlar
+        {action}: notlar
       </label>
       <textarea
         id={notesId}
@@ -92,10 +97,13 @@ export function AiDraftButton() {
         </fieldset>
       )}
       <button type="button" className="ai-btn" onClick={draft} aria-describedby={`${notesId}-hint`} disabled={Boolean(blocked) || !notes.trim() || state.kind === 'busy' || state.kind === 'done'}>
-        {state.kind === 'busy' ? 'Yazılıyor…' : 'AI ile taslak'}
+        {state.kind === 'busy' ? 'Yazılıyor…' : action}
       </button>
       <p className="ai-action__hint" id={`${notesId}-hint`}>
-        {blocked ?? `Yalnızca notlarınızdaki ve Site Bilgileri'ndeki bilgilerle boş ${what} taslak olarak yazar. Yayınlamaz.`}
+        {blocked ??
+          (filled
+            ? `Yalnızca notlarınızdaki ve Site Bilgileri'ndeki bilgilerle ${what} baştan taslak olarak yazar. Sitedeki metin değişmez; eski metne Sürümler'den dönebilirsiniz.`
+            : `Yalnızca notlarınızdaki ve Site Bilgileri'ndeki bilgilerle boş ${what} taslak olarak yazar. Yayınlamaz.`)}
       </p>
       <p className="ai-action__status" aria-live="polite">
         {state.kind === 'busy' && 'Taslak hazırlanıyor, bu bir dakika kadar sürebilir.'}
