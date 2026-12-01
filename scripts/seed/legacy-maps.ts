@@ -25,7 +25,10 @@ const live = new Map<string, LiveMedia>()
 for (const [seedKey, d] of await mediaBySeedKey(payload, { filename: true, seoFilename: true, status: true }))
   if (d.status === 'approved' && d.filename && d.seoFilename) live.set(seedKey, { filename: d.filename, seoFilename: d.seoFilename })
 
-const { maps: out, unresolved } = retargetLegacyMaps(maps, live, loadPlan())
+const { maps: out, unresolved: missing } = retargetLegacyMaps(maps, live, loadPlan())
+// #279: a trashed or deleted photo has a tombstone; its entries stay as they are (the proxy redirects them by seedKey).
+const tombstoned = new Set((await payload.find({ collection: 'legacy-tombstones', pagination: false, depth: 0, select: { seedKey: true } })).docs.map((d) => d.seedKey))
+const unresolved = missing.filter((k) => !tombstoned.has(k))
 if (unresolved.length) {
   console.error(`no approved photo for ${unresolved.length} seedKey(s): ${unresolved.join(' · ')}`)
   process.exit(1)

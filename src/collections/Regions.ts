@@ -1,7 +1,11 @@
 import type { CollectionConfig } from 'payload'
 
-import { hiddenFromEditor, isStaff, publishedOrStaff } from '@/access'
-import { slugFrom, validSlug } from '@/hooks/slug'
+import { hiddenFromEditor, isAdmin, isStaff, publishedOrStaff, staffUpdatesUntrashed } from '@/access'
+import { editorPublishesDefaultLocaleOnly } from '@/access/publish'
+import { notifyOnPublish, rememberLiveLocales } from '@/hooks/publishNotify'
+import { slugFrom, trashedSlugGuard, validSlug } from '@/hooks/slug'
+import { adminRestoresOnly, serverTrashTime } from '@/hooks/trash'
+import { trashEndpoints } from '@/endpoints/trash'
 import { revalidateAfterChange, revalidateAfterDelete } from '@/hooks/revalidate'
 
 /**
@@ -11,6 +15,8 @@ import { revalidateAfterChange, revalidateAfterDelete } from '@/hooks/revalidate
  */
 export const Regions: CollectionConfig = {
   slug: 'regions',
+  // #282: delete = to the trash for 7 days (decision 69); the purgeTrash job (#280) deletes for good.
+  trash: true,
   labels: { singular: 'Bölge', plural: 'Bölgeler' },
   admin: {
     hidden: hiddenFromEditor,
@@ -18,6 +24,8 @@ export const Regions: CollectionConfig = {
     defaultColumns: ['name', 'updatedAt', '_status'],
     group: 'İçerik',
     hideAPIURL: true,
+    // #265: the editor gets a Turkish-only publish button (no "Tüm dilleri yayınla"); the admin keeps Payload's.
+    components: { edit: { PublishButton: '/components/admin/PublishAllButton#LocalePublishButton' }, beforeList: ['/components/admin/EditorTrashRedirect#EditorTrashRedirect'] },
     description: 'En az 3 yayında proje ve 250 kelimelik kendi metni olan bölge arama motorlarına açılır; diğerleri gizli (noindex) kalır.',
     livePreview: {
       url: ({ data, locale }) => {
@@ -26,8 +34,10 @@ export const Regions: CollectionConfig = {
       },
     },
   },
-  hooks: { afterChange: [revalidateAfterChange('regions')], afterDelete: [revalidateAfterDelete('regions')] },
-  access: { read: publishedOrStaff, create: isStaff, update: isStaff, delete: isStaff },
+  endpoints: trashEndpoints({ collection: 'regions', label: 'Bölge' }),
+  hooks: { beforeOperation: [editorPublishesDefaultLocaleOnly], beforeChange: [adminRestoresOnly, serverTrashTime, trashedSlugGuard, rememberLiveLocales], afterChange: [revalidateAfterChange('regions'), notifyOnPublish], afterDelete: [revalidateAfterDelete('regions')] },
+  // Drafts: Payload's Delete/Restore stay with the admin (decision 93); staff trash through POST /api/regions/:id/trash (decision 92).
+  access: { read: publishedOrStaff, create: isStaff, update: staffUpdatesUntrashed, delete: isAdmin },
   versions: { drafts: true },
   fields: [
     { name: 'name', type: 'text', localized: true, required: true, label: 'Bölge adı' },

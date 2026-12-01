@@ -35,7 +35,7 @@ afterAll(async () => {
 })
 
 describe('tagImage job', () => {
-  // Flake in PR #191's CI: the every-minute autoRun cron ran inside this process too. When a tick landed between a
+  // Flake in PR #191's CI: the then every-minute autoRun cron (now the 10 s kick, #272) ran inside this process too. When a tick landed between a
   // test's queue() and run(), the cron took the job, run() found nothing and returned, and the assertion read the photo
   // before the cron's run had written it. Tests run the queue themselves only.
   it('the autoRun cron never runs jobs under test', async () => {
@@ -230,7 +230,7 @@ describe('tagImage job', () => {
       }
       expect(tr.aiSuggestion ?? null).toBeNull()
       expect((tr.aiFailure as { code: string; at: string }).code).toBe('Media.StorageReadFailed')
-      expect(mediaBadge(tr, NOW, true).label).toBe('AI önerisi alınamadı')
+      expect(mediaBadge(tr, NOW, true).label).toBe('Hazırlanamadı')
       const usage = await payload.find({ collection: 'ai-usage', where: { docRef: { equals: `media:${m.id}` } } })
       expect(usage.totalDocs).toBe(0)
     })
@@ -246,7 +246,7 @@ describe('tagImage job', () => {
         delete fakeHooks.beforeAnswer
       }
       expect((tr.aiFailure as { code: string }).code).toBeTruthy()
-      expect(mediaBadge(tr, NOW, true).label).toBe('AI önerisi alınamadı')
+      expect(mediaBadge(tr, NOW, true).label).toBe('Hazırlanamadı')
       const usage = await payload.find({ collection: 'ai-usage', where: { docRef: { equals: `media:${m.id}` } } })
       usage.docs.forEach((d) => created.push({ collection: 'ai-usage', id: d.id }))
       expect(usage.docs.map((d) => d.ok)).toEqual([false])
@@ -284,15 +284,28 @@ describe('tagImage job', () => {
       await payload.update({ collection: 'media', id: hidden.id, data: { status: 'hidden' }, context: { skipAi: true } })
       for (const m of [fresh, done, approved]) created.push({ collection: 'media', id: m.id })
       await queueAndRun(done.id)
+      // #287: "fresh" = its upload job is still queued (uploads under test queue nothing themselves); after the run above.
+      const freshJob = await payload.jobs.queue({ task: 'tagImage', input: { mediaId: String(fresh.id) } })
       const before = (await payload.find({ collection: 'ai-usage', where: { docRef: { in: [fresh, done, approved, hidden].map((m) => `media:${m.id}`) } } })).totalDocs
       for (const m of [fresh, done, approved, hidden]) {
         const r = await retry(m.id)
         expect([m.id, !r.ok && r.errors[0]?.code]).toEqual([m.id, 'AI.RetryNotNeeded'])
-        expect(await jobsFor(m.id)).toEqual([])
+        expect((await jobsFor(m.id)).map((j) => j.id)).toEqual(m === fresh ? [freshJob.id] : [])
       }
+      await payload.delete({ collection: 'payload-jobs', id: freshJob.id })
       const after = await payload.find({ collection: 'ai-usage', where: { docRef: { in: [fresh, done, approved, hidden].map((m) => `media:${m.id}`) } } })
       expect(after.totalDocs).toBe(before)
       after.docs.forEach((d) => created.push({ collection: 'ai-usage', id: d.id }))
+    })
+
+    it('#287: a photo with nothing written and no queued job can be retried at once (no 15-minute wait)', async () => {
+      const m = await payload.create({ collection: 'media', data: {}, filePath: IMG })
+      created.push({ collection: 'media', id: m.id })
+      const r = await retry(m.id)
+      expect(r.ok && r.value).toEqual({ queued: true })
+      const jobs = await jobsFor(m.id)
+      expect(jobs).toHaveLength(1)
+      await payload.delete({ collection: 'payload-jobs', id: jobs[0]!.id })
     })
 
     it('retry with AI off is refused; an unknown photo is NotFound', async () => {

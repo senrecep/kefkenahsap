@@ -11,7 +11,8 @@ import { login } from '../helpers/login'
 
 let payload: Payload
 const run = Date.now()
-const user = { email: `indir-${run}@local.test`, password: `indir-${run}`, name: 'E2E İndir', role: 'editor' as const }
+// #289: the media edit view is the admin's only (editors are sent to Fotoğraflar), so the admin runs both screens.
+const user = { email: `indir-${run}@local.test`, password: `indir-${run}`, name: 'E2E İndir', role: 'admin' as const }
 let mediaId: number
 let categoryId: number
 const category = `E2E İndir ${run}`
@@ -42,7 +43,7 @@ async function expectJpegDownload(page: Page, click: () => Promise<void>) {
   expect([meta.format, meta.width, meta.height]).toEqual(['jpeg', 1600, 900])
 }
 
-test('İndir in the media edit view and on the Galeri card downloads the full-size JPEG', async ({ page }) => {
+test('İndir in the media edit view and in the Fotoğraflar card menu downloads the full-size JPEG', async ({ page }) => {
   test.setTimeout(120_000)
   await login({ page, user })
   await page.goto(`/admin/collections/media/${mediaId}`)
@@ -52,9 +53,10 @@ test('İndir in the media edit view and on the Galeri card downloads the full-si
   await expectJpegDownload(page, () => edit.click())
 
   await page.goto('/admin/galeri')
-  await page.getByLabel('Kategori').selectOption({ label: category })
-  const card = page.locator(`.galeri__card[data-id="${mediaId}"]`)
-  const galeri = card.getByRole('link', { name: /^İndir/ })
+  await page.getByRole('combobox', { name: 'Kategori', exact: true }).selectOption({ label: category })
+  // #284: İndir sits in the card's "Daha fazla" menu.
+  await page.locator(`.galeri__card[data-id="${mediaId}"]`).getByRole('button', { name: 'Daha fazla' }).click()
+  const galeri = page.locator('.galeri__menu:visible').getByRole('link', { name: 'İndir' })
   const box = (await galeri.boundingBox())!
   expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(48)
   await expectJpegDownload(page, () => galeri.click())
@@ -70,9 +72,13 @@ test.describe('phone (390×844, touch)', () => {
     await context.addInitScript(() => Object.defineProperty(Navigator.prototype, 'platform', { get: () => 'iPhone' }))
     await login({ page, user })
     await page.goto(`/admin/collections/media/${mediaId}`)
-    await page.getByRole('button', { name: /Önizleme Boyutları/i }).click()
+    // #375: a tap before the edit view hydrates does nothing: retry until the drawer opens (never a second tap once it is open).
     const preview = page.locator('.preview-sizes__preview')
-    await expect(preview).toBeVisible()
+    const open = page.getByRole('button', { name: /Önizleme Boyutları/i })
+    await expect(async () => {
+      if (!(await preview.isVisible())) await open.click({ timeout: 2_000 })
+      await expect(preview).toBeVisible({ timeout: 2_000 })
+    }).toPass({ timeout: 30_000 })
     await expect.poll(() => preview.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBeGreaterThan(0)
 
     // One vertical scroller, the <dialog> itself: its content is taller than the screen; no nested list scroller.
