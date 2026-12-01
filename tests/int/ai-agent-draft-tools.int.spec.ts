@@ -3,9 +3,12 @@
 // they do changes what the public reads; media, tags and references are refused (cards only, #309).
 import { createLocalReq, getPayload, type Payload, type PayloadRequest } from 'payload'
 import sharp from 'sharp'
+import { SystemDateTimeProvider } from 'tsentials/time'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { RESULT_CLOSE, RESULT_OPEN } from '@/ai/agent/result'
+import { AI_MESSAGES } from '@/ai/guard'
+import { reserveBudget } from '@/ai/reserve'
 import { agentTools } from '@/ai/agent/tools'
 import { UpdateFieldsInput } from '@/ai/agent/tools/updateFields'
 import { WIZARD_QUEUE } from '@/ai/wizard/runs'
@@ -19,6 +22,8 @@ let editorReq: PayloadRequest
 let anonReq: PayloadRequest
 let editorId: number
 const photos: Record<'approved' | 'pending', number> = { approved: 0, pending: 0 }
+const extraUsers: number[] = []
+const rateRef = `agent-draft-rate:${stamp}`
 const made: { collection: 'guides' | 'projects' | 'categories' | 'media' | 'tags' | 'references' | 'ai-runs'; id: number }[] = []
 const price = { min: 1500, max: 2500, unit: 'm2', currency: 'TRY' }
 
@@ -71,7 +76,8 @@ afterAll(async () => {
   const runs = made.filter((m) => m.collection === 'ai-runs').map((m) => m.id)
   await payload.delete({ collection: 'ai-usage', where: { docRef: { in: runs.map((id) => `ai-runs:${id}`) } } }).catch(() => {})
   for (const m of [...made].reverse()) await payload.delete({ collection: m.collection, id: m.id, ...(m.collection === 'media' ? { trash: true } : {}) } as never).catch(() => {})
-  await payload.delete({ collection: 'users', id: editorId }).catch(() => {})
+  await payload.delete({ collection: 'ai-usage', where: { docRef: { equals: rateRef } } }).catch(() => {})
+  for (const id of [editorId, ...extraUsers]) await payload.delete({ collection: 'users', id }).catch(() => {})
   await payload.updateGlobal({ slug: 'aiSettings', data: { monthlyBudgetUsd: 10 } })
 })
 
@@ -135,6 +141,17 @@ describe('agent create tools (#308)', () => {
     expect(await call(anonReq, 'createGuideDraft', { topic: 'Deck' })).toEqual({ hata: 'Bu işlem için yönetim paneline giriş yapın.' })
     expect((await payload.count({ collection: 'ai-runs' })).totalDocs).toBe(runs)
   })
+
+  it('a wizard run started by the agent is held to the per-user AI rate limit, like POST /api/ai/runs', async () => {
+    const u = await payload.create({ collection: 'users', data: { email: `agent-draft-rate-${stamp}@test.local`, password: `P-${stamp}-x`, role: 'editor' } as never })
+    extraUsers.push(u.id)
+    const req = await createLocalReq({ user: { ...u, collection: 'users' } as never }, payload)
+    // 10 requests in the window (AI_RATE_LIMIT), e.g. the agent message itself and earlier buttons.
+    for (let i = 0; i < 10; i++) expect((await reserveBudget(payload, { task: 'translate', source: 'button', userId: u.id, docRef: rateRef, estimateUsd: 0.001, budgetUsd: null, clock: SystemDateTimeProvider })).ok).toBe(true)
+    const runs = (await payload.count({ collection: 'ai-runs' })).totalDocs
+    expect(await call(req, 'createGuideDraft', { topic: 'Deck' })).toEqual({ hata: AI_MESSAGES['AI.RateLimited']!.message })
+    expect((await payload.count({ collection: 'ai-runs' })).totalDocs).toBe(runs)
+  })
 })
 
 describe('agent updateFields (#308)', () => {
@@ -170,6 +187,27 @@ describe('agent updateFields (#308)', () => {
     const ok = await call(editorReq, 'updateFields', { collection: 'categories', id: c.id, fields: { cover: photos.approved } })
     expect(ok).toMatchObject({ kept: ['cover'], dropped: [] })
     expect((await payload.findByID({ collection: 'categories', id: c.id, locale: tr, draft: true, depth: 0 })).cover).toBe(photos.approved)
+  })
+
+  it('a share image (seo.ogImage) must be an approved photo too: a pending one is dropped, an approved one kept', async () => {
+    const c = await publishedCategory('og')
+    const r = await call(editorReq, 'updateFields', { collection: 'categories', id: c.id, fields: { seo: { title: 'Deck', ogImage: photos.pending } } })
+    expect(r).toMatchObject({ kept: ['seo'], dropped: ['seo.ogImage'] })
+    let draft = await payload.findByID({ collection: 'categories', id: c.id, locale: tr, draft: true, depth: 0 })
+    expect([draft.seo?.title, draft.seo?.ogImage ?? null]).toEqual(['Deck', null])
+    const ok = await call(editorReq, 'updateFields', { collection: 'categories', id: c.id, fields: { seo: { ogImage: photos.approved } } })
+    expect(ok).toMatchObject({ kept: ['seo'], dropped: [] })
+    draft = await payload.findByID({ collection: 'categories', id: c.id, locale: tr, draft: true, depth: 0 })
+    expect(draft.seo?.ogImage).toBe(photos.approved)
+  })
+
+  it('a Markdown H1 never becomes an h1 node (the page has its own H1); h2/h3 stay headings', async () => {
+    const c = await publishedCategory('h1')
+    await call(editorReq, 'updateFields', { collection: 'categories', id: c.id, fields: { body: '# Büyük başlık\n\n## Deck\n\n### Bakım\n\nMetin.' } })
+    const body = JSON.stringify((await payload.findByID({ collection: 'categories', id: c.id, locale: tr, draft: true, depth: 0 })).body)
+    expect(body).not.toContain('"tag":"h1"')
+    expect(body).toContain('"tag":"h2"')
+    expect(body).toContain('"tag":"h3"')
   })
 
   it('media, tags and references are refused (cards only), and nothing changes', async () => {

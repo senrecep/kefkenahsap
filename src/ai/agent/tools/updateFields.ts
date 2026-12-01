@@ -1,4 +1,4 @@
-import { convertMarkdownToLexical, editorConfigFactory } from '@payloadcms/richtext-lexical'
+import { convertMarkdownToLexical, editorConfigFactory, HeadingFeature } from '@payloadcms/richtext-lexical'
 import { tool } from 'ai'
 import type { PayloadRequest } from 'payload'
 import { Err } from 'tsentials/errors'
@@ -20,9 +20,9 @@ export const UpdateFieldsInput = z.object({
 })
 
 // Rich text comes from the model as Markdown. No images or links (cleanBodyMarkdown); a project story stays
-// paragraphs and lists (karar 23), the other bodies may have headings.
+// paragraphs and lists (karar 23), the other bodies may have h2/h3 headings (the page has its own H1, like guides).
 const RICH_TEXT = new Set(['body', 'story'])
-const BODY_FEATURES = new Set(['paragraph', 'heading', 'bold', 'italic', 'unorderedList', 'orderedList'])
+const BODY_FEATURES = new Set(['paragraph', 'bold', 'italic', 'unorderedList', 'orderedList'])
 const STORY_FEATURES = new Set(['paragraph', 'bold', 'italic', 'unorderedList', 'orderedList'])
 const PHOTO_FIELDS = new Set(['cover', 'gallery'])
 
@@ -53,7 +53,10 @@ export async function updateFields(req: PayloadRequest, input: { collection: str
   const data: Record<string, unknown> = {}
   const dropped = [...allowed.value.dropped]
 
-  const wanted = Object.entries(allowed.value.data).flatMap(([k, v]) => (PHOTO_FIELDS.has(k) ? (photoIds(v) ?? [-1]) : []))
+  // The share image inside `seo` (categories, guides, pages) is a photo too.
+  const seo = allowed.value.data.seo as Record<string, unknown> | undefined
+  const ogImage = seo && typeof seo === 'object' && 'ogImage' in seo ? (photoIds(seo.ogImage) ?? [-1]) : []
+  const wanted = [...Object.entries(allowed.value.data).flatMap(([k, v]) => (PHOTO_FIELDS.has(k) ? (photoIds(v) ?? [-1]) : [])), ...ogImage]
   const approved = wanted.length
     ? new Set((await req.payload.find({ collection: 'media', where: { and: [{ id: { in: wanted } }, { status: { equals: 'approved' } }] }, depth: 0, pagination: false, select: {}, req, overrideAccess: false })).docs.map((m) => m.id))
     : new Set<number>()
@@ -63,13 +66,20 @@ export async function updateFields(req: PayloadRequest, input: { collection: str
       const ids = photoIds(v)
       if (ids && ids.every((id) => approved.has(id))) data[k] = v
       else dropped.push(k)
+    } else if (k === 'seo' && ogImage.length && !ogImage.every((id) => approved.has(id))) {
+      const { ogImage: _, ...rest } = seo!
+      dropped.push('seo.ogImage')
+      if (Object.keys(rest).length) data[k] = rest
     } else if (RICH_TEXT.has(k)) {
       if (typeof v !== 'string') {
         dropped.push(k)
         continue
       }
       const features = k === 'story' ? STORY_FEATURES : BODY_FEATURES
-      const editorConfig = await editorConfigFactory.fromFeatures({ config: req.payload.config, features: ({ defaultFeatures }) => defaultFeatures.filter((f) => features.has(f.key)) })
+      const editorConfig = await editorConfigFactory.fromFeatures({
+        config: req.payload.config,
+        features: ({ defaultFeatures }) => [...defaultFeatures.filter((f) => features.has(f.key)), ...(k === 'story' ? [] : [HeadingFeature({ enabledHeadingSizes: ['h2', 'h3'] })])],
+      })
       data[k] = convertMarkdownToLexical({ editorConfig, markdown: cleanBodyMarkdown(v, new Set()) })
     } else data[k] = v
   }

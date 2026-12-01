@@ -1,12 +1,10 @@
 import { tool } from 'ai'
 import type { PayloadRequest } from 'payload'
 import type { AppError } from 'tsentials/errors'
-import { Err } from 'tsentials/errors'
 import { Result } from 'tsentials/result'
 import { z } from 'zod'
 
-import { roleOf } from '@/access'
-import { AI_MESSAGES } from '@/ai/guard'
+import { AI_MESSAGES, aiGate } from '@/ai/guard'
 import { parseProjectRunInput } from '@/ai/project/project'
 import { startProjectRun } from '@/ai/project/runProject'
 import { parseCategoryRunInput } from '@/ai/wizard/category'
@@ -27,10 +25,13 @@ const notes = z.array(z.string().max(500)).max(40).optional()
 /**
  * Starts a wizard run as the signed-in person, exactly as the wizard screen does (POST /api/ai/runs): the job reserves
  * the budget and writes only a draft, or keeps the text on the run (category). The tool does not wait for the job.
+ * Each start passes aiGate like the endpoint, so parallel tool calls cannot queue runs past the rate limit.
  */
 const startRun = (req: PayloadRequest, kind: WizardKind, start: (userId: number) => Promise<Result<{ id: number }>>) =>
   writeTool(req.payload.logger, kind, async () => {
-    const r = req.user && roleOf(req.user) ? await start(req.user.id as number) : Result.failure<{ id: number }>(Err.unauthorized('Auth.Required', 'not signed in as staff'))
+    const gate = await aiGate(req.payload, req)
+    // aiGate let only staff through, and staff are rows of the users collection.
+    const r = gate.ok ? await start(req.user!.id as number) : Result.failure<{ id: number }>(gate.errors[0]!)
     if (!r.ok) {
       if (r.errors[0]!.type === 'Unexpected') req.payload.logger.error({ kind, err: r.errors[0]!.description }, 'agent: wizard run not started')
       return refusalNote(r.errors[0]!)
