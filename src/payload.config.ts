@@ -32,6 +32,7 @@ import { AiUsage } from './collections/AiUsage'
 import { AiSettings } from './globals/AiSettings'
 import { isFakeAi } from './ai/models'
 import { aiDraftEndpoint, aiTranslateEndpoint, aiTagMediaEndpoint, aiTranslateMediaEndpoint } from './endpoints/ai'
+import { trashEmptyEndpoint } from './endpoints/trashEmpty'
 import { resendAdapter } from '@payloadcms/email-resend'
 import { redirectsPlugin } from '@payloadcms/plugin-redirects'
 import { hiddenFromEditor, isStaff } from './access'
@@ -76,6 +77,7 @@ export default buildConfig({
       header: ['/components/admin/kolay/TabBar#TabBar'],
       views: {
         galeri: { Component: '/components/admin/GaleriView#GaleriView', path: '/galeri' },
+        'cop-kutusu': { Component: '/components/admin/TrashView#TrashView', path: '/cop-kutusu' },
       },
     },
   },
@@ -114,6 +116,7 @@ export default buildConfig({
     aiTranslateMediaEndpoint,
     aiTagMediaEndpoint,
     aiDraftEndpoint,
+    trashEmptyEndpoint,
   ],
   // The admin is Turkish only (one editor, one language); content localization below is separate.
   i18n: {
