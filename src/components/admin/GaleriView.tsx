@@ -10,7 +10,7 @@ import { GaleriClient } from './GaleriClient'
 export async function GaleriView({ initPageResult, params, searchParams }: AdminViewServerProps) {
   const { req, locale, permissions, visibleEntities } = initPageResult
   const user = req.user as { role?: string } | null
-  // #286: the editor's redirect from Payload's media trash list lands on Çöp kutusu.
+  // #286/#289: the editor's redirect from Payload's media trash URLs lands on Çöp kutusu.
   const trashFirst = searchParams?.durum === 'cop'
   if (!user?.role) redirect(`${req.payload.config.routes.admin}/login`)
 

@@ -11,7 +11,8 @@ import { login } from '../helpers/login'
 
 let payload: Payload
 const run = Date.now()
-const user = { email: `indir-${run}@local.test`, password: `indir-${run}`, name: 'E2E İndir', role: 'editor' as const }
+// #289: the media edit view is the admin's only (editors are sent to Fotoğraflar), so the admin runs both screens.
+const user = { email: `indir-${run}@local.test`, password: `indir-${run}`, name: 'E2E İndir', role: 'admin' as const }
 let mediaId: number
 let categoryId: number
 const category = `E2E İndir ${run}`

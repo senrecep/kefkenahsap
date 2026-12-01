@@ -5,12 +5,13 @@ import sharp from 'sharp'
 import config from '../../src/payload.config.js'
 import { login } from '../helpers/login'
 
-// #169: an editor uploading through Görseller → Yeni can opt out of the watermark with "Filigran ekleme".
+// #169: an upload through Görseller → Yeni can opt out of the watermark with "Filigran ekleme". Görseller is the admin's
+// only since #289; the editor's path is Fotoğraflar (next test).
 test('Görseller: "Filigran ekleme" stores the upload unmarked', async ({ page }) => {
   test.setTimeout(120_000)
   const payload = await getPayload({ config })
   const run = Date.now()
-  const user = { email: `filigran-${run}@local.test`, password: `filigran-${run}`, name: 'E2E Filigran', role: 'editor' as const }
+  const user = { email: `filigran-${run}@local.test`, password: `filigran-${run}`, name: 'E2E Filigran', role: 'admin' as const }
   await payload.create({ collection: 'users', data: user })
   const name = `filigransiz-${run}`
   try {
