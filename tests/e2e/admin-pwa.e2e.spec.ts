@@ -51,11 +51,11 @@ test('editor nav shows only the simplified menu (mobile)', async ({ browser }) =
     await page.waitForTimeout(800) // let the slide-in transition settle before the screenshot
     await page.screenshot({ path: 'docs/screens/admin-editor-nav-mobile.png' })
 
-    // Media stays routable: the Galeri view links editors to its edit screen.
+    // #289: the media list is not for the editor: the server sends him to Fotoğraflar.
     await page.goto('/admin/collections/media')
-    await expect(page.getByText('Hiçbir şey bulunamadı')).toHaveCount(0)
+    await page.waitForURL(/\/admin\/galeri$/)
 
-    // Hidden Tags/References must still work in relationship fields: list, pick, and create in a drawer.
+    // Hidden Tags must still work in relationship fields: list, pick, and create in a drawer.
     await page.goto('/admin/collections/projects/create')
     await page.getByRole('button', { name: 'Künye' }).click() // tags live in the "Künye" tab (#158); Referans is hidden from editors (#293)
     const tags = page.locator('#field-tags')
