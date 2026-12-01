@@ -177,7 +177,7 @@ export const aiAgentConfirmEndpoint: Endpoint = {
 /**
  * POST /api/ai/agent { id?, messages } (useChat body, #306): one assistant message as an AI SDK UI message stream.
  * JSON, staff, rate limit, budget and agent cap are all checked before the stream starts (4xx with a Turkish text);
- * after that, failures arrive as one fixed `error` part. Read-only tools in this version.
+ * after that, failures arrive as one fixed `error` part. Read tools, and card tools that only open a card (#309).
  */
 export const aiAgentEndpoint: Endpoint = {
   path: '/ai/agent',

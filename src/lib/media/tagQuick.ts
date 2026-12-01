@@ -1,6 +1,6 @@
 import type { PayloadRequest } from 'payload'
 
-import type { Locale } from '@/i18n/routing'
+import { routing, type Locale } from '@/i18n/routing'
 
 import { findSimilarTag, type NewTag } from './tagCreate'
 import type { TagRef } from './taxonomy'
@@ -13,13 +13,13 @@ import type { TagRef } from './taxonomy'
  */
 export async function findOrCreateTag(req: PayloadRequest, { name, axis, names }: Pick<NewTag, 'name' | 'axis' | 'names'>): Promise<{ tag: TagRef; created: boolean }> {
   const { payload } = req
-  const all = await payload.find({ collection: 'tags', locale: 'tr', depth: 0, pagination: false, select: { axis: true, slug: true, name: true }, req })
+  const all = await payload.find({ collection: 'tags', locale: routing.defaultLocale, depth: 0, pagination: false, select: { axis: true, slug: true, name: true }, req })
   const similar = findSimilarTag(
     name,
     all.docs.map((t) => ({ id: t.id, axis: t.axis, slug: t.slug ?? '', name: t.name })),
   )
   if (similar.hasValue) return { tag: similar.value, created: false }
-  const doc = await payload.create({ collection: 'tags', locale: 'tr', data: { name, axis }, depth: 0, overrideAccess: false, req })
+  const doc = await payload.create({ collection: 'tags', locale: routing.defaultLocale, data: { name, axis }, depth: 0, overrideAccess: false, req })
   for (const [locale, value] of Object.entries(names))
     await payload.update({ collection: 'tags', id: doc.id, locale: locale as Locale, data: { name: value }, depth: 0, overrideAccess: false, req })
   return { tag: { id: doc.id, axis: doc.axis, slug: doc.slug ?? '', name: doc.name }, created: true }

@@ -24,6 +24,8 @@ const ids = z
 // #309: from #307's allow-list. Trash: every open collection (all have one); publish: the drafted ones. Regions stay out (decision 91).
 const [trashable, drafted] = [[...collectionsWith('draft'), ...collectionsWith('card')], collectionsWith('draft')] as [AgentCollection, ...AgentCollection[]][]
 
+const MEDIA_TEXT = new Set(['title', 'alt', 'caption'])
+
 /**
  * The card tools the confirm endpoint can run, with their only accepted args. A transform must give the same args when
  * run again on its own output: the stored args are parsed again at "Evet" and must hash the same.
@@ -38,13 +40,14 @@ export const TOOL_ARGS = {
   approveMedia: z.strictObject({ ids }),
   setCategory: z.strictObject({ ids, category: z.number().int().positive() }),
   addTags: z.strictObject({ ids, tags: z.array(z.number().int().positive()).min(1).max(MAX_TARGETS).transform((a) => [...new Set(a)]) }),
-  // Only the allow-listed photo fields are kept (and hashed); the card shows exactly what will be written.
+  // Only the allow-listed text fields are kept (and hashed); the card shows exactly what will be written. Tags and the
+  // category have their own cards (add-only tags, server-read names); there is no project-link card in #309.
   updateMediaFields: z.strictObject({
     ids,
     data: z.record(z.string(), z.unknown()).transform((data, ctx) => {
-      const kept = allowWrite('media', data)
+      const kept = allowWrite('media', Object.fromEntries(Object.entries(data).filter(([k]) => MEDIA_TEXT.has(k))))
       if (kept.ok && Object.keys(kept.value.data).length) return kept.value.data
-      ctx.addIssue({ code: 'custom', message: 'Yazılabilecek bir fotoğraf alanı yok (başlık, alt metin, açıklama, kategori, etiketler, proje).' })
+      ctx.addIssue({ code: 'custom', message: 'Yazılabilecek bir fotoğraf alanı yok (başlık, alt metin, açıklama).' })
       return z.NEVER
     }),
   }),

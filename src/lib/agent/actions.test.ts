@@ -138,6 +138,11 @@ describe('parseToolArgs: #309 card tools', () => {
     expect(code('updateMediaFields', { ids: [3], data: { status: 'approved' } })).toBe('Agent.BadArgs')
   })
 
+  it('updateMediaFields writes text only: tags, category and project have their own cards (add-only tags, server-read names)', () => {
+    expect(ok('updateMediaFields', { ids: [3], data: { title: 'a', caption: 'b', tags: [5], category: 9, project: 2 } })).toEqual({ ids: [3], data: { title: 'a', caption: 'b' } })
+    expect(code('updateMediaFields', { ids: [3], data: { tags: [5], category: 9 } })).toBe('Agent.BadArgs')
+  })
+
   it('createTag takes a Turkish name, an axis and confirmed other-language names; no ids', () => {
     expect(ok('createTag', { name: '  Teras ', axis: 'setting', names: { en: 'Terrace' } })).toEqual({ name: 'Teras', axis: 'setting', names: { en: 'Terrace' } })
     expect(code('createTag', { name: '', axis: 'setting' })).toBe('Agent.BadArgs')

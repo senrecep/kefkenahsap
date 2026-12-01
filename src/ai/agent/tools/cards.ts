@@ -20,7 +20,7 @@ const DESCRIPTIONS: Record<AgentTool, string> = {
   approveMedia: `Fotoğrafları onaylayıp sitede göstermek için onay kartı aç (en çok ${MAX_TARGETS}). Türkçe alt metni olmayan fotoğraf onaylanmaz.`,
   setCategory: `Fotoğrafların kategorisini değiştirmek için onay kartı aç (en çok ${MAX_TARGETS}).`,
   addTags: `Fotoğraflara var olan etiketleri eklemek için onay kartı aç (en çok ${MAX_TARGETS}); mevcut etiketler kalır.`,
-  updateMediaFields: `Fotoğrafların Türkçe başlık (title), alt metin (alt) ya da açıklamasını (caption) değiştirmek için onay kartı aç (en çok ${MAX_TARGETS}).`,
+  updateMediaFields: `Fotoğrafların Türkçe başlığını (title), alt metnini (alt) ya da açıklamasını (caption) değiştirmek için onay kartı aç (en çok ${MAX_TARGETS}).`,
   createTag: 'Yeni bir etiket oluşturmak için onay kartı aç: Türkçe ad, eksen ve kullanıcının onayladığı diğer dil adları (names, ör. {"en": "..."}).',
 }
 
