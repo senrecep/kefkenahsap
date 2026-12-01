@@ -108,8 +108,9 @@ describe('openAgentAction', () => {
     const m = await photo()
     const before = Date.now()
     const opened = await open('editor', 'trashDocs', { collection: 'media', ids: [m] })
-    // #309: a photo going to the trash also lists where it is shown (here: nowhere).
-    expect(opened.preview).toEqual([{ collection: 'media', id: m, title: `Agent int-agent-${stamp}-${n}`, uses: [] }])
+    // #309: a photo going to the trash also lists where it is shown (here: nowhere); #310: with its CDN thumbnail.
+    const thumb = (await payload.findByID({ collection: 'media', id: m, depth: 0 })).thumbnailURL
+    expect(opened.preview).toEqual([{ collection: 'media', id: m, title: `Agent int-agent-${stamp}-${n}`, thumb, uses: [] }])
     const row = await action(opened.id)
     expect(row.status).toBe('pending')
     expect(row.tool).toBe('trashDocs')
