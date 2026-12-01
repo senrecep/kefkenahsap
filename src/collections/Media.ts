@@ -15,7 +15,7 @@ import { Result } from 'tsentials/result'
 import { SystemDateTimeProvider } from 'tsentials/time'
 
 import { approvedOrStaff, isStaff, roleOf } from '@/access'
-import { isFakeAi } from '@/ai/models'
+import { aiAvailable, isFakeAi } from '@/ai/models'
 import { routing } from '@/i18n/routing'
 import { changedFields, type I18nSync } from '@/lib/media/i18nSync'
 import { mediaFileURL } from '@/lib/media/url'
@@ -27,6 +27,7 @@ import { SEO_RENAME_QUEUE, isSeoNamed, needsSeoRename, stemOf } from '@/lib/medi
 import { approvalTags, type TagRef } from '@/lib/media/taxonomy'
 import { applyWatermark, isStampable } from '@/lib/media/watermark'
 import { revalidateAfterChangeIf, revalidateAfterDelete } from '@/hooks/revalidate'
+import { mediaAiStatusEndpoint } from '@/endpoints/mediaAiStatus'
 import { mediaBulkEndpoint } from '@/endpoints/mediaBulk'
 import { mediaDownloadEndpoint } from '@/endpoints/mediaDownload'
 import { tombstonesEndpoint } from '@/endpoints/tombstones'
@@ -253,13 +254,16 @@ const attachSuggestedTags: CollectionBeforeChangeHook = async ({ data, originalD
   return next === current ? data : { ...data, tags: next }
 }
 
-/** New upload → queue an AI suggestion job (skipped in tests, without a key, when disabled, or for seeded media). */
+/**
+ * New upload → queue an AI suggestion job (skipped in tests, when AI is unavailable, or for seeded media). #287: the same
+ * gate as the Fotoğraflar card (aiAvailable: a key or the fake model), so a card never waits on a job that was never queued.
+ */
 const queueAiSuggestion: CollectionAfterChangeHook = async ({ doc, operation, req, context }) => {
   if (operation !== 'create' || context?.skipAi || doc.status === 'approved') return doc
-  if (!process.env.OPENROUTER_API_KEY || process.env.NODE_ENV === 'test') return doc
+  if (process.env.NODE_ENV === 'test') return doc
   try {
     const settings = await req.payload.findGlobal({ slug: 'aiSettings', req })
-    if (settings.enabled === false) return doc
+    if (!aiAvailable(settings.enabled)) return doc
     await req.payload.jobs.queue({ task: 'tagImage', input: { mediaId: String(doc.id) }, req })
   } catch (err) {
     // A suggestion is optional; never fail an upload because queueing it failed.
@@ -344,7 +348,7 @@ export const Media: CollectionConfig = {
     components: { beforeList: ['/components/admin/EditorTrashRedirect#EditorTrashRedirect'] },
   },
   defaultSort: '-createdAt',
-  endpoints: [tombstonesEndpoint, mediaDownloadEndpoint, mediaBulkEndpoint, mediaWhereUsedEndpoint, mediaReplaceHeroEndpoint],
+  endpoints: [tombstonesEndpoint, mediaDownloadEndpoint, mediaBulkEndpoint, mediaAiStatusEndpoint, mediaWhereUsedEndpoint, mediaReplaceHeroEndpoint],
   access: { read: approvedOrStaff, create: isStaff, update: isStaff, delete: trashOrAdminDelete },
   hooks: {
     beforeOperation: [stampUpload],
