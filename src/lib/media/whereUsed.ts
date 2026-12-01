@@ -52,6 +52,14 @@ const GLOBALS = ['homepage', 'siteSettings'] as const
  * shortcut: reads every document of these collections (dozens today); move to per-field queries if they grow to thousands.
  */
 export function loadWhereUsed(payload: Payload, mediaId: number, as?: { req: PayloadRequest }): ResultAsync<MediaUse[]> {
+  return loadWhereUsedMany(payload, [mediaId], as).andThen((found) => {
+    const uses = found.get(mediaId)
+    return uses ? Result.success(uses) : Result.failure(Err.notFound('Media.NotFound', 'Fotoğraf bulunamadı; silinmiş olabilir.'))
+  })
+}
+
+/** loadWhereUsed for several photos with one read of the documents (#309: an agent card of up to 50). A photo not found is left out. */
+export function loadWhereUsedMany(payload: Payload, mediaIds: number[], as?: { req: PayloadRequest }): ResultAsync<Map<number, MediaUse[]>> {
   const scope = as ? { req: as.req, overrideAccess: false } : {}
   const tr = routing.defaultLocale
   const titleOf = (doc: Record<string, unknown>, key: string) => {
@@ -60,8 +68,9 @@ export function loadWhereUsed(payload: Payload, mediaId: number, as?: { req: Pay
   }
   return ResultAsync.try(
     async () => {
-      const photo = await payload.findByID({ collection: 'media', id: mediaId, depth: 0, trash: !as, ...scope, disableErrors: true, select: { category: true } })
-      if (!photo) return null
+      const out = new Map<number, MediaUse[]>()
+      const { docs: photos } = await payload.find({ collection: 'media', where: { id: { in: mediaIds } }, depth: 0, pagination: false, trash: !as, ...scope, select: { category: true } })
+      if (!photos.length) return out
       const sources: { collection: string; id: number | string; title: string; doc: unknown }[] = []
       for (const draft of [false, true]) {
         for (const collection of COLLECTIONS) {
@@ -74,15 +83,21 @@ export function loadWhereUsed(payload: Payload, mediaId: number, as?: { req: Pay
           sources.push({ collection: slug, id: slug, title: typeof label === 'string' ? label : slug, doc: await payload.findGlobal({ slug, draft, locale: 'all', depth: 0, ...scope }) })
         }
       }
-      const uses = whereUsedIn(sources, mediaId)
-      const categoryId = idOf(photo.category)
-      const category = categoryId === undefined ? null : await payload.findByID({ collection: 'categories', id: categoryId, locale: tr, depth: 0, draft: true, disableErrors: true, select: { name: true }, ...scope })
-      if (category) uses.push({ collection: 'categories', id: category.id, title: category.name ?? '', field: 'media.category' })
-      return uses
+      const categoryIds = [...new Set(photos.map((p) => idOf(p.category)).filter((id) => id !== undefined))]
+      const { docs: categories } = categoryIds.length
+        ? await payload.find({ collection: 'categories', where: { id: { in: categoryIds } }, locale: tr, depth: 0, draft: true, pagination: false, select: { name: true }, ...scope })
+        : { docs: [] }
+      for (const photo of photos) {
+        const uses = whereUsedIn(sources, photo.id)
+        const category = categories.find((c) => c.id === idOf(photo.category))
+        if (category) uses.push({ collection: 'categories', id: category.id, title: category.name ?? '', field: 'media.category' })
+        out.set(photo.id, uses)
+      }
+      return out
     },
     (e) => {
-      payload.logger.error({ err: e, mediaId }, 'where used failed')
+      payload.logger.error({ err: e, mediaIds }, 'where used failed')
       return Err.unexpected('Media.WhereUsedFailed', 'Fotoğrafın kullanıldığı yerler okunamadı.')
     },
-  ).andThen((uses) => (uses ? Result.success(uses) : Result.failure(Err.notFound('Media.NotFound', 'Fotoğraf bulunamadı; silinmiş olabilir.'))))
+  )
 }

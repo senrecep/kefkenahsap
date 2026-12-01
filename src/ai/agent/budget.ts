@@ -3,7 +3,10 @@ import type { ModelMessage } from 'ai'
 import type { ModelPricing } from '../catalog'
 import { chainCost, estimateCost } from '../run'
 
-/** Input tokens of the six tool definitions (the #304 spike measured ~4k on Haiku for 16 tools; a safe upper bound here). */
+/**
+ * Input tokens of the 15 tool definitions (6 read, 9 card). The #304 spike measured ~3.9k on Haiku for 16 tools with the
+ * system text; ours are ~6.8k characters of description + JSON schema (#309), so 4k stays an upper bound.
+ */
 export const TOOL_DEFS_TOKENS = 4000
 
 /** Worst case of one agent step: every chain model answers once (a failed start may still bill), at the dearest price. */

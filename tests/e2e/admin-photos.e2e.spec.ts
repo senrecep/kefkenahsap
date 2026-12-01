@@ -103,10 +103,10 @@ test.describe('Fotoğraflar (#284)', () => {
       await expect(cards.first()).toContainText(`Kategorisiz ${run}`)
       await expect(cards.first().locator('.galeri__badge')).toHaveText('Onayınızı bekliyor')
 
-      // The card: Onayla first, the rest under "Daha fazla"; no Sil on the card or in its menu.
+      // The card: Onayla first, then Sil (#286, decision 91), the rest under "Daha fazla"; Sil is not in the menu.
       const card = cards.first()
       await expect(card.getByRole('button', { name: 'Onayla' })).toBeVisible()
-      await expect(card.getByRole('button', { name: /Sil/ })).toHaveCount(0)
+      await expect(card.getByRole('button', { name: /^Sil: / })).toBeVisible()
       await card.getByRole('button', { name: 'Daha fazla' }).click()
       const menu = page.locator('.galeri__menu:visible')
       await expect(menu.locator('.popup-button-list__button')).toHaveText(['Gizle', 'Düzenle', 'İndir'])

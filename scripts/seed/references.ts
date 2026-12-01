@@ -29,7 +29,8 @@ async function fillReferenceLocations(payload: Payload): Promise<string> {
 }
 
 async function createReferences(payload: Payload): Promise<string> {
-  const { totalDocs } = await payload.count({ collection: 'references' })
+  // trash: references in the trash count as present, so a re-run never recreates them (#282).
+  const { totalDocs } = await payload.count({ collection: 'references', trash: true })
   if (totalDocs > 0) return `references: ${totalDocs} already present, left as is`
   const parsed = parseReferences(readFileSync(path.resolve(process.cwd(), 'seed/content/references.json'), 'utf8'))
   if (!parsed.ok) throw new Error(`references.json: ${parsed.errors.map((e) => e.description).join('; ')}`)

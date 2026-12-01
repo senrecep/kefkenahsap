@@ -82,6 +82,8 @@ export interface Config {
     'email-templates': EmailTemplate;
     'ai-usage': AiUsage;
     'ai-runs': AiRun;
+    'agent-actions': AgentAction;
+    'legacy-tombstones': LegacyTombstone;
     redirects: Redirect;
     'payload-kv': PayloadKv;
     'payload-jobs': PayloadJob;
@@ -116,6 +118,8 @@ export interface Config {
     'email-templates': EmailTemplatesSelect<false> | EmailTemplatesSelect<true>;
     'ai-usage': AiUsageSelect<false> | AiUsageSelect<true>;
     'ai-runs': AiRunsSelect<false> | AiRunsSelect<true>;
+    'agent-actions': AgentActionsSelect<false> | AgentActionsSelect<true>;
+    'legacy-tombstones': LegacyTombstonesSelect<false> | LegacyTombstonesSelect<true>;
     redirects: RedirectsSelect<false> | RedirectsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-jobs': PayloadJobsSelect<false> | PayloadJobsSelect<true>;
@@ -154,6 +158,7 @@ export interface Config {
   jobs: {
     tasks: {
       purgeExpiredLeads: TaskPurgeExpiredLeads;
+      purgeTrash: TaskPurgeTrash;
       tagImage: TaskTagImage;
       translateMedia: TaskTranslateMedia;
       seoRename: TaskSeoRename;
@@ -431,6 +436,7 @@ export interface Category {
   };
   updatedAt: string;
   createdAt: string;
+  deletedAt?: string | null;
   _status?: ('draft' | 'published') | null;
 }
 /**
@@ -445,6 +451,7 @@ export interface Tag {
   description?: string | null;
   updatedAt: string;
   createdAt: string;
+  deletedAt?: string | null;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -496,6 +503,7 @@ export interface Project {
   };
   updatedAt: string;
   createdAt: string;
+  deletedAt?: string | null;
   _status?: ('draft' | 'published') | null;
 }
 /**
@@ -533,6 +541,7 @@ export interface Region {
   };
   updatedAt: string;
   createdAt: string;
+  deletedAt?: string | null;
   _status?: ('draft' | 'published') | null;
 }
 /**
@@ -553,6 +562,7 @@ export interface Reference {
   logoPermission?: boolean | null;
   updatedAt: string;
   createdAt: string;
+  deletedAt?: string | null;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -589,6 +599,7 @@ export interface Page {
   };
   updatedAt: string;
   createdAt: string;
+  deletedAt?: string | null;
   _status?: ('draft' | 'published') | null;
 }
 /**
@@ -646,6 +657,7 @@ export interface Guide {
   };
   updatedAt: string;
   createdAt: string;
+  deletedAt?: string | null;
   _status?: ('draft' | 'published') | null;
 }
 /**
@@ -843,6 +855,71 @@ export interface AiRun {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "agent-actions".
+ */
+export interface AgentAction {
+  id: number;
+  status: 'pending' | 'executed' | 'rejected' | 'failed' | 'expired';
+  tool: string;
+  args:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  preview?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  user?: (number | null) | User;
+  conversationId?: string | null;
+  expiresAt: string;
+  argsHash: string;
+  result?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  usage?: (number | null) | AiUsage;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "legacy-tombstones".
+ */
+export interface LegacyTombstone {
+  id: number;
+  seedKey: string;
+  stems?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  seoFilename?: string | null;
+  category?: (number | null) | Category;
+  categorySlug?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "redirects".
  */
 export interface Redirect {
@@ -941,6 +1018,7 @@ export interface PayloadJob {
         taskSlug:
           | 'inline'
           | 'purgeExpiredLeads'
+          | 'purgeTrash'
           | 'tagImage'
           | 'translateMedia'
           | 'seoRename'
@@ -983,6 +1061,7 @@ export interface PayloadJob {
     | (
         | 'inline'
         | 'purgeExpiredLeads'
+        | 'purgeTrash'
         | 'tagImage'
         | 'translateMedia'
         | 'seoRename'
@@ -1076,6 +1155,14 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'ai-runs';
         value: number | AiRun;
+      } | null)
+    | ({
+        relationTo: 'agent-actions';
+        value: number | AgentAction;
+      } | null)
+    | ({
+        relationTo: 'legacy-tombstones';
+        value: number | LegacyTombstone;
       } | null)
     | ({
         relationTo: 'redirects';
@@ -1322,6 +1409,7 @@ export interface CategoriesSelect<T extends boolean = true> {
       };
   updatedAt?: T;
   createdAt?: T;
+  deletedAt?: T;
   _status?: T;
 }
 /**
@@ -1335,6 +1423,7 @@ export interface TagsSelect<T extends boolean = true> {
   description?: T;
   updatedAt?: T;
   createdAt?: T;
+  deletedAt?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -1375,6 +1464,7 @@ export interface ProjectsSelect<T extends boolean = true> {
       };
   updatedAt?: T;
   createdAt?: T;
+  deletedAt?: T;
   _status?: T;
 }
 /**
@@ -1390,6 +1480,7 @@ export interface ReferencesSelect<T extends boolean = true> {
   logoPermission?: T;
   updatedAt?: T;
   createdAt?: T;
+  deletedAt?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -1407,6 +1498,7 @@ export interface PagesSelect<T extends boolean = true> {
       };
   updatedAt?: T;
   createdAt?: T;
+  deletedAt?: T;
   _status?: T;
 }
 /**
@@ -1436,6 +1528,7 @@ export interface GuidesSelect<T extends boolean = true> {
       };
   updatedAt?: T;
   createdAt?: T;
+  deletedAt?: T;
   _status?: T;
 }
 /**
@@ -1449,6 +1542,7 @@ export interface RegionsSelect<T extends boolean = true> {
   projects?: T;
   updatedAt?: T;
   createdAt?: T;
+  deletedAt?: T;
   _status?: T;
 }
 /**
@@ -1569,6 +1663,37 @@ export interface AiRunsSelect<T extends boolean = true> {
   error?: T;
   user?: T;
   costUsd?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "agent-actions_select".
+ */
+export interface AgentActionsSelect<T extends boolean = true> {
+  status?: T;
+  tool?: T;
+  args?: T;
+  preview?: T;
+  user?: T;
+  conversationId?: T;
+  expiresAt?: T;
+  argsHash?: T;
+  result?: T;
+  usage?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "legacy-tombstones_select".
+ */
+export interface LegacyTombstonesSelect<T extends boolean = true> {
+  seedKey?: T;
+  stems?: T;
+  seoFilename?: T;
+  category?: T;
+  categorySlug?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -2233,6 +2358,16 @@ export interface TaskPurgeExpiredLeads {
   output: {
     deleted?: number | null;
     deletedEmails?: number | null;
+  };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskPurgeTrash".
+ */
+export interface TaskPurgeTrash {
+  input?: unknown;
+  output: {
+    deleted?: number | null;
   };
 }
 /**

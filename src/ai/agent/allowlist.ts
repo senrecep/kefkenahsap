@@ -37,6 +37,10 @@ const entry = (collection: string) => (Object.hasOwn(WRITE, collection) ? WRITE[
 
 export const writeRule = (collection: string): WriteRule => entry(collection)?.rule ?? 'never'
 
+export type AgentCollection = keyof typeof WRITE
+/** The collections open to the agent with this rule (#309: every one of them has a trash). */
+export const collectionsWith = (rule: Exclude<WriteRule, 'never'>) => (Object.keys(WRITE) as AgentCollection[]).filter((c) => WRITE[c].rule === rule)
+
 /** Keeps the allowed fields of an agent write; a closed collection fails with `Agent.CollectionClosed`. */
 export function allowWrite(collection: string, data: Record<string, unknown>): Result<{ rule: Exclude<WriteRule, 'never'>; data: Record<string, unknown>; dropped: string[] }> {
   const e = entry(collection)

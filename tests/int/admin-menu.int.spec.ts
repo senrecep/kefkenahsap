@@ -1,5 +1,7 @@
-// #27: `admin.hidden` per role. Editors keep Projeler, Yazılar (#49), Talepler, Giden E-postalar (#254), E-posta Şablonları (#256), Site Bilgileri plus media/categories, which stay routable
-// for the Galeri view (their nav links are hidden by GaleriNavLink instead); admins see all. Access control is untouched.
+// #27: `admin.hidden` per role. Editors keep Projeler, Yazılar (#49), Talepler, Giden E-postalar (#254), E-posta Şablonları (#256), Site Bilgileri plus media/categories; admins see all.
+// Access control is untouched. #289 (decision 68): media is not hidden because the photo pickers in the project and guide forms open
+// its list and create drawers; its own screens (/admin/collections/media/...) send the editor to Fotoğraflar on the server
+// (src/app/(payload)/admin/collections/media, src/lib/admin/mediaRoute.ts). GaleriNavLink only hides the nav links.
 import { describe, expect, it } from 'vitest'
 
 import { hiddenFromEditor } from '@/access'
@@ -19,8 +21,9 @@ describe('admin nav per role', async () => {
   })
 
   // #192: Menüler is hidden from everyone too: the site's menus are built in code, so its edits changed nothing.
-  it('admin sees everything except the always-hidden lead photos and Menüler', () => {
-    expect(entities.filter((e) => isHidden(e, admin)).map((e) => e.slug)).toEqual(['lead-photos', 'navigation'])
+  // #279: legacy-tombstones is internal bookkeeping written only by the media hooks.
+  it('admin sees everything except the always-hidden lead photos, tombstones and Menüler', () => {
+    expect(entities.filter((e) => isHidden(e, admin)).map((e) => e.slug)).toEqual(['lead-photos', 'legacy-tombstones', 'navigation'])
   })
 
   it('a missing user is treated as hidden (fail closed)', () => {

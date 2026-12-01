@@ -1,5 +1,6 @@
 import type { PayloadRequest } from 'payload'
 
+import { type CardContext, cardTools } from './cards'
 import { createGuideDraftTool, createProjectDraftTool, draftCategoryTextTool } from './createDrafts'
 import { getDocTool } from './getDoc'
 import { listCategoriesTool } from './listCategories'
@@ -10,10 +11,10 @@ import { updateFieldsTool } from './updateFields'
 import { whereUsedTool } from './whereUsed'
 
 /**
- * The agent's tools: reads (#306) and draft writes (#308). Every one goes through the Local API as `req.user`
- * (`overrideAccess: false`); a draft tool never publishes, and card-only writes (#309) are not here.
+ * The agent's tools: reads (#306) and draft writes (#308) go through the Local API as `req.user` (`overrideAccess: false`);
+ * a draft tool never publishes. The card tools (#309) only open a pending card that "Evet" runs (src/lib/agent/confirm.ts).
  */
-export const agentTools = (req: PayloadRequest) => ({
+export const agentTools = (req: PayloadRequest, ctx?: CardContext) => ({
   searchMedia: searchMediaTool(req),
   getDoc: getDocTool(req),
   whereUsed: whereUsedTool(req),
@@ -24,4 +25,5 @@ export const agentTools = (req: PayloadRequest) => ({
   createProjectDraft: createProjectDraftTool(req),
   draftCategoryText: draftCategoryTextTool(req),
   updateFields: updateFieldsTool(req),
+  ...cardTools(req, ctx),
 })

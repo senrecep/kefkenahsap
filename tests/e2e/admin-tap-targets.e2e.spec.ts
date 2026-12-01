@@ -149,22 +149,33 @@ test.describe('admin tap targets', () => {
         await expect(p.locator('.galeri__row')).toHaveCount(2)
         await expectNoSmallTargets(p, at('Galeri sorting'))
 
-        await p.goto('/admin/collections/media')
-        await expect(p.locator('.cell-filename').first()).toBeVisible()
-        await expectNoSmallTargets(p, at('media list'))
-        await p.goto(`/admin/collections/media/${mediaId}`)
-        await expect(p.locator('#field-alt')).toBeVisible()
-        await expect(p.locator('.multi-value').first()).toBeVisible()
-        await expectNoSmallTargets(p, at('media edit'))
-        // #165: admin previews come from the CDN; nothing on the media screens 5xx's.
-        const thumbs = p.locator('.cell-filename img, .file-details img, .thumbnail img')
-        await p.goto('/admin/collections/media')
-        await expect(thumbs.first()).toBeVisible()
-        for (const src of await thumbs.evaluateAll((imgs) => imgs.slice(0, 5).map((i) => (i as HTMLImageElement).currentSrc))) {
-          expect(src).not.toContain('/api/media/file')
-          expect((await p.request.get(src)).status(), src).toBe(200)
+        await p.getByRole('button', { name: 'Bitti' }).click()
+        // #289: the photo's edit panel (a sheet over Fotoğraflar).
+        await p.locator('.galeri__thumb').first().click()
+        await expect(p.getByRole('dialog', { name: 'Fotoğrafı düzenle' })).toBeVisible()
+        await expectNoSmallTargets(p, at('photo edit panel'), { checkScroll: false })
+        await p.keyboard.press('Escape')
+        await expect(p.getByRole('dialog')).toHaveCount(0)
+
+        // #289: Payload's Görseller screens are the admin's only; the editor is sent back to Fotoğraflar.
+        if (user.role === 'admin') {
+          await p.goto('/admin/collections/media')
+          await expect(p.locator('.cell-filename').first()).toBeVisible()
+          await expectNoSmallTargets(p, at('media list'))
+          await p.goto(`/admin/collections/media/${mediaId}`)
+          await expect(p.locator('#field-alt')).toBeVisible()
+          await expect(p.locator('.multi-value').first()).toBeVisible()
+          await expectNoSmallTargets(p, at('media edit'))
+          // #165: admin previews come from the CDN; nothing on the media screens 5xx's.
+          const thumbs = p.locator('.cell-filename img, .file-details img, .thumbnail img')
+          await p.goto('/admin/collections/media')
+          await expect(thumbs.first()).toBeVisible()
+          for (const src of await thumbs.evaluateAll((imgs) => imgs.slice(0, 5).map((i) => (i as HTMLImageElement).currentSrc))) {
+            expect(src).not.toContain('/api/media/file')
+            expect((await p.request.get(src)).status(), src).toBe(200)
+          }
+          expect(await thumbs.first().evaluate((i) => (i as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
         }
-        expect(await thumbs.first().evaluate((i) => (i as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
         // #165: the account page fit 450px wide on a 390 phone.
         await p.goto('/admin/account')
         await expect(p.locator('#field-email')).toBeVisible()

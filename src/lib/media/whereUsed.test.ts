@@ -58,13 +58,13 @@ describe('loadWhereUsed', () => {
     const { loadWhereUsed } = await import('./whereUsed')
     const logged: unknown[] = []
     const boom = new Error('db down')
-    const payload = { findByID: async () => { throw boom }, logger: { error: (...a: unknown[]) => logged.push(a) } }
+    const payload = { find: async () => { throw boom }, logger: { error: (...a: unknown[]) => logged.push(a) } }
     const r = await loadWhereUsed(payload as never, 7)
     expect(r.ok).toBe(false)
     if (!r.ok) {
       expect(r.errors[0]!.code).toBe('Media.WhereUsedFailed')
       expect(r.errors[0]!.description).not.toContain('db down')
     }
-    expect(logged).toEqual([[{ err: boom, mediaId: 7 }, 'where used failed']])
+    expect(logged).toEqual([[{ err: boom, mediaIds: [7] }, 'where used failed']])
   })
 })
