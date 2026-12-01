@@ -75,7 +75,12 @@ for (const [index, cat] of SEED_CATEGORIES.entries()) {
   // Category (published, TR + EN)
   // Also by the key: on a database seeded before a rename (scripts/seed/categories-rename.ts not run yet) the record still
   // has the old slug, and must not get a twin.
-  const existing = await payload.find({ collection: 'categories', locale: 'tr', where: { slug: { in: [cat.slug.tr, cat.key] } }, limit: 1 })
+  // trash: a trashed category still holds its (unique) slug; it and its photos are left alone, never recreated (#281).
+  const existing = await payload.find({ collection: 'categories', locale: 'tr', where: { slug: { in: [cat.slug.tr, cat.key] } }, limit: 1, trash: true })
+  if (existing.docs[0]?.deletedAt) {
+    console.log(`category ${index + 1}/${SEED_CATEGORIES.length} ${cat.slug.tr} is in the trash: skipped`)
+    continue
+  }
   let categoryId = existing.docs[0]?.id
   if (!categoryId) {
     const c = await payload.create({
@@ -108,7 +113,8 @@ for (const [index, cat] of SEED_CATEGORIES.entries()) {
     const uploads = uploadsForPhoto(wpByKey.get(fileKey(file)) ?? [], { w: width, h: height, category: cat.key }, seededSlugs)
     const wp = uploads[0]
 
-    const found = await payload.find({ collection: 'media', locale: 'en', fallbackLocale: false, where: { seedKey: { equals: seedKey } }, limit: 1, depth: 0 })
+    // trash: a trashed photo still holds the (unique) seedKey; it is left alone, never recreated (#277).
+    const found = await payload.find({ collection: 'media', locale: 'en', fallbackLocale: false, where: { seedKey: { equals: seedKey } }, limit: 1, depth: 0, trash: true })
     let stored = found.docs[0]?.filename ?? undefined
     // The gallery slug; a replaced file (taxonomy-remedy.ts) is stored as `<slug>-1.webp`, so it can differ from `stored`.
     let slug = found.docs[0]?.seoFilename ?? undefined
@@ -150,7 +156,7 @@ for (const [index, cat] of SEED_CATEGORIES.entries()) {
     } else {
       skipped++
       // Repair a run that died between the TR create and the other locales: empty fields only (#192).
-      await fillLocales(payload, 'media', found.docs[0]!.id, mediaMetaTexts(meta), { label: seedKey })
+      if (!found.docs[0]!.deletedAt) await fillLocales(payload, 'media', found.docs[0]!.id, mediaMetaTexts(meta), { label: seedKey })
     }
 
     for (const m of stored ? uploads : []) {

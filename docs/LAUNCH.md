@@ -99,7 +99,7 @@ Work through the phases in order and tick each step. Never paste a secret value 
    - `dig +short TXT send.kefkenahsap.com` shows the SPF record.
    - `dig +short TXT resend._domainkey.kefkenahsap.com` shows the DKIM key. Both answered on 2026-10-17.
 10. [ ] **[Owner → Claude]** Add to `.dokploy-prod.env` (owner, mode 600), then to the prod Dokploy env (Claude, **APPROVAL**):
-    `CLOUDFLARE_ZONE_ID=04160cf76d6ba4ad5d37d83145eaae57`, `CLOUDFLARE_PURGE_TOKEN`, `BACKUP_S3_BUCKET=kefkenahsap-backups`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY`, `SENTRY_DSN`, `RESEND_API_KEY`, `LEADS_NOTIFY_EMAIL`, `OPENROUTER_API_KEY`. Leave `DEBUG_ERROR_TOKEN` **unset**.
+    `CLOUDFLARE_ZONE_ID=04160cf76d6ba4ad5d37d83145eaae57`, `CLOUDFLARE_PURGE_TOKEN`, `BACKUP_S3_BUCKET=kefkenahsap-backups`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY`, `SENTRY_DSN`, `RESEND_API_KEY`, `LEADS_NOTIFY_EMAIL`, `PUBLISH_NOTIFY_EMAIL` (optional; empty falls back to `LEADS_NOTIFY_EMAIL`), `OPENROUTER_API_KEY`. Leave `DEBUG_ERROR_TOKEN` **unset**.
     Check by **names only** that nothing the compose reads is missing, and that the DB password is URL-safe (`pgurl` encodes it anyway; the compose does not). Prints names and a yes/no, never values:
     ```bash
     ( set -euo pipefail; . ~/Documents/projects/senrecep/kefkenahsap-workspace/kefkenahsap-wt/launch/scripts/launch/env.sh

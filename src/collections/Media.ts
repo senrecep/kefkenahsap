@@ -29,6 +29,11 @@ import { applyWatermark, isStampable } from '@/lib/media/watermark'
 import { revalidateAfterChangeIf, revalidateAfterDelete } from '@/hooks/revalidate'
 import { mediaBulkEndpoint } from '@/endpoints/mediaBulk'
 import { mediaDownloadEndpoint } from '@/endpoints/mediaDownload'
+import { tombstonesEndpoint } from '@/endpoints/tombstones'
+import { tombstoneOnDelete, tombstoneOnTrash } from '@/hooks/legacyTombstone'
+import { serverTrashTime, trashOrAdminDelete } from '@/hooks/trash'
+import { mediaReplaceHeroEndpoint, mediaWhereUsedEndpoint } from '@/endpoints/mediaWhereUsed'
+import { isHomeHeroPhoto } from '@/lib/home/heroSwap'
 
 // WebP only: sources are already WebP; AVIF would double storage and encode time (PLAN §3.3).
 // 480: 2-column phone grids render ~184 CSS px, which at DPR 1.75–2.6 needs 322–480 px; without it they fetched 640 (#116).
@@ -210,11 +215,25 @@ const publishGate: CollectionBeforeChangeHook = async ({ data, req, originalDoc,
   else if (req.locale === 'tr') trAlt = data.alt ?? originalDoc?.alt
   if (trAlt === undefined && operation === 'update' && originalDoc?.id) {
     // No `req` here: Payload would switch req.locale to 'tr' and the rest of this write would land in the Turkish row.
-    const tr = await req.payload.findByID({ collection: 'media', id: originalDoc.id, locale: 'tr', depth: 0 })
+    // trash: a restore (RestoreButton sends no ?locale) reads a photo that is still in the trash.
+    const tr = await req.payload.findByID({ collection: 'media', id: originalDoc.id, locale: 'tr', depth: 0, trash: true })
     trAlt = tr.alt
   }
   const r = checkPublishable({ status, alt: { tr: trAlt ?? '' } })
   if (Result.isFailure(r)) throw publicError(r.errors[0]!.description, 'alt')
+  return data
+}
+
+/**
+ * Decisions 70/91 (#278): the homepage hero photo (image/mobileImage of the published or the latest draft homepage) is
+ * never trashed; a new one is picked first (POST /api/media/:id/replace-hero). Slides may go: the hero skips them.
+ */
+const keepHeroPhoto: CollectionBeforeChangeHook = async ({ data, originalDoc, req }) => {
+  if (!data.deletedAt || originalDoc?.deletedAt || typeof originalDoc?.id !== 'number') return data
+  // No `req`: Payload would switch req.locale (see publishGate).
+  const isHero = await isHomeHeroPhoto(req.payload, originalDoc.id)
+  if (!isHero.ok) throw new APIError(isHero.errors[0]!.description, 500, null, true)
+  if (isHero.value) throw publicError('Önce yeni ana sayfa fotoğrafı seçin.', 'deletedAt')
   return data
 }
 
@@ -313,6 +332,8 @@ const queueTranslation: CollectionAfterChangeHook = async ({ doc, req }) => {
 
 export const Media: CollectionConfig = {
   slug: 'media',
+  // #277: delete = to the trash for 7 days (decision 69); the purgeTrash job (#280) deletes for good.
+  trash: true,
   labels: { singular: 'Görsel', plural: 'Görseller' },
   admin: {
     useAsTitle: 'title',
@@ -322,13 +343,14 @@ export const Media: CollectionConfig = {
     pagination: { defaultLimit: 50 },
   },
   defaultSort: '-createdAt',
-  endpoints: [mediaDownloadEndpoint, mediaBulkEndpoint],
-  access: { read: approvedOrStaff, create: isStaff, update: isStaff, delete: isStaff },
+  endpoints: [tombstonesEndpoint, mediaDownloadEndpoint, mediaBulkEndpoint, mediaWhereUsedEndpoint, mediaReplaceHeroEndpoint],
+  access: { read: approvedOrStaff, create: isStaff, update: isStaff, delete: trashOrAdminDelete },
   hooks: {
     beforeOperation: [stampUpload],
     afterOperation: [sendCdnPurge],
-    beforeChange: [truthfulWatermark, placeholder, publishGate, attachSuggestedTags, trackTranslations],
+    beforeChange: [keepHeroPhoto, serverTrashTime, tombstoneOnTrash, truthfulWatermark, placeholder, publishGate, attachSuggestedTags, trackTranslations],
     afterChange: [cacheNewFiles, purgeReplacedFile, revalidateAfterChangeIf(changeIsPublic, 'media', 'categories', 'projects'), queueAiSuggestion, queueTranslation, queueSeoRename],
+    beforeDelete: [tombstoneOnDelete],
     afterDelete: [revalidateAfterDelete('media', 'categories', 'projects'), purgeDeletedFile],
   },
   fields: [
