@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { answerOf, EMPTY_FORM, factsBody, formFromDraft, moveItem, picksFromParam, PROJECT_DRAFT_KEY, readProjectDraft, writeProjectDraft } from './projectWizard'
+import { answerOf, EMPTY_FORM, factsBody, factsProblem, formFromDraft, moveItem, picksFromParam, PROJECT_DRAFT_KEY, readProjectDraft, writeProjectDraft } from './projectWizard'
 
 const memory = () => {
   const m = new Map<string, string>()
@@ -78,6 +78,20 @@ describe('formFromDraft + factsBody (the künye form ↔ the save body)', () => 
 
   it('an area typed without a unit is sent as m² only if the person picked it; otherwise the server refuses it', () => {
     expect(factsBody({ ...EMPTY_FORM, areaValue: '40' })).toMatchObject({ areaValue: 40, areaUnit: null })
+  })
+
+  it('reads a Turkish thousands dot (1.200 = 1200, 1.200,5 = 1200.5) but keeps a decimal dot (12.5)', () => {
+    expect(factsBody({ ...EMPTY_FORM, areaValue: '1.200', areaUnit: 'm2' }).areaValue).toBe(1200)
+    expect(factsBody({ ...EMPTY_FORM, areaValue: '1.200,5', areaUnit: 'm2' }).areaValue).toBe(1200.5)
+    expect(factsBody({ ...EMPTY_FORM, areaValue: '12.5', areaUnit: 'm' }).areaValue).toBe(12.5)
+  })
+
+  it('factsProblem: a year or an area that is not a number is refused on the client, never sent as an empty value', () => {
+    expect(factsProblem({ ...EMPTY_FORM, year: '20a1' })).toBe('Yılı rakamla yazın.')
+    expect(factsProblem({ ...EMPTY_FORM, areaValue: '40m', areaUnit: 'm2' })).toBe('Alanı rakamla yazın.')
+    expect(factsProblem({ ...EMPTY_FORM, areaValue: '40', areaUnit: '' })).toBe('Alan için birim seçin (m², metre ya da adet).')
+    expect(factsProblem({ ...EMPTY_FORM, year: ' 2021 ', areaValue: '1.200', areaUnit: 'm2' })).toBeUndefined()
+    expect(factsProblem(EMPTY_FORM)).toBeUndefined()
   })
 })
 

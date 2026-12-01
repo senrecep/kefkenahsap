@@ -42,7 +42,7 @@ export async function YeniProjeView({ initPageResult, params, searchParams }: Ad
     budgetUsedPct(req.payload, SystemDateTimeProvider),
     // Karar 91: an unapproved photo may be picked (it is approved at the end); hidden ones stay out.
     req.payload.find({ collection: 'media', ...as, where: { status: { in: ['approved', 'pending'] } }, sort: '-createdAt', limit: PHOTO_LIMIT }),
-    picked.length ? req.payload.find({ collection: 'media', ...as, where: { id: { in: picked } }, pagination: false }) : null,
+    picked.length ? req.payload.find({ collection: 'media', ...as, where: { and: [{ id: { in: picked } }, { status: { in: ['approved', 'pending'] } }] }, pagination: false }) : null,
     req.payload.find({ collection: 'tags', ...as, pagination: false, sort: 'name' }),
     req.payload.findGlobal({ slug: 'aiSettings', depth: 0 }),
   ])

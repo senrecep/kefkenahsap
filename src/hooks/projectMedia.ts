@@ -14,7 +14,7 @@ export const linkMediaOnPublish: CollectionAfterChangeHook = async ({ data, doc,
   if (data._status === 'draft' || doc._status !== 'published') return doc
   const ids = [...new Set([...((doc.gallery ?? []) as Rel[]), doc.cover as Rel].map(relId).filter((id): id is number => id !== undefined))]
   if (!ids.length) return doc
-  await req.payload.update({
+  const { errors } = await req.payload.update({
     collection: 'media',
     where: { and: [{ id: { in: ids } }, { project: { exists: false } }] },
     data: { project: doc.id },
@@ -23,5 +23,7 @@ export const linkMediaOnPublish: CollectionAfterChangeHook = async ({ data, doc,
     req: { ...req },
     context: { skipAi: true },
   })
+  // Non-fatal: the project is live; a refused photo (e.g. publishGate) stays unlinked until a hand edit.
+  if (errors.length) req.payload.logger.warn({ project: doc.id, failed: errors.map((e) => e.id) }, 'project publish: some photos were not linked')
   return doc
 }

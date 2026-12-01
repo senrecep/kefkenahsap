@@ -18,7 +18,7 @@ import type { TagRef } from '@/lib/media/taxonomy'
 import { projectFacts } from '@/lib/projects/facts'
 import { NewTagCard } from '../NewTagCard'
 import type { BudgetLine } from './home'
-import { answerOf, factsBody, moveItem, readProjectDraft, writeProjectDraft, type FactForm, type ProjectDraftInput } from './projectWizard'
+import { answerOf, factsBody, factsProblem, moveItem, readProjectDraft, writeProjectDraft, type FactForm, type ProjectDraftInput } from './projectWizard'
 import { VoiceInputButton } from './VoiceInputButton'
 import { progressShare } from './wizard'
 import '../galeri.css'
@@ -395,7 +395,8 @@ function Check({ admin, api, locale, runId, project, tags, aiEnabled }: { admin:
   }
 
   const save = async () => {
-    if (form.areaValue.trim() && !form.areaUnit) return setError('Alan için birim seçin (m², metre ya da adet).')
+    const problem = factsProblem(form)
+    if (problem) return setError(problem)
     if (!kept.length) return setError('Projede en az bir fotoğraf kalmalı.')
     setBusy('save')
     setError(undefined)

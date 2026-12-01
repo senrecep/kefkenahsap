@@ -75,10 +75,21 @@ export function formFromDraft(p: DraftFacts): FactForm {
   }
 }
 
+// Turkish numbers as #299 reads them: a dot before exactly three digits groups thousands, a comma is the decimal point.
+const trNumber = (s: string) => (/^\d+(?:[.,]\d+)*$/.test(s) ? Number(s.replace(/\.(?=\d{3}(?!\d))/g, '').replace(',', '.')) : NaN)
+
+/** What stops the save on the client, so a typo is never sent as an empty (null) value. */
+export function factsProblem(f: FactForm): string | undefined {
+  if (f.year.trim() && !/^\d{1,4}$/.test(f.year.trim())) return 'Yılı rakamla yazın.'
+  if (!f.areaValue.trim()) return undefined
+  if (Number.isNaN(trNumber(f.areaValue.trim()))) return 'Alanı rakamla yazın.'
+  if (!f.areaUnit) return 'Alan için birim seçin (m², metre ya da adet).'
+}
+
 /** The form as the save body's `facts`: a blank field is null (no claim when unknown); the server checks the ranges. */
 export function factsBody(f: FactForm) {
   const text = (s: string) => s.trim() || null
-  const num = (s: string) => (s.trim() ? Number(s.trim().replace(',', '.')) : null)
+  const num = (s: string) => (s.trim() ? trNumber(s.trim()) : null)
   const areaValue = num(f.areaValue)
   return {
     city: text(f.city),
