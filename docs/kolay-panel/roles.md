@@ -15,6 +15,7 @@ Tablo erişim katmanını (Payload access) anlatır, menüde görünüp görünm
 | Çöpe at | editör + admin | fotoğraflarda editör + admin (#277); diğerlerinde çöp kutusu yok | #281 (kategori, etiket), #282 (proje, yazı, sayfa, bölge, referans) |
 | Çöpten geri yükle | editör + admin | fotoğraflarda editör + admin (#277); diğerlerinde çöp kutusu yok | aynı issue'lar, #283 |
 | Kalıcı sil | yalnızca admin | fotoğraflarda yalnızca admin (#277, `tests/int/media-trash.int.spec.ts`); diğerlerinde editör de kalıcı siliyor (`delete: isStaff`) | aynı issue'lar (`delete` ikiye ayrılır) |
+| Ana sayfa fotoğrafını değiştir (karar 70) | editör + admin | editör + admin: yalnızca `POST /api/media/:id/replace-hero` (#278); yalnızca `image`/`mobileImage` yayınlanır, bekleyen ana sayfa taslağı varsa durur. Ana sayfanın kendisini editör yayınlayamaz (#265) | — (`tests/int/media-where-used.int.spec.ts`) |
 | Çöpü boşalt | yalnızca admin | çöp kutusu yok | #292 (Çöp kutusu ekranı; buton yalnızca admin'de) |
 | Etiket oluştur | editör + admin | editör + admin | — |
 | Kategori metni | editör + admin | editör + admin | — |
