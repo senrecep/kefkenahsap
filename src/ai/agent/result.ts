@@ -37,6 +37,3 @@ export async function readTool(log: { error: (o: object, msg: string) => void },
   log.error({ tool: name, err: r.errors[0]?.description }, 'agent tool failed')
   return toolResult({ hata: note })
 }
-
-/** readTool for the draft tools (#308): same wrapping, a write's note. */
-export const writeTool = (log: { error: (o: object, msg: string) => void }, name: string, write: () => Promise<unknown>) => readTool(log, name, write, 'Bu iş şu an yapılamadı.')

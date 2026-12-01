@@ -14,7 +14,8 @@ import { MAX_WIZARD_PHOTOS, parseGuideRunInput, WIZARD_MESSAGES } from '@/ai/wiz
 import { kickJobs } from '@/jobs/kick'
 
 import { runPreview } from '../links'
-import { writeTool } from '../result'
+import type { CardContext } from './cards'
+import { writeTool } from './write'
 
 /** A refusal in the editor's words; exception text never reaches the model. */
 export const refusalNote = (err: AppError) => ({ hata: WIZARD_MESSAGES[err.code]?.message ?? AI_MESSAGES[err.code]?.message ?? 'Bu iş şu an başlatılamadı.' })
@@ -27,8 +28,8 @@ const notes = z.array(z.string().max(500)).max(40).optional()
  * the budget and writes only a draft, or keeps the text on the run (category). The tool does not wait for the job.
  * Each start passes aiGate like the endpoint, so parallel tool calls cannot queue runs past the rate limit.
  */
-const startRun = (req: PayloadRequest, kind: WizardKind, start: (userId: number) => Promise<Result<{ id: number }>>) =>
-  writeTool(req.payload.logger, kind, async () => {
+const startRun = (req: PayloadRequest, ctx: CardContext, tool: string, args: unknown, kind: WizardKind, start: (userId: number) => Promise<Result<{ id: number }>>) =>
+  writeTool(req, ctx, tool, args, async () => {
     const gate = await aiGate(req.payload, req)
     // aiGate let only staff through, and staff are rows of the users collection.
     const r = gate.ok ? await start(req.user!.id as number) : Result.failure<{ id: number }>(gate.errors[0]!)
@@ -41,38 +42,44 @@ const startRun = (req: PayloadRequest, kind: WizardKind, start: (userId: number)
     return { runId: r.value.id, status: 'queued', preview: runPreview(kind, r.value.id, config.admin.components?.views ?? {}, config.routes.admin) }
   })
 
-export const createGuideDraftTool = (req: PayloadRequest) =>
+export const createGuideDraftTool = (req: PayloadRequest, ctx: CardContext = {}) =>
   tool({
     description:
       'Rehber yazısı taslağı hazırlat (sihirbaz işi). Konu, isteğe bağlı notlar ve onaylı fotoğraf kimlikleri al. Sonuç yalnızca taslaktır; yayınlanmaz. Dönen "preview" bağlantısını kişiye ver.',
     inputSchema: z.object({ topic: z.string().min(1).max(200), notes, mediaIds: ids.optional() }),
-    execute: ({ topic, notes = [], mediaIds = [] }) =>
-      startRun(req, 'wizardGuide', (userId) => {
+    execute: (args) => {
+      const { topic, notes = [], mediaIds = [] } = args
+      return startRun(req, ctx, 'createGuideDraft', args, 'wizardGuide', (userId) => {
         const input = parseGuideRunInput({ topic, notes: notes.join('\n'), mediaIds })
         return input.ok ? startGuideRun(req.payload, { userId, input: input.value }) : Promise.resolve(Result.failure(input.errors[0]!))
-      }),
+      })
+    },
   })
 
-export const createProjectDraftTool = (req: PayloadRequest) =>
+export const createProjectDraftTool = (req: PayloadRequest, ctx: CardContext = {}) =>
   tool({
     description:
       'Seçilen fotoğraflardan proje taslağı hazırlat (sihirbaz işi). Kısa anlatım ve fotoğraf kimlikleri al. Künyede yalnızca anlatımda geçen bilgi yer alır; sonuç taslaktır, yayınlanmaz.',
     inputSchema: z.object({ narration: z.string().min(1).max(4000), mediaIds: ids.min(1) }),
-    execute: ({ narration, mediaIds }) =>
-      startRun(req, 'draftProject', (userId) => {
+    execute: (args) => {
+      const { narration, mediaIds } = args
+      return startRun(req, ctx, 'createProjectDraft', args, 'draftProject', (userId) => {
         const input = parseProjectRunInput({ narration, mediaIds })
         return input.ok ? startProjectRun(req.payload, { userId, input: input.value }) : Promise.resolve(Result.failure(input.errors[0]!))
-      }),
+      })
+    },
   })
 
-export const draftCategoryTextTool = (req: PayloadRequest) =>
+export const draftCategoryTextTool = (req: PayloadRequest, ctx: CardContext = {}) =>
   tool({
     description:
       'Kategori metni hazırlat (kısa açıklama, uzun metin, SSS; fiyat yazılmaz). Metin kategoriye, kişi sihirbaz ekranında "Taslağı kaydet"e basınca taslak olarak yazılır. Dönen "preview" bağlantısını kişiye ver.',
     inputSchema: z.object({ categoryId: z.number().int().positive(), notes }),
-    execute: ({ categoryId, notes = [] }) =>
-      startRun(req, 'draftCategory', (userId) => {
+    execute: (args) => {
+      const { categoryId, notes = [] } = args
+      return startRun(req, ctx, 'draftCategoryText', args, 'draftCategory', (userId) => {
         const input = parseCategoryRunInput({ categoryId, notes: notes.join('\n') })
         return input.ok ? startCategoryRun(req.payload, { userId, input: input.value }) : Promise.resolve(Result.failure(input.errors[0]!))
-      }),
+      })
+    },
   })
