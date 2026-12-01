@@ -2,7 +2,7 @@ import type { CollectionSlug, Endpoint, PayloadRequest } from 'payload'
 
 import { roleOf } from '@/access'
 import { positiveId } from '@/ai/guard'
-import { CMS_PAGES } from '@/lib/cms-pages'
+import { CMS_PAGES } from '@/lib/i18n/cms-pages'
 import { isLegacyPageTarget } from '@/lib/legacy/resolve'
 import { moveToTrash } from '@/lib/trash/move'
 import { categoryTrashWarnings, pageTrashWarnings } from '@/lib/trash/warnings'

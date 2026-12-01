@@ -1,6 +1,8 @@
 import type { CollectionConfig, FieldAccess } from 'payload'
 
 import { isAdmin, isStaff, publishedOrStaff } from '@/access'
+import { editorPublishesDefaultLocaleOnly } from '@/access/publish'
+import { notifyOnPublish, rememberLiveLocales } from '@/hooks/publishNotify'
 import { slugFrom, validSlug } from '@/hooks/slug'
 import { adminRestoresOnly, serverTrashTime } from '@/hooks/trash'
 import { trashEndpoints } from '@/endpoints/trash'
@@ -20,6 +22,8 @@ export const Projects: CollectionConfig = {
     defaultColumns: ['title', '_status', 'categories', 'updatedAt'],
     listSearchableFields: ['title', 'slug'],
     hideAPIURL: true,
+    // #265: the editor gets a Turkish-only publish button (no "Tüm dilleri yayınla"); the admin keeps Payload's.
+    components: { edit: { PublishButton: '/components/admin/PublishAllButton#LocalePublishButton' } },
     group: 'İçerik',
     livePreview: {
       url: ({ data, locale }) => {
@@ -30,7 +34,7 @@ export const Projects: CollectionConfig = {
     },
   },
   endpoints: trashEndpoints({ collection: 'projects', label: 'Proje', revalidate: ['references'] }),
-  hooks: { beforeChange: [adminRestoresOnly, serverTrashTime], afterChange: [revalidateAfterChange('projects', 'references')], afterDelete: [revalidateAfterDelete('projects', 'references')] },
+  hooks: { beforeOperation: [editorPublishesDefaultLocaleOnly], beforeChange: [adminRestoresOnly, serverTrashTime, rememberLiveLocales], afterChange: [revalidateAfterChange('projects', 'references'), notifyOnPublish], afterDelete: [revalidateAfterDelete('projects', 'references')] },
   // Drafts: Payload's Delete/Restore stay with the admin (decision 93); staff trash through POST /api/projects/:id/trash (decision 92).
   access: { read: publishedOrStaff, create: isStaff, update: isStaff, delete: isAdmin },
   versions: { drafts: true },
