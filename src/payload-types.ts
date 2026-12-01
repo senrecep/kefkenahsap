@@ -1920,6 +1920,7 @@ export interface AiSetting {
   translate?: string[] | null;
   draftGuide?: string[] | null;
   draftProjectStory?: string[] | null;
+  wizardGuide?: string[] | null;
   glossary?:
     | {
         tr: string;
@@ -2169,6 +2170,7 @@ export interface AiSettingsSelect<T extends boolean = true> {
   translate?: T;
   draftGuide?: T;
   draftProjectStory?: T;
+  wizardGuide?: T;
   glossary?:
     | T
     | {
