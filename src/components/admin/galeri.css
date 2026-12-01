@@ -603,3 +603,155 @@
   font-size: 18px;
   text-decoration: none;
 }
+
+/* #285: select mode. Entered with the visible "Seç" button; a tap toggles a photo. */
+.galeri__select-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-block-end: 16px;
+}
+
+.galeri__select-row .galeri__btn {
+  flex: 0 0 auto;
+  padding-inline: 24px;
+}
+
+.galeri__bulk-note p {
+  margin-block: 0 8px;
+  font-weight: 600;
+}
+
+.galeri__bulk-note ul,
+.galeri__skipped {
+  margin-block: 0 16px;
+  padding-inline-start: 24px;
+}
+
+.galeri__tick {
+  position: absolute;
+  inset-block-start: 8px;
+  inset-inline-start: 8px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: rgb(29 31 28 / 0.55);
+  color: #fff;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+/* The status badge leaves the top start corner to the check circle. */
+.galeri__thumb[aria-pressed] .galeri__badge {
+  inset-block: auto 8px;
+}
+
+.galeri__card[data-selected] .galeri__thumb {
+  box-shadow: 0 0 0 3px var(--galeri-action);
+}
+
+.galeri__card[data-selected] .galeri__thumb img {
+  opacity: 0.85;
+}
+
+.galeri__card[data-selected] .galeri__tick {
+  background: var(--galeri-action);
+}
+
+/* Bulk bar: sticks to the bottom of the content column (never over Payload's nav), above the phone tab bar. */
+.galeri__bulkbar {
+  position: sticky;
+  inset-block-end: env(safe-area-inset-bottom);
+  z-index: 5;
+  display: grid;
+  gap: 12px;
+  margin-block-start: 24px;
+  padding: 12px;
+  border: 1px solid var(--theme-elevation-150);
+  border-radius: var(--style-radius-m, 6px);
+  background: var(--theme-elevation-0);
+  box-shadow: var(--kp-float);
+}
+
+@media (max-width: 1023px) {
+  body:has(.kp-tabbar) .galeri__bulkbar {
+    inset-block-end: calc(var(--kp-tabbar-height) + env(safe-area-inset-bottom) + 8px);
+  }
+}
+
+.galeri__bulk-row,
+.galeri__bulk-move {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.galeri__bulk-move {
+  align-items: end;
+}
+
+.galeri__bulk-count {
+  flex: 1 1 100%;
+  margin: 0;
+  font-weight: 700;
+}
+
+.galeri__bulkbar .galeri__btn {
+  min-block-size: 56px;
+}
+
+.galeri__bulk-narrow {
+  display: none;
+}
+
+@media (max-width: 639px) {
+  .galeri__bulk-wide {
+    display: none;
+  }
+
+  .galeri__bulk-narrow {
+    display: flex;
+    flex: 1 1 auto;
+  }
+
+  .galeri__bulk-narrow .popup-button {
+    flex: 1 1 auto;
+  }
+}
+
+@media (min-width: 640px) {
+  .galeri__bulk-count {
+    flex: 1 1 auto;
+  }
+}
+
+.galeri__strip {
+  display: flex;
+  gap: 8px;
+  margin-block: 12px;
+  padding: 0;
+  overflow-x: auto;
+  list-style: none;
+}
+
+.galeri__strip img {
+  inline-size: 72px;
+  block-size: 72px;
+  border-radius: var(--style-radius-m, 6px);
+  object-fit: cover;
+}
+
+.galeri__skipped {
+  max-block-size: 200px;
+  overflow-y: auto;
+}
+
+/* The confirmation card renders in Payload's modal container, outside the 48px rule custom.scss sets for the page. */
+.galeri__confirm .btn {
+  min-block-size: 48px;
+}

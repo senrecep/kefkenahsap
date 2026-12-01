@@ -27,6 +27,7 @@ import { SEO_RENAME_QUEUE, isSeoNamed, needsSeoRename, stemOf } from '@/lib/medi
 import { approvalTags, type TagRef } from '@/lib/media/taxonomy'
 import { applyWatermark, isStampable } from '@/lib/media/watermark'
 import { revalidateAfterChangeIf, revalidateAfterDelete } from '@/hooks/revalidate'
+import { mediaBulkEndpoint } from '@/endpoints/mediaBulk'
 import { mediaDownloadEndpoint } from '@/endpoints/mediaDownload'
 import { tombstonesEndpoint } from '@/endpoints/tombstones'
 import { tombstoneOnDelete, tombstoneOnTrash } from '@/hooks/legacyTombstone'
@@ -342,7 +343,7 @@ export const Media: CollectionConfig = {
     pagination: { defaultLimit: 50 },
   },
   defaultSort: '-createdAt',
-  endpoints: [tombstonesEndpoint, mediaDownloadEndpoint, mediaWhereUsedEndpoint, mediaReplaceHeroEndpoint],
+  endpoints: [tombstonesEndpoint, mediaDownloadEndpoint, mediaBulkEndpoint, mediaWhereUsedEndpoint, mediaReplaceHeroEndpoint],
   access: { read: approvedOrStaff, create: isStaff, update: isStaff, delete: trashOrAdminDelete },
   hooks: {
     beforeOperation: [stampUpload],

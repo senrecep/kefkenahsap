@@ -1,11 +1,12 @@
 'use client'
 
-import { CheckboxInput, Popup, PopupList } from '@payloadcms/ui'
+import { CheckboxInput, ConfirmationModal, Popup, PopupList, useModal } from '@payloadcms/ui'
 import Link from 'next/link'
 import type { Where } from 'payload'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import type { Media } from '@/payload-types'
+import { BULK_MAX, checkApprovable, type BulkAction } from '@/lib/media/bulk'
 import { aiReview, aiStalled, fitWithin, mediaBadge, mediaWhere, PAGE_SIZE, type PhotoFilter, reorder, whereParams } from '@/lib/media/galeri'
 import type { I18nSync } from '@/lib/media/i18nSync'
 import type { TagRef } from '@/lib/media/taxonomy'
@@ -21,10 +22,13 @@ type Item = Pick<
 type QueueEntry = { key: string; name: string; state: 'waiting' | 'working' | 'done' | 'error'; message?: string }
 type View = { filter: PhotoFilter; category?: number; q: string }
 type Page = { docs: Item[]; hasNextPage: boolean }
+type BulkReport = { done: number[]; skipped: { id: number; code: string; reason: string }[]; failed: { id: number; message: string }[] }
+type ReadyList = { ready: Item[]; skipped: { item: Item; reason: string }[] }
 
 const MAX_EDGE = 2560
 const percent = new Intl.NumberFormat('tr', { style: 'percent' })
 const STORE_KEY = 'galeri.secim'
+const APPROVE_ALL_MODAL = 'galeri-approve-all'
 const NETWORK_ERROR = 'Bağlantı kurulamadı. İnternetinizi kontrol edip tekrar deneyin.'
 // #284: pill, label, empty-state text. Labels follow the Kolay Panel state table (surface brief).
 const FILTERS: [PhotoFilter, string, string][] = [
@@ -136,6 +140,15 @@ export function GaleriClient({
   const [editing, setEditing] = useState<number | null>(null)
   const [cardError, setCardError] = useState<Record<number, string>>({})
   const [busy, setBusy] = useState<number | null>(null)
+  // #285: select mode is entered with the visible "Seç" button only (no long press, PLAN §15).
+  const [selecting, setSelecting] = useState(false)
+  const [selected, setSelected] = useState<number[]>([])
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const [bulkNote, setBulkNote] = useState<{ text: string; problems: string[] } | null>(null)
+  const [moveOpen, setMoveOpen] = useState(false)
+  const [moveTo, setMoveTo] = useState<number | undefined>(categories[0]?.id)
+  const [readyList, setReadyList] = useState<ReadyList | null>(null)
+  const { openModal } = useModal()
   // Sırala: the whole category of the photo whose menu opened it (the order is per category, never paged).
   const [sortCat, setSortCat] = useState<number | null>(null)
   const [sortItems, setSortItems] = useState<Item[]>([])
@@ -191,6 +204,33 @@ export function GaleriClient({
       live = false
     }
   }, [view, reloads])
+
+  // #285: a new view starts with nothing selected; a selection never reaches photos the editor cannot see.
+  useEffect(() => setSelected([]), [view])
+
+  // #285: "Tümünü onayla" covers every pending photo of this view (all pages), split by the same rule the server checks.
+  // `counts` changes after every approve, so the list follows.
+  // shortcut: refetches the whole pending list on every approve/hide, fine at today's volume; if the backlog grows to
+  // hundreds, take the button count from a count query and fetch the list (sizes.w320 only) when the modal opens.
+  useEffect(() => {
+    if (view.filter !== 'pending') return setReadyList(null)
+    let live = true
+    findMedia(mediaWhere(view), 'pagination=false&select[status]=true&select[alt]=true&select[title]=true&select[filename]=true&select[aiSuggestion]=true&select[sizes]=true&select[url]=true')
+      .then(({ docs }) => {
+        if (!live) return
+        const list: ReadyList = { ready: [], skipped: [] }
+        for (const m of docs) {
+          const r = checkApprovable(m, { onlyReady: true })
+          if (r.ok) list.ready.push(m)
+          else list.skipped.push({ item: m, reason: r.errors[0]!.description })
+        }
+        setReadyList(list)
+      })
+      .catch(() => live && setReadyList(null))
+    return () => {
+      live = false
+    }
+  }, [view, counts])
 
   const refreshCounts = useCallback(() => {
     const v = viewRef.current
@@ -306,6 +346,56 @@ export function GaleriClient({
     }
   }
 
+  function toggle(id: number) {
+    setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
+  }
+
+  function endSelect() {
+    setSelecting(false)
+    setSelected([])
+    setMoveOpen(false)
+  }
+
+  /** #285: one bulk action over `ids`, sent in chunks of BULK_MAX; the cards update in place (none vanishes). */
+  async function runBulk(action: BulkAction, ids: number[], category?: number) {
+    if (!ids.length || bulkBusy) return
+    setBulkBusy(true)
+    setBulkNote(null)
+    const report: BulkReport = { done: [], skipped: [], failed: [] }
+    let error = ''
+    try {
+      for (let i = 0; i < ids.length; i += BULK_MAX) {
+        const r = await api<BulkReport>('/api/media/bulk', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action, ids: ids.slice(i, i + BULK_MAX), category }),
+        })
+        report.done.push(...r.done)
+        report.skipped.push(...r.skipped)
+        report.failed.push(...r.failed)
+      }
+    } catch (e) {
+      error = (e as Error).message
+    }
+    const change: Partial<Item> = action === 'category' ? { category } : { status: action === 'hide' ? 'hidden' : 'approved' }
+    setItems((list) => list.map((m) => (report.done.includes(m.id) ? { ...m, ...change } : m)))
+    const left = selected.filter((id) => !report.done.includes(id))
+    setSelected(left)
+    if (!left.length) setMoveOpen(false)
+    const known = new Map([...items, ...(readyList?.skipped.map((s) => s.item) ?? [])].map((m) => [m.id, nameOf(m)]))
+    const name = (id: number) => known.get(id) ?? `Görsel ${id}`
+    const verb =
+      action === 'category' ? `“${categories.find((c) => c.id === category)?.name ?? ''}” kategorisine taşındı` : action === 'hide' ? 'gizlendi' : 'onaylandı'
+    setBulkNote({
+      text: [`${report.done.length} fotoğraf ${verb}.`, report.skipped.length + report.failed.length ? `${report.skipped.length + report.failed.length} fotoğraf atlandı:` : '', error]
+        .filter(Boolean)
+        .join(' '),
+      problems: [...report.skipped.map((s) => `${name(s.id)}: ${s.reason}`), ...report.failed.map((f) => `${name(f.id)}: ${f.message}`)],
+    })
+    if (report.done.length) refreshCounts()
+    setBulkBusy(false)
+  }
+
   async function startSort(cat: number) {
     setSortCat(cat)
     setSortItems([])
@@ -406,7 +496,7 @@ export function GaleriClient({
   const sortName = categories.find((c) => c.id === sortCat)?.name
 
   return (
-    <div className="galeri">
+    <div className="galeri" data-selecting={selecting || undefined}>
       {/* Fotoğraflar edits Turkish texts only; the content-language switcher would suggest otherwise. */}
       <style>{'.localizer{display:none}'}</style>
       <h1 className="galeri__title">Fotoğraflar</h1>
@@ -615,6 +705,65 @@ export function GaleriClient({
             </label>
           </div>
 
+          {items.length > 0 && (
+            <div className="galeri__select-row">
+              {selecting ? (
+                <button type="button" className="galeri__btn" onClick={() => setSelected(items.map((m) => m.id))}>
+                  Tümünü seç ({items.length})
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="galeri__btn"
+                  onClick={() => {
+                    setSelecting(true)
+                    setEditing(null)
+                    setBulkNote(null)
+                  }}
+                >
+                  Seç
+                </button>
+              )}
+              {!selecting && !!readyList?.ready.length && (
+                <button type="button" className="galeri__btn galeri__btn--primary" disabled={bulkBusy} onClick={() => openModal(APPROVE_ALL_MODAL)}>
+                  Tümünü onayla ({readyList.ready.length})
+                </button>
+              )}
+            </div>
+          )}
+          {/* Always mounted so screen readers announce the bulk result. */}
+          <div className="galeri__bulk-note" role="status">
+            {bulkNote && (
+              <>
+                <p>{bulkNote.text}</p>
+                {bulkNote.problems.length > 0 && (
+                  <ul>
+                    {bulkNote.problems.map((p) => (
+                      <li key={p}>{p}</li>
+                    ))}
+                  </ul>
+                )}
+              </>
+            )}
+          </div>
+          {readyList && (
+            <ConfirmationModal
+              modalSlug={APPROVE_ALL_MODAL}
+              className="galeri__confirm"
+              heading={`${readyList.ready.length} fotoğraf onaylansın mı?`}
+              body={<ApproveAllBody list={readyList} nameOf={nameOf} />}
+              confirmLabel="Evet, hepsini onayla"
+              confirmingLabel="Onaylanıyor…"
+              cancelLabel="Vazgeç"
+              onConfirm={() =>
+                runBulk(
+                  'approveReady',
+                  readyList.ready.map((m) => m.id),
+                )
+              }
+            />
+          )}
+
           {loading && <p className="galeri__note">Fotoğraflar yükleniyor…</p>}
           {!loading && !loadError && items.length === 0 && (
             <div className="galeri__empty">
@@ -640,7 +789,7 @@ export function GaleriClient({
               const label = nameOf(m)
               const cat = typeof m.category === 'number' ? m.category : m.category?.id
               return (
-                <li key={m.id} className="galeri__card" data-id={m.id}>
+                <li key={m.id} className="galeri__card" data-id={m.id} data-selected={(selecting && selected.includes(m.id)) || undefined}>
                   <button
                     type="button"
                     className="galeri__thumb"
@@ -648,10 +797,16 @@ export function GaleriClient({
                       if (el) thumbs.current.set(m.id, el)
                       else thumbs.current.delete(m.id)
                     }}
-                    onClick={() => setEditing(editing === m.id ? null : m.id)}
-                    aria-expanded={editing === m.id}
-                    aria-label={`${label}, ${badge.label}: metni düzenle`}
+                    onClick={() => (selecting ? toggle(m.id) : setEditing(editing === m.id ? null : m.id))}
+                    aria-expanded={selecting ? undefined : editing === m.id}
+                    aria-pressed={selecting ? selected.includes(m.id) : undefined}
+                    aria-label={selecting ? `${label}, ${badge.label}: seç` : `${label}, ${badge.label}: metni düzenle`}
                   >
+                    {selecting && (
+                      <span className="galeri__tick" aria-hidden="true">
+                        {selected.includes(m.id) ? '✓' : ''}
+                      </span>
+                    )}
                     {/* Already-resized CDN renditions; next/image would re-proxy them. */}
                     {src && <img src={src} alt="" loading="lazy" decoding="async" />}
                     <span className="galeri__badge" data-tone={badge.tone}>
@@ -769,6 +924,109 @@ export function GaleriClient({
               {items.length} / {Math.max(counts[view.filter], items.length)} fotoğraf gösteriliyor
             </p>
           )}
+          {selecting && (
+            <div className="galeri__bulkbar" role="region" aria-label="Toplu işlem">
+              {moveOpen && (
+                <form
+                  className="galeri__bulk-move"
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    void runBulk('category', selected, moveTo)
+                  }}
+                >
+                  <label className="galeri__field">
+                    <span>Taşınacak kategori</span>
+                    <select value={moveTo ?? ''} onChange={(e) => setMoveTo(Number(e.target.value))}>
+                      {categories.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <button type="submit" className="galeri__btn galeri__btn--primary" disabled={bulkBusy || !selected.length || !moveTo}>
+                    Taşı
+                  </button>
+                  <button type="button" className="galeri__btn" onClick={() => setMoveOpen(false)}>
+                    Vazgeç
+                  </button>
+                </form>
+              )}
+              <div className="galeri__bulk-row">
+                <p className="galeri__bulk-count">{selected.length} fotoğraf seçildi</p>
+                <button type="button" className="galeri__btn galeri__btn--primary" disabled={bulkBusy || !selected.length} onClick={() => void runBulk('approve', selected)}>
+                  Onayla
+                </button>
+                <button type="button" className="galeri__btn galeri__bulk-wide" aria-expanded={moveOpen} disabled={bulkBusy || !selected.length} onClick={() => setMoveOpen((o) => !o)}>
+                  Kategori
+                </button>
+                <button type="button" className="galeri__btn galeri__bulk-wide" disabled={bulkBusy || !selected.length} onClick={() => void runBulk('hide', selected)}>
+                  Gizle
+                </button>
+                {/* Phones: Kategori and Gizle sit under "Diğer" so the bar keeps one row (surface brief §2). */}
+                <Popup
+                  className="galeri__bulk-narrow"
+                  buttonClassName="galeri__btn"
+                  button="Diğer"
+                  disabled={bulkBusy || !selected.length}
+                  horizontalAlign="right"
+                  verticalAlign="top"
+                  size="fit-content"
+                  render={({ close }) => (
+                    <PopupList.ButtonGroup className="galeri__menu">
+                      <PopupList.Button
+                        onClick={() => {
+                          close()
+                          setMoveOpen(true)
+                        }}
+                      >
+                        Kategoriye taşı
+                      </PopupList.Button>
+                      <PopupList.Button
+                        onClick={() => {
+                          close()
+                          void runBulk('hide', selected)
+                        }}
+                      >
+                        Gizle
+                      </PopupList.Button>
+                    </PopupList.ButtonGroup>
+                  )}
+                />
+                <button type="button" className="galeri__btn galeri__btn--icon" aria-label="Seçimi bitir" onClick={endSelect}>
+                  ×
+                </button>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+
+/** #285: what "Tümünü onayla" will approve (a thumbnail strip) and what it leaves out, with the reason. */
+function ApproveAllBody({ list, nameOf }: { list: ReadyList; nameOf: (m: Item) => string }) {
+  return (
+    <div className="galeri__approve-all">
+      <p>Onaylanan fotoğraflar sitede görünür. Türkçe metni ve yapay zekâ önerisi hazır olanlar onaylanır.</p>
+      <ul className="galeri__strip">
+        {list.ready.map((m) => (
+          <li key={m.id}>
+            <img src={m.sizes?.w320?.url || m.url || ''} alt={nameOf(m)} loading="lazy" decoding="async" />
+          </li>
+        ))}
+      </ul>
+      {list.skipped.length > 0 && (
+        <>
+          <p>Bunlar atlanacak ({list.skipped.length}):</p>
+          <ul className="galeri__skipped">
+            {list.skipped.map(({ item, reason }) => (
+              <li key={item.id}>
+                {nameOf(item)}: {reason}
+              </li>
+            ))}
+          </ul>
         </>
       )}
     </div>
