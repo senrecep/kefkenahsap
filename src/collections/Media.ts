@@ -341,6 +341,7 @@ export const Media: CollectionConfig = {
     defaultColumns: ['filename', 'title', 'status', 'category'],
     group: 'İçerik',
     pagination: { defaultLimit: 50 },
+    components: { beforeList: ['/components/admin/EditorTrashRedirect#EditorTrashRedirect'] },
   },
   defaultSort: '-createdAt',
   endpoints: [tombstonesEndpoint, mediaDownloadEndpoint, mediaBulkEndpoint, mediaWhereUsedEndpoint, mediaReplaceHeroEndpoint],

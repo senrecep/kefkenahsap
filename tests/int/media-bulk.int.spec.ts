@@ -98,4 +98,27 @@ describe('POST /api/media/bulk (#285)', () => {
     const bad = await post(staff, { action: 'category', ids: [a.id], category: 987_654_321 })
     expect([bad.status, (await bad.json()).code]).toEqual([400, 'Media.BulkCategoryNotFound'])
   })
+
+  it('#286: an editor trashes photos (server time) and restores them; a photo already there is skipped', async () => {
+    const a = await photo({ alt: 'Deck', status: 'approved' })
+    const b = await photo({})
+    const before = Date.now()
+    const trashed = await (await post(staff, { action: 'trash', ids: [a.id, b.id] })).json()
+    expect(trashed).toEqual({ done: [a.id, b.id], skipped: [], failed: [] })
+    for (const id of [a.id, b.id]) {
+      const doc = await payload.findByID({ collection: 'media', id, depth: 0, trash: true })
+      expect(Date.parse(doc.deletedAt!)).toBeGreaterThanOrEqual(before - 1000)
+    }
+    // Out of every normal read now.
+    expect((await payload.find({ collection: 'media', where: { id: { in: [a.id, b.id] } }, depth: 0 })).totalDocs).toBe(0)
+    const again = await (await post(staff, { action: 'trash', ids: [a.id] })).json()
+    expect(again.skipped.map((s: { id: number; code: string }) => [s.id, s.code])).toEqual([[a.id, 'Media.AlreadyTrashed']])
+
+    const restored = await (await post(staff, { action: 'restore', ids: [a.id, b.id] })).json()
+    expect(restored).toEqual({ done: [a.id, b.id], skipped: [], failed: [] })
+    const back = await payload.findByID({ collection: 'media', id: a.id, depth: 0 })
+    expect([back.deletedAt ?? null, back.status]).toEqual([null, 'approved'])
+    const notTrashed = await (await post(staff, { action: 'restore', ids: [a.id] })).json()
+    expect(notTrashed.skipped.map((s: { id: number; code: string }) => [s.id, s.code])).toEqual([[a.id, 'Media.NotTrashed']])
+  })
 })
