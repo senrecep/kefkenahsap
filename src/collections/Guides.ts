@@ -6,6 +6,7 @@ import { editorPublishesDefaultLocaleOnly } from '@/access/publish'
 import { notifyOnPublish, rememberLiveLocales } from '@/hooks/publishNotify'
 import { slugFrom, trashedSlugGuard, validSlug } from '@/hooks/slug'
 import { adminRestoresOnly, serverTrashTime } from '@/hooks/trash'
+import { restoreAsDraftEndpoint } from '@/endpoints/restoreAsDraft'
 import { trashEndpoints } from '@/endpoints/trash'
 import { revalidateAfterChange, revalidateAfterDelete } from '@/hooks/revalidate'
 import { type Locale, routing } from '@/i18n/routing'
@@ -52,7 +53,7 @@ export const Guides: CollectionConfig = {
       },
     },
   },
-  endpoints: trashEndpoints({ collection: 'guides', label: 'Yazı' }),
+  endpoints: [...trashEndpoints({ collection: 'guides', label: 'Yazı' }), restoreAsDraftEndpoint('guides')],
   hooks: { beforeOperation: [editorPublishesDefaultLocaleOnly], beforeChange: [adminRestoresOnly, serverTrashTime, trashedSlugGuard, rememberLiveLocales], afterChange: [revalidateAfterChange('guides'), notifyOnPublish], afterDelete: [revalidateAfterDelete('guides')] },
   // Drafts: Payload's Delete/Restore stay with the admin (decision 93); staff trash through POST /api/guides/:id/trash (decision 92).
   access: { read: publishedOrStaff, create: isStaff, update: staffUpdatesUntrashed, delete: isAdmin },
