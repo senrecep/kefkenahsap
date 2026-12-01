@@ -5,3 +5,11 @@ export function categoryTrashWarnings(input: { photos: number; legacyTarget: boo
     ...(input.legacyTarget ? ['Eski sitedeki bu sayfanın adresi buraya yönleniyor; kategori çöp kutusundayken o adres “Sayfa bulunamadı” gösterir.'] : []),
   ]
 }
+
+/**
+ * #282: a `pages` doc shows only through its fixed route (CMS_PAGES), which falls back to the in-repo text when the doc
+ * is gone. So an old WP address that 301s there keeps working, with other text: the editor is told that, not a 404.
+ */
+export function pageTrashWarnings(input: { legacyTarget: boolean }): string[] {
+  return input.legacyTarget ? ['Eski sitedeki bu sayfanın adresi buraya yönleniyor; sayfa çöp kutusundayken o adreste sitenin hazır metni görünür.'] : []
+}
