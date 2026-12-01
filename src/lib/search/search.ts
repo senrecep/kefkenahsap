@@ -29,7 +29,8 @@ export const GROUPS: Group[] = [
     table: 'categories_locales',
     parent: 'categories',
     doc: `search_norm(coalesce(l."name", '') || ' ' || coalesce(l."short_desc", ''))`,
-    visible: `p."_status" = 'published'`,
+    // Trash filter before LIMIT, so a trashed category never takes a result slot (#281).
+    visible: `p."_status" = 'published' AND p."deleted_at" IS NULL`,
   },
   {
     collection: 'media',
@@ -44,17 +45,18 @@ export const GROUPS: Group[] = [
     table: 'projects_locales',
     parent: 'projects',
     doc: `search_norm(coalesce(l."title", ''))`,
-    visible: `p."_status" = 'published'`,
+    // Trash filter before LIMIT, so a trashed project never takes a result slot (#282).
+    visible: `p."_status" = 'published' AND p."deleted_at" IS NULL`,
   },
   {
     collection: 'guides',
     table: 'guides_locales',
     parent: 'guides',
     doc: `search_norm(coalesce(l."title", '') || ' ' || coalesce(l."excerpt", ''))`,
-    visible: `p."_status" = 'published'`,
+    visible: `p."_status" = 'published' AND p."deleted_at" IS NULL`,
     select: { title: true, excerpt: true, slug: true },
   },
-  { collection: 'tags', table: 'tags_locales', parent: 'tags', doc: `search_norm(coalesce(l."name", ''))`, visible: 'true' },
+  { collection: 'tags', table: 'tags_locales', parent: 'tags', doc: `search_norm(coalesce(l."name", ''))`, visible: `p."deleted_at" IS NULL` },
 ]
 
 /**

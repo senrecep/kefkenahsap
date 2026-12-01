@@ -41,13 +41,11 @@ export async function GalleryPage({ params, searchParams }: Props) {
   const q = parsed.value
 
   const [t, { categories, tags, category, tag, unknown }] = await Promise.all([getTranslations('Gallery'), resolveGalleryFilter(locale, q)])
+  // A filter that no longer exists (a trashed or deleted tag/category, #281) has no page.
+  if (unknown) notFound()
   const [rows, page] = await Promise.all([
     getGalleryTagRows(tags, q.tag, category?.id),
-    unknown
-      ? { items: [], total: 0, nextCursor: null }
-      : !category && !tag
-        ? getUnfilteredGallery(locale, q.page)
-        : getGalleryPage(locale, { categoryId: category?.id, tagId: tag?.id, limit: PAGE_SIZE * q.page }),
+    !category && !tag ? getUnfilteredGallery(locale, q.page) : getGalleryPage(locale, { categoryId: category?.id, tagId: tag?.id, limit: PAGE_SIZE * q.page }),
   ])
 
   const filter = { ...(q.category ? { kategori: q.category } : {}), ...(q.tag ? { etiket: q.tag } : {}) }

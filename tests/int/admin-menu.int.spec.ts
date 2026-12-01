@@ -21,8 +21,9 @@ describe('admin nav per role', async () => {
   })
 
   // #192: Menüler is hidden from everyone too: the site's menus are built in code, so its edits changed nothing.
-  it('admin sees everything except the always-hidden lead photos and Menüler', () => {
-    expect(entities.filter((e) => isHidden(e, admin)).map((e) => e.slug)).toEqual(['lead-photos', 'navigation'])
+  // #279: legacy-tombstones is internal bookkeeping written only by the media hooks.
+  it('admin sees everything except the always-hidden lead photos, tombstones and Menüler', () => {
+    expect(entities.filter((e) => isHidden(e, admin)).map((e) => e.slug)).toEqual(['lead-photos', 'legacy-tombstones', 'navigation'])
   })
 
   it('a missing user is treated as hidden (fail closed)', () => {

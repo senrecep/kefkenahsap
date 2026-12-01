@@ -49,9 +49,14 @@ for (const def of defs) {
   const label = `tag ${def.slug.tr} (${def.axis})`
   try {
     // Matched by tr slug, else by en slug (a tag the owner renamed in TR but kept in EN is still the same tag).
-    let found: { id: number; axis: string } | undefined
+    // trash: a trashed tag still holds its (unique) slug; it is left alone, never recreated (#281).
+    let found: { id: number; axis: string; deletedAt?: string | null } | undefined
     for (const locale of ['tr', 'en'] as const) {
-      found ??= (await payload.find({ collection: 'tags', locale, where: { slug: { equals: def.slug[locale] } }, limit: 1, depth: 0, select: { axis: true } })).docs[0]
+      found ??= (await payload.find({ collection: 'tags', locale, where: { slug: { equals: def.slug[locale] } }, limit: 1, depth: 0, trash: true, select: { axis: true, deletedAt: true } })).docs[0]
+    }
+    if (found?.deletedAt) {
+      console.log(`${dry}${label}: in the trash, skipped`)
+      continue
     }
     if (found && found.axis !== def.axis) {
       otherAxis.push(`${def.slug.tr} (${found.axis}, v0: ${def.axis})`)

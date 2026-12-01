@@ -173,6 +173,36 @@
   color: var(--theme-error-650);
 }
 
+.galeri__queue li .galeri__btn {
+  justify-self: start;
+  margin-block-start: 6px;
+}
+
+.galeri__queue-status {
+  margin-block: 0 8px;
+  font-weight: 700;
+}
+
+/* #288: total progress of the current batch, by file count. */
+.galeri__progress {
+  display: block;
+  inline-size: 100%;
+  block-size: 12px;
+  margin-block-end: 12px;
+  accent-color: var(--galeri-action);
+}
+
+.galeri__leftover {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  margin-block-end: 12px;
+}
+
+.galeri__leftover p {
+  margin: 0;
+}
+
 .galeri__queue-name {
   font-weight: 600;
   overflow-wrap: anywhere;
@@ -602,6 +632,25 @@
   align-items: center;
   font-size: 18px;
   text-decoration: none;
+}
+
+/* #287: a card whose AI suggestion just arrived glows once in the "waiting for approval" colour. */
+.galeri__card[data-ready] {
+  animation: galeri-ready 4s ease-out;
+}
+
+@keyframes galeri-ready {
+  from {
+    border-color: var(--theme-warning-500);
+    box-shadow: 0 0 0 4px var(--theme-warning-100);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .galeri__card[data-ready] {
+    animation: none;
+    border-color: var(--theme-warning-500);
+  }
 }
 
 /* #285: select mode. Entered with the visible "Seç" button; a tap toggles a photo. */

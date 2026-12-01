@@ -18,6 +18,9 @@ test('Galeri: upload three photos, reorder (↑, En başa, En sona, fast ↓↓)
   const cat = await payload.create({ collection: 'categories', locale: 'tr', data: { name: `E2E Galeri ${run}` } })
   const photo = async (r: number, g: number, b: number) =>
     sharp({ create: { width: 1600, height: 1200, channels: 3, background: { r, g, b } } }).jpeg().toBuffer()
+  // #287: uploads are AI-tagged under the fake model; this test drives the untagged flow (approve needs alt text).
+  const { enabled: aiWas } = await payload.findGlobal({ slug: 'aiSettings' })
+  await payload.updateGlobal({ slug: 'aiSettings', data: { enabled: false } })
 
   try {
     const page = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage()
@@ -35,7 +38,7 @@ test('Galeri: upload three photos, reorder (↑, En başa, En sona, fast ↓↓)
     await pill(/^Tümü/).click()
     await expect(page.getByText('Bu kategoride henüz fotoğraf yok.')).toBeVisible()
 
-    const [a, b, c] = ['birinci', 'ikinci', 'ucuncu'].map((n) => `${n}-${run}.webp`) as [string, string, string]
+    const stored = ['birinci', 'ikinci', 'ucuncu'].map((n) => `${n}-${run}.webp`)
     await page.locator('input[type="file"]').setInputFiles([
       { name: `birinci-${run}.jpg`, mimeType: 'image/jpeg', buffer: await photo(160, 110, 60) },
       { name: `ikinci-${run}.jpg`, mimeType: 'image/jpeg', buffer: await photo(60, 110, 160) },
@@ -43,13 +46,17 @@ test('Galeri: upload three photos, reorder (↑, En başa, En sona, fast ↓↓)
     ])
     await expect(page.getByText('3 fotoğraf yüklendi.')).toBeVisible({ timeout: 90_000 })
     // #169: admin uploads are stamped with the site watermark.
-    const uploaded = await payload.find({ collection: 'media', where: { filename: { in: [a, b, c] } }, depth: 0 })
+    // #288: the three go up in parallel, so the site order is the order they finished in.
+    const uploaded = await payload.find({ collection: 'media', where: { filename: { in: stored } }, sort: '_media_media_order', depth: 0 })
     expect(uploaded.docs.map((d) => d.watermark)).toEqual(['applied', 'applied', 'applied'])
+    const [a, b, c] = uploaded.docs.map((d) => d.filename!) as [string, string, string]
+    expect([a, b, c].sort()).toEqual(stored)
     await expect(page.getByRole('button', { name: 'Onay bekleyenleri göster' })).toBeVisible()
 
     const names = page.locator('.galeri__card .galeri__name')
-    await expect(names).toHaveText([a, b, c])
-    await expect(page.locator('.galeri__badge').first()).toHaveText('Yapay zekâ hazırlıyor')
+    await expect(names).toHaveCount(3)
+    expect((await names.allInnerTexts()).sort()).toEqual(stored)
+    await expect(page.locator('.galeri__badge').first()).toHaveText('Yapay zekâ kapalı')
 
     const rows = page.locator('.galeri__row .galeri__name')
     await sortFrom(b)
@@ -105,6 +112,7 @@ test('Galeri: upload three photos, reorder (↑, En başa, En sona, fast ↓↓)
     // Docs screenshot only on demand (UPDATE_SCREENSHOTS=1) to avoid churn in normal runs.
     if (process.env.UPDATE_SCREENSHOTS) await page.screenshot({ path: 'docs/screens/admin-galeri-mobile.png', fullPage: true })
   } finally {
+    await payload.updateGlobal({ slug: 'aiSettings', data: { enabled: aiWas } })
     await payload.delete({ collection: 'media', where: { category: { equals: cat.id } } })
     await payload.delete({ collection: 'categories', id: cat.id })
     await payload.delete({ collection: 'users', where: { email: { equals: testUser.email } } })
