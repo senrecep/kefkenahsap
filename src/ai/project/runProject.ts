@@ -1,6 +1,6 @@
 import { convertMarkdownToLexical, editorConfigFactory } from '@payloadcms/richtext-lexical'
 import type { FilePart } from 'ai'
-import type { Payload } from 'payload'
+import type { Payload, PayloadRequest } from 'payload'
 import { Err } from 'tsentials/errors'
 import { Result } from 'tsentials/result'
 import type { DateTimeProvider } from 'tsentials/time'
@@ -12,11 +12,12 @@ import { DraftProjectSchema, draftProjectInput, draftProjectSystem } from '@/ai/
 import { budgetedRun } from '@/ai/reserve'
 import { cleanBodyMarkdown } from '@/ai/wizard/guide'
 import { createWithFreeSlug } from '@/ai/wizard/runGuide'
-import { runErrorMessage, WIZARD_QUEUE } from '@/ai/wizard/runs'
+import { runErrorMessage, saveErrorOf, WIZARD_QUEUE } from '@/ai/wizard/runs'
 import { routing } from '@/i18n/routing'
 import { mediaBucket, readObject } from '@/lib/media/renameStored'
 import { slugify } from '@/lib/slug'
 import { projectDraftData, projectLinks, type ProjectRunInput, visionIds } from './project'
+import { parseProjectSave } from './review'
 import { checkFacts } from './sourceMatch'
 
 /** Creates the `ai-runs` row (queued) and queues its job. The caller kicks the runner (kickJobs). */
@@ -95,7 +96,7 @@ export async function runProjectJob(payload: Payload, runId: number, clock: Date
 
     const result = await budgetedRun(
       payload,
-      { task: 'draftProject', source: 'wizard', docRef: `ai-runs:${runId}`, userId, budgetUsd: settings.monthlyBudgetUsd, clock },
+      { task: 'draftProject', source: 'wizard', docRef: `ai-runs:${runId}`, userId, rateChecked: true, budgetUsd: settings.monthlyBudgetUsd, clock },
       {
         chain: resolveChain('draftProject', { draftProject: settings.draftProject }, process.env),
         getModel: aiModel('draftProject'),
@@ -142,4 +143,29 @@ export async function runProjectJob(payload: Payload, runId: number, clock: Date
   if (done.ok) return done.value
   payload.logger.error({ err: done.errors[0]!.description, runId }, 'draftProject: run failed')
   return fail(done.errors[0]!)
+}
+
+/**
+ * "Taslağı kaydet" for a project run (#301): the künye the person confirmed, corrected or answered (skipped stays
+ * empty), the gallery order, the cover and the tags, onto the run's project. Always a draft save (`draft: true`, no
+ * `_status`): an editor's non-draft Turkish save would publish (karar 91). Access is the caller's.
+ */
+export function saveProjectRun(req: PayloadRequest, run: { status: string; resultRef?: string | null }, body: unknown): Promise<Result<{ id: number }>> {
+  const [collection, docId] = run.resultRef?.split(':') ?? []
+  if (run.status !== 'ready' || collection !== 'projects' || !docId) return Promise.resolve(Result.failure(Err.conflict('Run.NotReady', `run is ${run.status}`)))
+  const id = Number(docId)
+  const as = { req, overrideAccess: false, locale: lang, draft: true, depth: 0 } as const
+  return Result.tryAsync(() => req.payload.findByID({ collection: 'projects', id, ...as }), (e) => saveErrorOf(e, id)).then(async (found) => {
+    if (!found.ok) return Result.failure<{ id: number }>(found.errors[0]!)
+    const gallery = (found.value.gallery ?? []).map((m) => (typeof m === 'object' ? m.id : m))
+    const input = parseProjectSave(body, { gallery })
+    if (!input.ok) return Result.failure<{ id: number }>(input.errors[0]!)
+    return Result.tryAsync(
+      async () => {
+        await req.payload.update({ collection: 'projects', id, ...as, data: input.value })
+        return { id }
+      },
+      (e) => saveErrorOf(e, id),
+    )
+  })
 }

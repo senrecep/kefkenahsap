@@ -1,7 +1,7 @@
 import type { DateTimeProvider } from 'tsentials/time'
 
 /** Decision 69: a document stays in the trash for 7 days (from its server-written `deletedAt`, src/lib/trash/time.ts). */
-const TRASH_DAYS = 7
+export const TRASH_DAYS = 7
 
 /** #280: documents trashed before this ISO time are deleted for good. */
 export const purgeCutoff = (clock: DateTimeProvider): string => new Date(clock.utcNowMs() - TRASH_DAYS * 86_400_000).toISOString()

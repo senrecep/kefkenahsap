@@ -139,4 +139,16 @@ describe('GET /api/media/tombstones', () => {
     expect(body.bySlug[deleted.seoFilename!]).toEqual(body.bySeedKey[deleted.seedKey!])
     expect(body.bySeedKey[orphan.seedKey!]!.targets).toMatchObject({ tr: '/tr/galeri', en: '/en/gallery' })
   })
+
+  it('keeps a deleted slug redirecting while only a pending photo holds it; an approved one takes the page over', async () => {
+    process.env.INTERNAL_API_TOKEN = TOKEN
+    const deleted = await legacyPhoto(category)
+    await rest('admin', 'DELETE', `/media/${deleted.id}`)
+    const heir = await legacyPhoto(category)
+    await payload.update({ collection: 'media', id: heir.id, data: { seoFilename: deleted.seoFilename, status: 'pending' } as never, context: { skipAi: true } })
+    const slugs = async () => ((await rest(null, 'GET', '/media/tombstones', undefined, { 'x-internal-token': TOKEN })).json as unknown as Tombstones).bySlug
+    expect((await slugs())[deleted.seoFilename!]).toMatchObject({ status: 301 })
+    await payload.update({ collection: 'media', id: heir.id, data: { status: 'approved' } as never, context: { skipAi: true } })
+    expect((await slugs())[deleted.seoFilename!]).toBeUndefined()
+  })
 })

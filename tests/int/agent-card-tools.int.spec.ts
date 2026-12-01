@@ -77,7 +77,7 @@ async function tool(name: string, input: object) {
   const t = (agentTools(editorReq, { conversationId: `card-${stamp}` }) as Record<string, unknown>)[name] as { execute: (i: object, o: object) => Promise<string> }
   const out = await t.execute(input, { toolCallId: 't', messages: [] })
   expect(out.startsWith(`${RESULT_OPEN}\n`) && out.endsWith(`\n${RESULT_CLOSE}`)).toBe(true)
-  return JSON.parse(out.slice(RESULT_OPEN.length + 1, -(RESULT_CLOSE.length + 1))) as { kart?: { id: number; hedefler: { id: number; uses?: unknown[]; goesLive?: boolean }[]; ayrintilar: Record<string, unknown> }; hata?: string }
+  return JSON.parse(out.slice(RESULT_OPEN.length + 1, -(RESULT_CLOSE.length + 1))) as { kart?: { id: number; hedefler: { id: number; uses?: unknown[]; goesLive?: boolean; thumb?: string }[]; ayrintilar: Record<string, unknown> }; hata?: string }
 }
 /** Opens a card through the tool and says "Evet" to it. */
 async function yes(name: string, input: object) {
@@ -191,6 +191,10 @@ describe('the card the model and the chat get', () => {
     created.push({ collection: 'categories', id: category })
     const trashCard = await tool('trashDocs', { collection: 'media', ids: [p] })
     expect(trashCard.kart!.hedefler[0]!.uses).toContainEqual({ collection: 'categories', id: category, title: `Kapak ${key}`, field: 'cover' })
+    // #310: the chat card shows each photo's thumbnail: the CDN file, never /api/media/file.
+    const doc = await media(p)
+    expect(trashCard.kart!.hedefler[0]!.thumb).toBe(doc.thumbnailURL)
+    expect(trashCard.kart!.hedefler[0]!.thumb).not.toContain('/api/media/file')
 
     const [live, draft] = [await guide('published'), await guide('draft')]
     await trashGuide(live)

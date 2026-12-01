@@ -1,5 +1,5 @@
 // #56 "AI ile taslak" against the fake model (AI_FAKE_PROVIDER=1): always a draft version, never published,
-// only empty fields, facts limited to notes + photo captions + site settings.
+// filled text rewritten only as a draft (#298), facts limited to notes + photo captions + site settings.
 import { mkdirSync } from 'fs'
 import os from 'os'
 import path from 'path'
@@ -9,6 +9,7 @@ import { Result } from 'tsentials/result'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { draftDocument } from '@/ai/draft/run'
+import { aiDraftEndpoint } from '@/endpoints/ai'
 import { fakeCalls } from '@/ai/fake'
 
 const stamp = Date.now()
@@ -16,6 +17,9 @@ let payload: Payload
 let req: PayloadRequest
 const cleanup: { collection: 'guides' | 'projects' | 'media' | 'users'; id: number }[] = []
 const settings = () => payload.findGlobal({ slug: 'aiSettings' })
+const handWritten = {
+  root: { type: 'root', format: '', indent: 0, version: 1, direction: null, children: [{ type: 'paragraph', format: '', indent: 0, version: 1, direction: null, children: [{ type: 'text', text: 'Elle yazıldı', format: 0, mode: 'normal', style: '', detail: 0, version: 1 }] }] },
+}
 
 beforeAll(async () => {
   const { default: config } = await import('@/payload.config')
@@ -88,18 +92,37 @@ describe('draftDocument (#56)', () => {
     expect(usage.docs.map((d) => d.task)).toEqual(['draftProjectStory'])
   })
 
-  it('never overwrites text a person wrote: a filled body is refused before any model call', async () => {
-    const g = await payload.create({ collection: 'guides', locale: 'tr', data: { title: `Dolu ${stamp}` } })
+  it('rewrites filled text only as a draft: the public read still returns the old text (#298)', async () => {
+    const g = await payload.create({ collection: 'guides', locale: 'tr', data: { title: `Dolu ${stamp}`, body: handWritten as never, _status: 'published' } })
     cleanup.push({ collection: 'guides', id: g.id })
-    await payload.update({
-      collection: 'guides',
-      id: g.id,
-      locale: 'tr',
-      data: { body: { root: { type: 'root', format: '', indent: 0, version: 1, direction: null, children: [{ type: 'paragraph', format: '', indent: 0, version: 1, direction: null, children: [{ type: 'text', text: 'Elle yazıldı', format: 0, mode: 'normal', style: '', detail: 0, version: 1 }] }] } } as never },
+
+    const r = await draftDocument({ payload, req, collection: 'guides', id: g.id, notes: ['Yeniden yazılan not'], mediaIds: [], settings: await settings() })
+    expect(Result.isSuccess(r)).toBe(true)
+
+    const draft = await payload.findByID({ collection: 'guides', id: g.id, locale: 'tr', draft: true })
+    expect(JSON.stringify(draft.body)).toContain('Yeniden yazılan not')
+    expect(JSON.stringify(draft.body)).not.toContain('Elle yazıldı')
+    const published = await payload.find({ collection: 'guides', where: { id: { equals: g.id } }, locale: 'tr', draft: false, overrideAccess: false })
+    expect(JSON.stringify(published.docs[0]?.body)).toContain('Elle yazıldı')
+  })
+
+  it('the endpoint ignores `_status`/`draft` in the body: a rewrite never publishes (#298)', async () => {
+    const g = await payload.create({ collection: 'guides', locale: 'tr', data: { title: `Uç ${stamp}`, body: handWritten as never, _status: 'published' } })
+    cleanup.push({ collection: 'guides', id: g.id })
+    const endpointReq = Object.assign(await createLocalReq({ user: req.user as never }, payload), {
+      method: 'POST',
+      headers: new Headers({ 'content-type': 'application/json' }),
+      data: { collection: 'guides', id: g.id, notes: '- Uçtan gelen not', _status: 'published', draft: false },
     })
-    const calls = fakeCalls.length
-    const r = await draftDocument({ payload, req, collection: 'guides', id: g.id, notes: ['x'], mediaIds: [], settings: await settings() })
-    expect(Result.isFailure(r) && r.errors[0]?.code).toBe('Draft.NotEmpty')
-    expect(fakeCalls.length).toBe(calls)
+    const res = await aiDraftEndpoint.handler(endpointReq as never)
+    expect(res.status).toBe(200)
+
+    const published = await payload.findByID({ collection: 'guides', id: g.id, locale: 'tr', draft: false })
+    expect(published._status).toBe('published')
+    expect(JSON.stringify(published.body)).toContain('Elle yazıldı')
+    expect(JSON.stringify(published.body)).not.toContain('Uçtan gelen not')
+    const latest = await payload.findVersions({ collection: 'guides', where: { parent: { equals: g.id } }, sort: '-updatedAt', limit: 1 })
+    expect(latest.docs[0]?.version._status).toBe('draft')
+    expect(JSON.stringify(latest.docs[0]?.version.body)).toContain('Uçtan gelen not')
   })
 })

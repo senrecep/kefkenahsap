@@ -110,7 +110,9 @@ export const WIZARD_MESSAGES: Record<string, { status: number; message: string }
   'Wizard.NarrationRequired': { status: 400, message: 'İşi birkaç cümleyle anlatın.' },
   'Wizard.NarrationTooLong': { status: 400, message: 'Anlatım en çok 4.000 karakter olabilir. Kısaltıp yeniden deneyin.' },
   'Wizard.PhotosRequired': { status: 400, message: 'Projeye en az bir fotoğraf seçin.' },
+  'Wizard.BadFact': { status: 400, message: 'Künyede hatalı bir değer var. Yılı 1980–2100 arasında, alanı birimiyle yazın.' },
   'Wizard.CategoryRequired': { status: 400, message: 'Bir kategori seçin.' },
+  // #302: "Metin", not "Yazı": a category text and a project are not guides.
   'Run.NotReady': { status: 409, message: 'Metin hâlâ hazırlanıyor ya da hazırlanamadı. Hazır olunca kaydedebilirsiniz.' },
   'Run.AlreadySaved': { status: 409, message: 'Bu metin zaten taslak olarak kaydedildi.' },
   'Run.NotFound': { status: 404, message: 'Bu hazırlık bulunamadı.' },

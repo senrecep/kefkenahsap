@@ -18,17 +18,20 @@ export const AiSettings: GlobalConfig = {
   fields: [
     { name: 'enabled', type: 'checkbox', defaultValue: true, label: 'Yeni yüklemelerde otomatik öneri üret' },
     { name: 'costPanel', type: 'ui', admin: { components: { Field: '/components/admin/ai/AiCostPanel#AiCostPanel' } } },
-    { name: 'monthlyBudgetUsd', type: 'number', defaultValue: 10, label: 'Aylık bütçe (USD); dolunca AI işleri durur' },
+    { name: 'monthlyBudgetUsd', type: 'number', defaultValue: 25, label: 'Aylık bütçe (USD); dolunca AI işleri durur' },
+    // #271: send record of the owner's budget e-mails ({ "2026-11:80": iso }). Written only by an atomic SQL claim
+    // (notifyBudget); never by the form, so a stale admin save cannot wipe it and resend an e-mail.
+    { name: 'alertsSent', type: 'json', access: { update: () => false }, admin: { hidden: true } },
     chain('tagImage', 'Görsel etiketleme modelleri'),
     chain('translate', 'Çeviri modelleri'),
     chain('draftGuide', 'Rehber taslağı modelleri'),
     chain('draftProjectStory', 'Proje hikayesi taslağı modelleri'),
-    chain('agent', 'Asistan modelleri'),
-    // Decision 89: the agent's own monthly cap, counted inside the monthly budget above.
-    { name: 'agentMonthlyCapUsd', type: 'number', defaultValue: 10, min: 0, label: 'Asistanın aylık tavanı (USD); aylık bütçenin içinden, dolunca asistan durur' },
     chain('wizardGuide', 'Rehber sihirbazı modelleri'),
     chain('draftProject', 'Fotoğraflardan proje modelleri'),
     chain('draftCategory', 'Kategori metni modelleri'),
+    chain('agent', 'Asistan modelleri'),
+    // Decision 89: the agent's own monthly cap, counted inside the monthly budget above.
+    { name: 'agentMonthlyCapUsd', type: 'number', defaultValue: 10, min: 0, label: 'Asistanın aylık tavanı (USD); aylık bütçenin içinden, dolunca asistan durur' },
     {
       name: 'glossary',
       type: 'array',

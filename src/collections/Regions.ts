@@ -6,6 +6,7 @@ import { notifyOnPublish, rememberLiveLocales } from '@/hooks/publishNotify'
 import { slugFrom, trashedSlugGuard, validSlug } from '@/hooks/slug'
 import { adminRestoresOnly, serverTrashTime } from '@/hooks/trash'
 import { trashEndpoints } from '@/endpoints/trash'
+import { i18nSyncField, keepI18nSync, queueTranslateDoc } from '@/hooks/autoTranslate'
 import { revalidateAfterChange, revalidateAfterDelete } from '@/hooks/revalidate'
 
 /**
@@ -25,7 +26,7 @@ export const Regions: CollectionConfig = {
     group: 'İçerik',
     hideAPIURL: true,
     // #265: the editor gets a Turkish-only publish button (no "Tüm dilleri yayınla"); the admin keeps Payload's.
-    components: { edit: { PublishButton: '/components/admin/PublishAllButton#LocalePublishButton' } },
+    components: { edit: { PublishButton: '/components/admin/PublishAllButton#LocalePublishButton' }, beforeList: ['/components/admin/EditorTrashRedirect#EditorTrashRedirect'] },
     description: 'En az 3 yayında proje ve 250 kelimelik kendi metni olan bölge arama motorlarına açılır; diğerleri gizli (noindex) kalır.',
     livePreview: {
       url: ({ data, locale }) => {
@@ -35,11 +36,12 @@ export const Regions: CollectionConfig = {
     },
   },
   endpoints: trashEndpoints({ collection: 'regions', label: 'Bölge' }),
-  hooks: { beforeOperation: [editorPublishesDefaultLocaleOnly], beforeChange: [adminRestoresOnly, serverTrashTime, trashedSlugGuard, rememberLiveLocales], afterChange: [revalidateAfterChange('regions'), notifyOnPublish], afterDelete: [revalidateAfterDelete('regions')] },
+  hooks: { beforeOperation: [editorPublishesDefaultLocaleOnly], beforeChange: [adminRestoresOnly, serverTrashTime, trashedSlugGuard, rememberLiveLocales, keepI18nSync], afterChange: [revalidateAfterChange('regions'), notifyOnPublish, queueTranslateDoc('regions')], afterDelete: [revalidateAfterDelete('regions')] },
   // Drafts: Payload's Delete/Restore stay with the admin (decision 93); staff trash through POST /api/regions/:id/trash (decision 92).
   access: { read: publishedOrStaff, create: isStaff, update: staffUpdatesUntrashed, delete: isAdmin },
   versions: { drafts: true },
   fields: [
+    i18nSyncField,
     { name: 'name', type: 'text', localized: true, required: true, label: 'Bölge adı' },
     {
       name: 'slug',

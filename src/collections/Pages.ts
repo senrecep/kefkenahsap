@@ -6,6 +6,7 @@ import { notifyOnPublish, rememberLiveLocales } from '@/hooks/publishNotify'
 import { slugFrom, trashedSlugGuard, validSlug } from '@/hooks/slug'
 import { adminRestoresOnly, serverTrashTime } from '@/hooks/trash'
 import { pageTrashEndpoints } from '@/endpoints/trash'
+import { i18nSyncField, keepI18nSync, queueTranslateDoc } from '@/hooks/autoTranslate'
 import { revalidateAfterChange, revalidateAfterDelete } from '@/hooks/revalidate'
 import { cmsPagePath } from '@/lib/i18n/cms-pages'
 import { aiTranslateField, localeStatusField } from './aiFields'
@@ -23,7 +24,7 @@ export const Pages: CollectionConfig = {
     defaultColumns: ['title', '_status', 'updatedAt'],
     hideAPIURL: true,
     // #265: the editor gets a Turkish-only publish button (no "Tüm dilleri yayınla"); the admin keeps Payload's.
-    components: { edit: { PublishButton: '/components/admin/PublishAllButton#LocalePublishButton' } },
+    components: { edit: { PublishButton: '/components/admin/PublishAllButton#LocalePublishButton' }, beforeList: ['/components/admin/EditorTrashRedirect#EditorTrashRedirect'] },
     group: 'İçerik',
     livePreview: {
       url: ({ data, locale }) =>
@@ -31,11 +32,12 @@ export const Pages: CollectionConfig = {
     },
   },
   endpoints: pageTrashEndpoints,
-  hooks: { beforeOperation: [editorPublishesDefaultLocaleOnly], beforeChange: [adminRestoresOnly, serverTrashTime, trashedSlugGuard, rememberLiveLocales], afterChange: [revalidateAfterChange('pages'), notifyOnPublish], afterDelete: [revalidateAfterDelete('pages')] },
+  hooks: { beforeOperation: [editorPublishesDefaultLocaleOnly], beforeChange: [adminRestoresOnly, serverTrashTime, trashedSlugGuard, rememberLiveLocales, keepI18nSync], afterChange: [revalidateAfterChange('pages'), notifyOnPublish, queueTranslateDoc('pages')], afterDelete: [revalidateAfterDelete('pages')] },
   // Drafts: Payload's Delete/Restore stay with the admin (decision 93); staff trash through POST /api/pages/:id/trash (decision 92).
   access: { read: publishedOrStaff, create: isStaff, update: staffUpdatesUntrashed, delete: isAdmin },
   versions: { drafts: true },
   fields: [
+    i18nSyncField,
     { name: 'title', type: 'text', localized: true, required: true, label: 'Başlık' },
     localeStatusField,
     aiTranslateField,

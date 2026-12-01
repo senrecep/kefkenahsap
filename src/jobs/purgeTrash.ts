@@ -1,4 +1,4 @@
-import type { CollectionSlug, Payload, PayloadRequest, TaskConfig } from 'payload'
+import type { CollectionSlug, Payload, PayloadRequest, TaskConfig, Where } from 'payload'
 import { SystemDateTimeProvider, type DateTimeProvider } from 'tsentials/time'
 
 import { createReporter } from '@/lib/observability/report'
@@ -12,12 +12,12 @@ let report: ReturnType<typeof createReporter> | undefined
  * The collections' own delete hooks still run: tombstone (#279), S3 delete, CDN purge. Each doc is deleted by id in its
  * own transaction (a bulk delete shares one, so one DB error would roll back the others after their files are gone);
  * a failed doc is logged and reported, stays in the trash for the next run, and the rest go on.
+ * #292: "Çöpü boşalt" passes `{ deletedAt: { exists: true } }`: the whole trash, still never a live doc.
  */
-export async function runPurgeTrash(payload: Payload, clock: DateTimeProvider, req?: PayloadRequest): Promise<number> {
-  const cutoff = purgeCutoff(clock)
+export async function runPurgeTrash(payload: Payload, clock: DateTimeProvider, req?: PayloadRequest, where: Where = { deletedAt: { less_than: purgeCutoff(clock) } }): Promise<number> {
   let deleted = 0
   for (const collection of purgeOrder(payload.config.collections) as CollectionSlug[]) {
-    const expired = await payload.find({ collection, where: { deletedAt: { less_than: cutoff } }, trash: true, depth: 0, pagination: false, select: {}, req })
+    const expired = await payload.find({ collection, where, trash: true, depth: 0, pagination: false, select: {}, req })
     let n = 0
     for (const { id } of expired.docs) {
       try {

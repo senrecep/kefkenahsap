@@ -86,6 +86,9 @@ export async function updateFields(req: PayloadRequest, input: { collection: str
   }
 
   const kept = Object.keys(data)
+  // #282's update access (staffUpdatesUntrashed) is a where-policy: Payload answers a missing or trashed id with 403, not 404.
+  const exists = await req.payload.findByID({ collection, id: input.id, draft: true, depth: 0, select: {}, disableErrors: true, req, overrideAccess: false })
+  if (!exists) return { hata: 'Kayıt bulunamadı.' }
   if (kept.length) {
     // draft: true and no `_status` in the data, so this write cannot publish (karar 22).
     const written = await Result.tryAsync(

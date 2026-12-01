@@ -8,8 +8,9 @@ import { type AgentCollection, allowWrite, collectionsWith } from '@/ai/agent/al
 import { parseNewTag } from '@/lib/media/tagCreate'
 import { idOf } from '@/lib/media/taxonomy'
 
-/** Decision 79 / #305: a card waits this long for "Evet". */
-export const ACTION_TTL_MS = 10 * 60_000
+import { ACTION_TTL_MS } from './ttl'
+
+export { ACTION_TTL_MS }
 /** Decision 89: at most 50 targets in one command. */
 export const MAX_TARGETS = 50
 

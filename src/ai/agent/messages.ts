@@ -3,8 +3,9 @@ import { Err } from 'tsentials/errors'
 import { Result } from 'tsentials/result'
 import { z } from 'zod'
 
-export const MAX_HISTORY = 20
-export const MAX_MESSAGE_CHARS = 4000
+import { MAX_HISTORY, MAX_MESSAGE_CHARS } from './limits'
+
+export { MAX_HISTORY, MAX_MESSAGE_CHARS }
 
 const Body = z.object({
   id: z.unknown().optional(),

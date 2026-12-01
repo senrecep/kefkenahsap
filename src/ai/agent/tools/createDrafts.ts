@@ -6,6 +6,7 @@ import { z } from 'zod'
 
 import { AI_MESSAGES, aiGate } from '@/ai/guard'
 import { parseProjectRunInput } from '@/ai/project/project'
+import { checkWizardRunLimit } from '@/ai/reserve'
 import { startProjectRun } from '@/ai/project/runProject'
 import { parseCategoryRunInput } from '@/ai/wizard/category'
 import { startCategoryRun } from '@/ai/wizard/runCategory'
@@ -26,13 +27,15 @@ const notes = z.array(z.string().max(500)).max(40).optional()
 /**
  * Starts a wizard run as the signed-in person, exactly as the wizard screen does (POST /api/ai/runs): the job reserves
  * the budget and writes only a draft, or keeps the text on the run (category). The tool does not wait for the job.
- * Each start passes aiGate like the endpoint, so parallel tool calls cannot queue runs past the rate limit.
+ * Each start passes aiGate and checkWizardRunLimit like the endpoint, so the agent's queued/running runs count against
+ * the rate limit (their jobs skip it); parallel calls in one step can still both pass (see checkWizardRunLimit).
  */
 const startRun = (req: PayloadRequest, ctx: CardContext, tool: string, args: unknown, kind: WizardKind, start: (userId: number) => Promise<Result<{ id: number }>>) =>
   writeTool(req, ctx, tool, args, async () => {
     const gate = await aiGate(req.payload, req)
     // aiGate let only staff through, and staff are rows of the users collection.
-    const r = gate.ok ? await start(req.user!.id as number) : Result.failure<{ id: number }>(gate.errors[0]!)
+    const limited = gate.ok ? await checkWizardRunLimit(req.payload, req.user!.id as number) : gate
+    const r = limited.ok ? await start(req.user!.id as number) : Result.failure<{ id: number }>(limited.errors[0]!)
     if (!r.ok) {
       if (r.errors[0]!.type === 'Unexpected') req.payload.logger.error({ kind, err: r.errors[0]!.description }, 'agent: wizard run not started')
       return refusalNote(r.errors[0]!)
