@@ -14,22 +14,29 @@ export type GuideRunInput = { topic: string; notes: string[]; mediaIds: number[]
 const MAX_TOPIC = 200
 export const MAX_WIZARD_PHOTOS = 24
 
-/** POST /api/ai/runs body for a guide: a topic, optional notes (one per line, dictation is fine) and optional photo ids. */
-export function parseGuideRunInput(body: unknown): Result<GuideRunInput> {
-  const b = (body ?? {}) as { topic?: unknown; notes?: unknown; mediaIds?: unknown }
-  const topic = typeof b.topic === 'string' ? b.topic.trim() : ''
-  if (!topic) return Result.failure(Err.validation('Wizard.TopicRequired', 'topic is empty'))
-  if (topic.length > MAX_TOPIC) return Result.failure(Err.validation('Wizard.TopicTooLong', `topic over ${MAX_TOPIC}`))
-  const raw = typeof b.notes === 'string' ? b.notes : ''
+/** Optional wizard notes, one per line (dictation is fine); list markers are dropped. */
+export function wizardNotes(value: unknown): Result<string[]> {
+  const raw = typeof value === 'string' ? value : ''
   if (raw.length > MAX_NOTES_CHARS) return Result.failure(Err.validation('Draft.NotesTooLong', `notes over ${MAX_NOTES_CHARS}`))
   const notes = raw
     .split('\n')
     .map((l) => l.replace(/^\s*[-*•]\s*/, '').trim())
     .filter(Boolean)
   if (notes.length > MAX_NOTES) return Result.failure(Err.validation('Draft.NotesTooLong', `notes over ${MAX_NOTES} lines`))
+  return Result.success(notes)
+}
+
+/** POST /api/ai/runs body for a guide: a topic, optional notes (one per line, dictation is fine) and optional photo ids. */
+export function parseGuideRunInput(body: unknown): Result<GuideRunInput> {
+  const b = (body ?? {}) as { topic?: unknown; notes?: unknown; mediaIds?: unknown }
+  const topic = typeof b.topic === 'string' ? b.topic.trim() : ''
+  if (!topic) return Result.failure(Err.validation('Wizard.TopicRequired', 'topic is empty'))
+  if (topic.length > MAX_TOPIC) return Result.failure(Err.validation('Wizard.TopicTooLong', `topic over ${MAX_TOPIC}`))
+  const notes = wizardNotes(b.notes)
+  if (!notes.ok) return Result.failure(notes.errors[0]!)
   const ids = b.mediaIds === undefined ? [] : Array.isArray(b.mediaIds) ? b.mediaIds.map(positiveId) : [undefined]
   if (ids.length > MAX_WIZARD_PHOTOS || ids.some((id) => id === undefined)) return Result.failure(Err.validation('Wizard.BadRequest', 'bad mediaIds'))
-  return Result.success({ topic, notes, mediaIds: ids as number[] })
+  return Result.success({ topic, notes: notes.value, mediaIds: ids as number[] })
 }
 
 /** `base`, or `base-2`, `base-3`… whichever is not taken yet (docs/PLAN.md §15.5: a taken slug must not fail the draft). */
@@ -40,11 +47,12 @@ export function freeSlug(base: string, taken: ReadonlySet<string>): string {
   return `${base}-${n}`
 }
 
-const GENERAL = 'Yazı hazırlanamadı. Sihirbazı yeniden başlatın.'
+// Every wizard kind shares these, so none names a guide (#302).
+const GENERAL = 'Hazırlanamadı. Sihirbazı yeniden başlatın.'
 // Editor screens say "yapay zekâ", not "AI" (surface brief, copy rules); the budget sentence is the brief's own.
 const MESSAGES: Record<string, string> = {
   'AI.BudgetExceeded': 'Bu ay için yapay zekâ bütçesi doldu. Fotoğraf yükleme ve elle düzenleme çalışmaya devam eder.',
-  'AI.BudgetInsufficient': 'Bu yazı aylık yapay zekâ bütçesinin kalanını aşabilir. Notları kısaltın ya da yöneticiden bütçeyi artırmasını isteyin.',
+  'AI.BudgetInsufficient': 'Bu iş aylık yapay zekâ bütçesinin kalanını aşabilir. Notları kısaltın ya da yöneticiden bütçeyi artırmasını isteyin.',
   'AI.PaymentRequired': 'Yapay zekâ hizmetinin kredisi bitti. Yöneticiye haber verin.',
   'AI.AllModelsFailed': 'Yapay zekâ şu an cevap vermedi. Biraz sonra sihirbazı yeniden başlatın.',
   'AI.NoModels': 'Bu iş için model ayarlı değil. Yöneticiye haber verin.',

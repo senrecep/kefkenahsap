@@ -1,13 +1,16 @@
 import type { PostgresAdapter } from '@payloadcms/db-postgres'
-import { addDataAndFileToRequest, type Endpoint } from 'payload'
+import { addDataAndFileToRequest, type Endpoint, type Payload } from 'payload'
 import { Err } from 'tsentials/errors'
+import { Result } from 'tsentials/result'
 import { SystemDateTimeProvider } from 'tsentials/time'
 
 import { aiErrorResponse, aiGate, isJsonRequest, positiveId } from '@/ai/guard'
 import { parseProjectRunInput } from '@/ai/project/project'
 import { saveProjectRun, startProjectRun } from '@/ai/project/runProject'
 import { checkRateLimit } from '@/ai/reserve'
+import { parseCategoryRunInput } from '@/ai/wizard/category'
 import { parseSaveInput } from '@/ai/wizard/review'
+import { saveCategoryRun, startCategoryRun } from '@/ai/wizard/runCategory'
 import { saveGuideRun, startGuideRun } from '@/ai/wizard/runGuide'
 import { canReadRun, parseGuideRunInput, runErrorMessage } from '@/ai/wizard/runs'
 import { kickJobs } from '@/jobs/kick'
@@ -20,9 +23,12 @@ const WIZARD_MESSAGES: Record<string, { status: number; message: string }> = {
   'Wizard.NarrationTooLong': { status: 400, message: 'Anlatım en çok 4.000 karakter olabilir. Kısaltıp yeniden deneyin.' },
   'Wizard.PhotosRequired': { status: 400, message: 'Projeye en az bir fotoğraf seçin.' },
   'Wizard.BadFact': { status: 400, message: 'Künyede hatalı bir değer var. Yılı 1980–2100 arasında, alanı birimiyle yazın.' },
+  'Wizard.CategoryRequired': { status: 400, message: 'Bir kategori seçin.' },
+  'Run.AlreadySaved': { status: 409, message: 'Bu metin zaten taslak olarak kaydedildi.' },
   'Run.NotFound': { status: 404, message: 'Bu hazırlık bulunamadı.' },
   'Run.Forbidden': { status: 403, message: 'Bu hazırlığı yalnızca başlatan kişi görebilir.' },
-  'Run.NotReady': { status: 409, message: 'Yazı hâlâ hazırlanıyor ya da hazırlanamadı. Hazır olunca kaydedebilirsiniz.' },
+  // #302: "Metin", not "Yazı": a category text and a project are not guides.
+  'Run.NotReady': { status: 409, message: 'Metin hâlâ hazırlanıyor ya da hazırlanamadı. Hazır olunca kaydedebilirsiniz.' },
   'Run.DraftGone': { status: 404, message: 'Bu yazının taslağı silinmiş. Sihirbazı yeniden başlatın.' },
   'Run.SaveForbidden': { status: 403, message: 'Bu taslağı kaydetme yetkiniz yok. Yöneticiye haber verin.' },
   'Run.SaveInvalid': { status: 400, message: 'Taslakta eksik ya da hatalı bir alan var. «Formda aç»a dokunup düzeltin.' },
@@ -35,10 +41,18 @@ const respond = (err: { code: string; description: string }, log: (o: { code: st
   return Response.json({ error: m.message, code: err.code }, { status: m.status })
 }
 
+// Each kind's body parser, returning the start to run once #269's rate check passes (a bad body gets its 400 first).
+type Start = (payload: Payload, userId: number) => Promise<Result<{ id: number }>>
+const starters: Record<string, (body: unknown) => Result<Start>> = {
+  wizardGuide: (body) => Result.map(parseGuideRunInput(body), (input): Start => (payload, userId) => startGuideRun(payload, { userId, input })),
+  draftProject: (body) => Result.map(parseProjectRunInput(body), (input): Start => (payload, userId) => startProjectRun(payload, { userId, input })),
+  draftCategory: (body) => Result.map(parseCategoryRunInput(body), (input): Start => (payload, userId) => startCategoryRun(payload, { userId, input })),
+}
+
 /**
- * POST /api/ai/runs { kind: 'wizardGuide', topic, notes?, mediaIds? } (#296) or { kind: 'draftProject', narration,
- * mediaIds } (#299): records the run, queues its job, kicks the runner and answers at once with the run id; the page
- * polls GET /api/ai/runs/:id. Only these keys are read.
+ * POST /api/ai/runs { kind: 'wizardGuide', topic, notes?, mediaIds? } (#296), { kind: 'draftProject', narration,
+ * mediaIds } (#299) or { kind: 'draftCategory', categoryId, notes? } (#302): records the run, queues its job, kicks the
+ * runner and answers at once with the run id; the page polls GET /api/ai/runs/:id. Only these keys are read.
  */
 export const aiRunStartEndpoint: Endpoint = {
   path: '/ai/runs',
@@ -52,11 +66,10 @@ export const aiRunStartEndpoint: Endpoint = {
     const body = (req.data ?? {}) as { kind?: unknown }
     // aiGate let only staff through, and staff are rows of the users collection.
     const userId = req.user!.id as number
-    const guide = body.kind === 'wizardGuide' ? parseGuideRunInput(body) : undefined
-    const project = body.kind === 'draftProject' ? parseProjectRunInput(body) : undefined
-    if (!guide && !project) return respond(Err.validation('Wizard.BadRequest', `kind=${String(body.kind)}`), log)
-    if (guide && !guide.ok) return respond(guide.errors[0]!, log)
-    if (project && !project.ok) return respond(project.errors[0]!, log)
+    const parse = Object.hasOwn(starters, String(body.kind)) ? starters[String(body.kind)] : undefined
+    if (!parse) return respond(Err.validation('Wizard.BadRequest', `kind=${String(body.kind)}`), log)
+    const start = parse(body)
+    if (!start.ok) return respond(start.errors[0]!, log)
     // One wizard run counts once against #269's rate limit, here: its queued/running runs have no ai_usage row yet, and
     // the job skips the check (rateChecked), so it never fails a run already accepted (ANALYSIS.md question 38b).
     // shortcut: two parallel starts can both pass (not under the reserve lock); fine for one editor's button presses.
@@ -65,10 +78,8 @@ export const aiRunStartEndpoint: Endpoint = {
       const limited = await checkRateLimit((req.payload.db as unknown as PostgresAdapter).drizzle, userId, SystemDateTimeProvider, pending.totalDocs)
       if (!limited.ok) return aiErrorResponse(limited.errors[0]!, log)
     }
-    const run = guide?.ok
-      ? await startGuideRun(req.payload, { userId, input: guide.value })
-      : await startProjectRun(req.payload, { userId, input: project!.value! })
-    if (!run.ok) return aiErrorResponse(run.errors[0]!, log)
+    const run = await start.value(req.payload, userId)
+    if (!run.ok) return respond(run.errors[0]!, log)
     kickJobs()
     return Response.json({ id: run.value.id, status: 'queued' }, { status: 202 })
   },
@@ -85,8 +96,10 @@ async function readableRun(req: Parameters<Endpoint['handler']>[0]) {
 }
 
 /**
- * POST /api/ai/runs/:id/save { rejectedPhotoIds?, rejectCover? } (#297, "Taslağı kaydet"): the run's guide draft without
- * the photos the person unticked. A project run (#301) takes { facts, gallery, cover, tags } instead (parseProjectSave). Never publishes (karar 91); publishing is the edit screen's, behind its confirmation.
+ * POST /api/ai/runs/:id/save ("Taslağı kaydet"). A guide run (#297) { rejectedPhotoIds?, rejectCover? }: the run's guide
+ * draft without the photos the person unticked. A project run (#301) takes { facts, gallery, cover, tags } instead
+ * (parseProjectSave). A category run (#302): its text becomes a Turkish draft of the category; the body is not read (no
+ * `_status`, no priceGuide). Never publishes (karar 91); publishing is the edit screen's, behind its confirmation.
  */
 export const aiRunSaveEndpoint: Endpoint = {
   path: '/ai/runs/:id/save',
@@ -96,6 +109,10 @@ export const aiRunSaveEndpoint: Endpoint = {
     if (!isJsonRequest(req.headers)) return aiErrorResponse(Err.validation('AI.BadContentType', 'non-JSON body'), log)
     const { run, refusal } = await readableRun(req)
     if (!run) return respond(refusal, log)
+    if (run.kind === 'draftCategory') {
+      const saved = await saveCategoryRun(req, run.id)
+      return saved.ok ? Response.json(saved.value) : respond(saved.errors[0]!, log)
+    }
     await addDataAndFileToRequest(req)
     let saved
     if (run.kind === 'draftProject') saved = await saveProjectRun(req, run, req.data)

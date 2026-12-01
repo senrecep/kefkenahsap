@@ -28,6 +28,7 @@ export const AiSettings: GlobalConfig = {
     chain('draftProjectStory', 'Proje hikayesi taslağı modelleri'),
     chain('wizardGuide', 'Rehber sihirbazı modelleri'),
     chain('draftProject', 'Fotoğraflardan proje modelleri'),
+    chain('draftCategory', 'Kategori metni modelleri'),
     {
       name: 'glossary',
       type: 'array',

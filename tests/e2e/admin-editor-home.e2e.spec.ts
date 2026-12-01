@@ -13,7 +13,7 @@ const newLead = `Yeni Talep ${run}`
 const oldLead = `Eski Talep ${run}`
 const leadIds: number[] = []
 // The one card list (src/components/admin/kolay/home.ts order); the row-count check derives from it.
-const CARDS = ['Fotoğraf ekle', 'Onay bekleyenler', 'Yeni talepler', 'Hazırlanamayanlar', 'Yeni yazı', 'Fotoğraflardan proje', 'Hazırlananlar', 'Çöp kutusu']
+const CARDS = ['Fotoğraf ekle', 'Onay bekleyenler', 'Yeni talepler', 'Hazırlanamayanlar', 'Yeni yazı', 'Fotoğraflardan proje', 'Kategori metni', 'Hazırlananlar', 'Çöp kutusu']
 
 async function audit(page: Page) {
   const { violations } = await new AxeBuilder({ page }).include('.editor-home').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
@@ -44,10 +44,8 @@ test.describe('editor home (#291)', () => {
       const home = page.locator('.editor-home')
       await expect(home.getByRole('heading', { name: 'Merhaba, Ahmet' })).toBeVisible()
       await expect(home.locator('.editor-home__label')).toHaveText(CARDS)
-      // Yeni yazı came with #297, Fotoğraflardan proje with #301, Hazırlananlar with #296, Çöp kutusu with #292; the category
-      // wizard and the assistant box (#310) wait.
-      for (const name of ['Kategori metni'])
-        await expect(home.getByRole('link', { name })).toHaveCount(0)
+      // Yeni yazı came with #297, Fotoğraflardan proje with #301, Kategori metni with #302, Hazırlananlar with #296, Çöp
+      // kutusu with #292; the assistant box (#310) waits.
       await expect(page.getByPlaceholder('Ne yapmak istiyorsunuz?')).toHaveCount(0)
       // The editor sees no budget line below 80% (the test DB spends nothing).
       await expect(home.locator('.editor-home__budget')).toHaveCount(0)
@@ -83,6 +81,10 @@ test.describe('editor home (#291)', () => {
       await open(/^Fotoğraflardan proje/)
       await expect(page).toHaveURL(/\/admin\/yeni-proje$/)
       await expect(page.getByRole('heading', { name: 'Fotoğraflardan proje', level: 1 })).toBeVisible()
+
+      await open(/^Kategori metni/)
+      await expect(page).toHaveURL(/\/admin\/kategori-metni$/)
+      await expect(page.getByRole('heading', { name: 'Kategori metni', level: 1 })).toBeVisible()
 
       await open(/^Hazırlananlar/)
       await expect(page).toHaveURL(/\/admin\/hazirlananlar$/)

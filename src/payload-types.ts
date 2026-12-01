@@ -162,6 +162,7 @@ export interface Config {
       seoRename: TaskSeoRename;
       wizardGuide: TaskWizardGuide;
       draftProject: TaskDraftProject;
+      draftCategory: TaskDraftCategory;
       inline: {
         input: unknown;
         output: unknown;
@@ -820,7 +821,7 @@ export interface AiUsage {
  */
 export interface AiRun {
   id: number;
-  kind: 'wizardGuide' | 'draftProject';
+  kind: 'wizardGuide' | 'draftProject' | 'draftCategory';
   status: 'queued' | 'running' | 'ready' | 'failed';
   input?:
     | {
@@ -977,7 +978,8 @@ export interface PayloadJob {
           | 'translateMedia'
           | 'seoRename'
           | 'wizardGuide'
-          | 'draftProject';
+          | 'draftProject'
+          | 'draftCategory';
         taskID: string;
         input?:
           | {
@@ -1020,6 +1022,7 @@ export interface PayloadJob {
         | 'seoRename'
         | 'wizardGuide'
         | 'draftProject'
+        | 'draftCategory'
       )
     | null;
   queue?: string | null;
@@ -2001,6 +2004,7 @@ export interface AiSetting {
   draftProjectStory?: string[] | null;
   wizardGuide?: string[] | null;
   draftProject?: string[] | null;
+  draftCategory?: string[] | null;
   glossary?:
     | {
         tr: string;
@@ -2252,6 +2256,7 @@ export interface AiSettingsSelect<T extends boolean = true> {
   draftProjectStory?: T;
   wizardGuide?: T;
   draftProject?: T;
+  draftCategory?: T;
   glossary?:
     | T
     | {
@@ -2358,6 +2363,18 @@ export interface TaskWizardGuide {
  * via the `definition` "TaskDraftProject".
  */
 export interface TaskDraftProject {
+  input: {
+    runId: string;
+  };
+  output: {
+    result?: string | null;
+  };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskDraftCategory".
+ */
+export interface TaskDraftCategory {
   input: {
     runId: string;
   };

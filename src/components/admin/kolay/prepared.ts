@@ -24,23 +24,28 @@ const GROUPS: [PreparedGroup['key'], string, string[]][] = [
   ['failed', 'Hazırlanamadı', ['failed']],
 ]
 
+// Each run kind's wizard view and the topic shown when its input has none (#302: category texts).
+const WIZARDS: Record<string, [view: string, fallback: string]> = {
+  wizardGuide: ['yeni-yazi', 'Yeni yazı'],
+  draftCategory: ['kategori-metni', 'Kategori metni'],
+  draftProject: ['yeni-proje', 'Fotoğraflardan proje'],
+}
+
 /**
  * #296: the "Hazırlananlar" screen, runs in the order given (newest first). An item returns to its wizard on that run
- * once the wizard screen registers `yeni-yazi` (#297); until then only a ready draft links, to its guide form.
+ * once its wizard screen is registered (`yeni-yazi` #297, `kategori-metni` #302); until then only a saved draft links,
+ * to its form.
  */
 export function preparedGroups(runs: PreparedRun[], views: AdminViews, nowMs: number, admin = '/admin'): PreparedGroup[] {
-  const wizard = viewHref(views, ['yeni-yazi'], admin)
-  const projectWizard = viewHref(views, ['yeni-proje'], admin)
   const item = (r: PreparedRun): PreparedItem => {
+    const [view, fallback] = WIZARDS[r.kind ?? 'wizardGuide'] ?? WIZARDS.wizardGuide!
+    const wizard = viewHref(views, [view], admin)
     const [collection, docId] = r.resultRef?.split(':') ?? []
     const form = r.status === 'ready' && collection && docId ? `${admin}/collections/${collection}/${docId}` : null
-    // #299/#301: a project run returns to the project wizard once registered; until then a ready one opens its form.
-    if (r.kind === 'draftProject')
-      return { id: r.id, topic: 'Fotoğraflardan proje', when: ago(r.createdAt, nowMs), href: projectWizard ? `${projectWizard}?run=${r.id}` : form, error: r.status === 'failed' ? (r.error ?? null) : null }
     const topic = (r.input as { topic?: unknown } | null)?.topic
     return {
       id: r.id,
-      topic: typeof topic === 'string' && topic ? topic : 'Yeni yazı',
+      topic: typeof topic === 'string' && topic ? topic : fallback,
       when: ago(r.createdAt, nowMs),
       href: wizard ? `${wizard}?run=${r.id}` : form,
       error: r.status === 'failed' ? (r.error ?? null) : null,
