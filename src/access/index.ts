@@ -17,7 +17,7 @@ const live = (): Where => ({ deletedAt: { exists: false } })
  * with ?trash=true) and for the admin's Restore button (no save permission, so the editor doesn't see it). The editor
  * restores through POST /api/<collection>/:id/restore. The admin keeps Payload's Restore.
  */
-export const staffUpdatesUntrashed: Access = (args) => isAdmin(args) || (isStaff(args) ? live : false)
+export const staffUpdatesUntrashed: Access = (args) => isAdmin(args) || (isStaff(args) ? live() : false)
 
 /** Staff see everything; the public only sees published (drafts-enabled) documents. */
 export const publishedOrStaff: Access = ({ req }) =>
