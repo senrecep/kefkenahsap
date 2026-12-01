@@ -1,7 +1,7 @@
 // #158: the admin's main button publishes only the language on screen (localization.defaultLocalePublishOption 'active'
 // → Payload's publishSpecificLocale). An AI translation saved as a draft must not go live when Turkish is published.
 import { getPayload, type Payload, type TypeWithVersion } from 'payload'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from 'vitest'
 
 import config from '@/payload.config'
 import type { Homepage } from '@/payload-types'
@@ -82,6 +82,32 @@ describe('publish one language', () => {
     expect(tr._status).toBe('published')
     expect(tr.title).toBe(`Taslak TR ${stamp}`)
     expect((await read(g.id, 'en', false)).title ?? null).toBeNull()
+  })
+})
+
+describe('publish one language: auto translation (#303)', () => {
+  it('publishing TR after the translateDoc job leaves its EN draft unpublished', async () => {
+    await payload.updateGlobal({ slug: 'aiSettings', data: { enabled: true } }) // the hook queues only with AI on
+    // The job drafts only languages the site serves (decision 91): one service live in TR + EN makes EN a target.
+    const skip = { skipTranslate: true }
+    const c = await payload.create({ collection: 'categories', locale: 'tr', context: skip, data: { name: `Servis ${stamp}`, slug: `servis-${stamp}`, _status: 'published' } })
+    await payload.update({ collection: 'categories', id: c.id, locale: 'en', context: skip, data: { name: `Service ${stamp}`, slug: `service-${stamp}`, _status: 'published' } })
+    onTestFinished(() => payload.delete({ collection: 'categories', id: c.id }).then(() => {}))
+    const g = await payload.create({ collection: 'guides', locale: 'tr', data: { title: `Otomatik ${stamp}`, _status: 'published' } })
+    ids.push(g.id)
+    const { docs } = await payload.find({ collection: 'payload-jobs', where: { taskSlug: { equals: 'translateDoc' } }, sort: '-createdAt', limit: 500, depth: 0 })
+    const job = docs.find((j) => {
+      const input = j.input as { collection?: string; id?: string }
+      return !j.completedAt && input.collection === 'guides' && input.id === String(g.id)
+    })
+    expect(job).toBeDefined()
+    await payload.jobs.runByID({ id: job!.id })
+    expect((await read(g.id, 'en', true)).title).toBe(`[EN] Otomatik ${stamp}`)
+
+    await payload.update({ collection: 'guides', id: g.id, locale: 'tr', publishSpecificLocale: 'tr', data: { excerpt: 'Yayın', _status: 'published' } })
+
+    expect((await read(g.id, 'en', false)).title ?? null).toBeNull()
+    expect((await read(g.id, 'en', true)).title).toBe(`[EN] Otomatik ${stamp}`)
   })
 })
 

@@ -7,17 +7,18 @@ import { createHash } from 'node:crypto'
  */
 export const SYNC_FIELDS = ['title', 'alt', 'caption'] as const
 export type SyncField = (typeof SYNC_FIELDS)[number]
-export type Texts = Partial<Record<SyncField, string | null | undefined>>
+export type Texts<F extends string = SyncField> = Partial<Record<F, string | null | undefined>>
 export type Provenance = { src: string; ai: string }
 /** Why a locale may be out of date: a person edited it, or the translation was not made (budget, model, AI off). */
 export type StaleReason = 'edited' | 'failed'
-export type I18nSync = {
-  prov?: Partial<Record<string, Partial<Record<SyncField, Provenance>>>>
+/** #303: documents use the same record over their own translated fields (TRANSLATE_SPECS), named by `F`. */
+export type I18nSync<F extends string = SyncField> = {
+  prov?: Partial<Record<string, Partial<Record<F, Provenance>>>>
   /** TR fields changed since the last translation run. */
-  pending?: SyncField[]
+  pending?: F[]
   stale?: Partial<Record<string, StaleReason>>
 }
-export type SyncPlan = { translate: Record<string, SyncField[]>; clear: Record<string, SyncField[]>; edited: string[] }
+export type SyncPlan<F extends string = SyncField> = { translate: Record<string, F[]>; clear: Record<string, F[]>; edited: string[] }
 
 const norm = (s: string | null | undefined) => (s ?? '').trim()
 export const textHash = (s: string | null | undefined) => createHash('sha1').update(norm(s)).digest('hex').slice(0, 16)
@@ -34,12 +35,19 @@ export function changedFields(data: Texts, before: Texts | null | undefined): Sy
  * TR text. It is rewritten only if the locale text is empty or still the AI's; otherwise the locale is stale. `force`
  * (the owner's explicit button) rewrites every field that has TR text.
  */
-export function planSync(a: { tr: Texts; locales: Record<string, Texts>; sync: I18nSync | null | undefined; force: boolean }): SyncPlan {
-  const plan: SyncPlan = { translate: {}, clear: {}, edited: [] }
-  const add = (to: Record<string, SyncField[]>, l: string, f: SyncField) => (to[l] ??= []).push(f)
+export function planSync<F extends string = SyncField>(a: {
+  tr: Texts<F>
+  locales: Record<string, Texts<F>>
+  sync: I18nSync<F> | null | undefined
+  force: boolean
+  /** The fields to plan; a photo's SYNC_FIELDS by default. */
+  fields?: readonly F[]
+}): SyncPlan<F> {
+  const plan: SyncPlan<F> = { translate: {}, clear: {}, edited: [] }
+  const add = (to: Record<string, F[]>, l: string, f: F) => (to[l] ??= []).push(f)
   for (const [locale, texts] of Object.entries(a.locales)) {
     let edited = false
-    for (const f of SYNC_FIELDS) {
+    for (const f of a.fields ?? (SYNC_FIELDS as readonly string[] as readonly F[])) {
       const tr = norm(a.tr[f])
       const current = norm(texts[f])
       const prov = a.sync?.prov?.[locale]?.[f]
@@ -65,10 +73,10 @@ export function planSync(a: { tr: Texts; locales: Record<string, Texts>; sync: I
  * The plan after the model call: a locale field whose text changed since the plan was made (a person saved meanwhile)
  * is dropped and its locale marked edited, so a run never overwrites text it did not plan against.
  */
-export function rebasePlan(plan: SyncPlan, before: Record<string, Texts>, after: Record<string, Texts>): SyncPlan {
+export function rebasePlan<F extends string = SyncField>(plan: SyncPlan<F>, before: Record<string, Texts<F>>, after: Record<string, Texts<F>>): SyncPlan<F> {
   const edited = new Set(plan.edited)
-  const keep = (from: Record<string, SyncField[]>) => {
-    const out: Record<string, SyncField[]> = {}
+  const keep = (from: Record<string, F[]>) => {
+    const out: Record<string, F[]> = {}
     for (const [locale, fields] of Object.entries(from)) {
       const same = fields.filter((f) => textHash(before[locale]?.[f]) === textHash(after[locale]?.[f]))
       if (same.length < fields.length) edited.add(locale)
@@ -88,17 +96,17 @@ export function remainingPending(pending: SyncField[] | undefined, trBefore: Tex
 }
 
 /** The stored state after a run: provenance of what was written, no pending fields, stale locales updated. */
-export function settleSync(a: {
-  sync: I18nSync | null | undefined
-  tr: Texts
-  plan: SyncPlan
-  written: Record<string, Partial<Record<SyncField, string>>>
+export function settleSync<F extends string = SyncField>(a: {
+  sync: I18nSync<F> | null | undefined
+  tr: Texts<F>
+  plan: SyncPlan<F>
+  written: Record<string, Partial<Record<F, string>>>
   failed: boolean
-}): I18nSync {
-  const prov: NonNullable<I18nSync['prov']> = structuredClone(a.sync?.prov ?? {})
-  const stale: NonNullable<I18nSync['stale']> = { ...a.sync?.stale }
+}): I18nSync<F> {
+  const prov: NonNullable<I18nSync<F>['prov']> = structuredClone(a.sync?.prov ?? {})
+  const stale: NonNullable<I18nSync<F>['stale']> = { ...a.sync?.stale }
   for (const [locale, fields] of Object.entries(a.written)) {
-    for (const [f, text] of Object.entries(fields) as [SyncField, string][]) (prov[locale] ??= {})[f] = { src: textHash(a.tr[f]), ai: textHash(text) }
+    for (const [f, text] of Object.entries(fields) as [F, string][]) (prov[locale] ??= {} as Partial<Record<F, Provenance>>)[f] = { src: textHash(a.tr[f]), ai: textHash(text) }
   }
   // A failed run writes nothing, so it clears nothing either.
   if (a.failed) for (const locale of Object.keys(a.plan.translate)) stale[locale] = 'failed'
@@ -109,6 +117,20 @@ export function settleSync(a: {
   for (const locale of a.plan.edited) stale[locale] = 'edited'
   for (const locale of Object.keys(prov)) if (!Object.keys(prov[locale]!).length) delete prov[locale]
   return { ...(Object.keys(prov).length && { prov }), ...(Object.keys(stale).length && { stale }) }
+}
+
+/**
+ * #303: the locales of a document the AI translated (provenance) whose latest draft text is not what is published, so
+ * the admin still has to review and publish them. A hand edit that was published stops counting.
+ */
+export function awaitingLocales<F extends string>(
+  sync: I18nSync<F> | null | undefined,
+  draft: Record<string, Texts<F>>,
+  published: Record<string, Texts<F>>,
+): string[] {
+  return Object.entries(sync?.prov ?? {}).flatMap(([locale, prov]) =>
+    (Object.keys(prov ?? {}) as F[]).some((f) => textHash(draft[locale]?.[f]) !== textHash(published[locale]?.[f])) ? [locale] : [],
+  )
 }
 
 /**

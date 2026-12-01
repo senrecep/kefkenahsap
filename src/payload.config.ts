@@ -26,6 +26,7 @@ import { startJobKick } from './jobs/kick'
 import { releaseStuckJobs, releaseStuckRuns } from './jobs/releaseStuck'
 import { releaseStuckReservations } from './ai/reserve'
 import { translateMediaTask } from './jobs/translateMedia'
+import { translateDocTask } from './jobs/translateDoc'
 import { seoRenameTask } from './jobs/seoRename'
 import { LegacyTombstones } from './collections/LegacyTombstones'
 import { AiUsage } from './collections/AiUsage'
@@ -77,7 +78,7 @@ export default buildConfig({
     },
     components: {
       graphics: { Logo: '/components/admin/Brand#Logo', Icon: '/components/admin/Brand#Icon' },
-      beforeDashboard: ['/components/admin/EditorHome#EditorHome'],
+      beforeDashboard: ['/components/admin/EditorHome#EditorHome', '/components/admin/TranslationsPending#TranslationsPending'],
       beforeNavLinks: ['/components/admin/GaleriNavLink#GaleriNavLink'],
       Nav: '/components/admin/kolay/Nav#Nav',
       header: ['/components/admin/kolay/TabBar#TabBar'],
@@ -200,7 +201,7 @@ export default buildConfig({
     if (runs) payload.logger.warn(`ai: marked ${runs} stuck wizard run(s) failed`)
   },
   jobs: {
-    tasks: [purgeExpiredLeads, purgeTrash, tagImageTask, translateMediaTask, seoRenameTask, wizardGuideTask, draftProjectTask, draftCategoryTask],
+    tasks: [purgeExpiredLeads, purgeTrash, tagImageTask, translateMediaTask, translateDocTask, seoRenameTask, wizardGuideTask, draftProjectTask, draftCategoryTask],
     // #272: no Payload crons. This hook only starts the in-process job kick (src/jobs/kick.ts): handleSchedules, then each
     // queue with its own limit, every 10 s. Payload calls it exactly where it would
     // start its crons (first admin/REST request after a start; not next build, migrations or scripts). Assumes one app replica (docs/RUNBOOK.md).
