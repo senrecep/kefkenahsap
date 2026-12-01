@@ -43,6 +43,9 @@ test('Galeri: "Filigran ekleme" applies to the next uploads', async ({ page }) =
   await payload.create({ collection: 'users', data: user })
   const cat = await payload.create({ collection: 'categories', locale: 'tr', data: { name: `E2E Filigran ${run}` } })
   const photo = await sharp({ create: { width: 900, height: 600, channels: 3, background: { r: 90, g: 80, b: 60 } } }).jpeg().toBuffer()
+  // #287: the fake model would title the uploads (the card shows the title instead of the file name).
+  const { enabled: aiWas } = await payload.findGlobal({ slug: 'aiSettings' })
+  await payload.updateGlobal({ slug: 'aiSettings', data: { enabled: false } })
   try {
     await login({ page, user })
     await page.goto('/admin/galeri')
@@ -60,6 +63,7 @@ test('Galeri: "Filigran ekleme" applies to the next uploads', async ({ page }) =
       [`isaretsiz-${run}.webp`, 'none'],
     ])
   } finally {
+    await payload.updateGlobal({ slug: 'aiSettings', data: { enabled: aiWas } })
     await payload.delete({ collection: 'media', where: { category: { equals: cat.id } } })
     await payload.delete({ collection: 'categories', id: cat.id })
     await payload.delete({ collection: 'users', where: { email: { equals: user.email } } })

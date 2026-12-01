@@ -285,6 +285,12 @@ a.pill {
   block-size: 48px;
 }
 
+/* #286: Payload's list tabs (Tüm Görseller / Çöp kutusu) are a no-wrap row in the header's `auto` grid column; at 390 with
+   the 18px base they pushed the Görseller list 21px sideways. Let them wrap under each other instead. */
+.default-list-view-tabs {
+  flex-wrap: wrap;
+}
+
 /* #241: a picked photo's row (upload fields, e.g. the hero slides) on a phone: the 22px edit and remove icons sat 0px apart,
    so their 48px tap areas covered each other, and the file name link ran on under them (clipped only by its <p>).
    Each button becomes its own 48px box, and the link a 48px-high block that ends where its column does. */

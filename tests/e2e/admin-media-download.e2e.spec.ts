@@ -72,9 +72,13 @@ test.describe('phone (390×844, touch)', () => {
     await context.addInitScript(() => Object.defineProperty(Navigator.prototype, 'platform', { get: () => 'iPhone' }))
     await login({ page, user })
     await page.goto(`/admin/collections/media/${mediaId}`)
-    await page.getByRole('button', { name: /Önizleme Boyutları/i }).click()
+    // #375: a tap before the edit view hydrates does nothing: retry until the drawer opens (never a second tap once it is open).
     const preview = page.locator('.preview-sizes__preview')
-    await expect(preview).toBeVisible()
+    const open = page.getByRole('button', { name: /Önizleme Boyutları/i })
+    await expect(async () => {
+      if (!(await preview.isVisible())) await open.click({ timeout: 2_000 })
+      await expect(preview).toBeVisible({ timeout: 2_000 })
+    }).toPass({ timeout: 30_000 })
     await expect.poll(() => preview.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBeGreaterThan(0)
 
     // One vertical scroller, the <dialog> itself: its content is taller than the screen; no nested list scroller.

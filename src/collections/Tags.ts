@@ -1,16 +1,19 @@
 import type { CollectionConfig } from 'payload'
 
-import { hiddenFromEditor, isStaff } from '@/access'
-import { slugFrom, validSlug } from '@/hooks/slug'
+import { hiddenFromEditor, isStaff, liveOrStaff } from '@/access'
+import { slugFrom, trashedSlugGuard, validSlug } from '@/hooks/slug'
 import { revalidateAfterChange, revalidateAfterDelete } from '@/hooks/revalidate'
+import { serverTrashTime, trashOrAdminDelete } from '@/hooks/trash'
 import { tagQuickEndpoint } from '@/endpoints/tagQuick'
 
 export const Tags: CollectionConfig = {
   slug: 'tags',
+  // #281: delete = to the trash for 7 days (decision 69); no drafts, so Payload's own trash path is safe (as on media).
+  trash: true,
   labels: { singular: 'Etiket', plural: 'Etiketler' },
   admin: { hidden: hiddenFromEditor, useAsTitle: 'name', defaultColumns: ['name', 'axis'], group: 'İçerik', hideAPIURL: true },
-  hooks: { afterChange: [revalidateAfterChange('tags', 'media')], afterDelete: [revalidateAfterDelete('tags', 'media')] },
-  access: { read: () => true, create: isStaff, update: isStaff, delete: isStaff },
+  hooks: { beforeChange: [serverTrashTime, trashedSlugGuard], afterChange: [revalidateAfterChange('tags', 'media')], afterDelete: [revalidateAfterDelete('tags', 'media')] },
+  access: { read: liveOrStaff, create: isStaff, update: isStaff, delete: trashOrAdminDelete },
   // #300: hidden from the editor's menu only; he creates tags inline in Fotoğraflar.
   endpoints: [tagQuickEndpoint],
   fields: [

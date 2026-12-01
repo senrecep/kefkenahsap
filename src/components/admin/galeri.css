@@ -173,6 +173,36 @@
   color: var(--theme-error-650);
 }
 
+.galeri__queue li .galeri__btn {
+  justify-self: start;
+  margin-block-start: 6px;
+}
+
+.galeri__queue-status {
+  margin-block: 0 8px;
+  font-weight: 700;
+}
+
+/* #288: total progress of the current batch, by file count. */
+.galeri__progress {
+  display: block;
+  inline-size: 100%;
+  block-size: 12px;
+  margin-block-end: 12px;
+  accent-color: var(--galeri-action);
+}
+
+.galeri__leftover {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  margin-block-end: 12px;
+}
+
+.galeri__leftover p {
+  margin: 0;
+}
+
 .galeri__queue-name {
   font-weight: 600;
   overflow-wrap: anywhere;
@@ -602,6 +632,25 @@
   align-items: center;
   font-size: 18px;
   text-decoration: none;
+}
+
+/* #287: a card whose AI suggestion just arrived glows once in the "waiting for approval" colour. */
+.galeri__card[data-ready] {
+  animation: galeri-ready 4s ease-out;
+}
+
+@keyframes galeri-ready {
+  from {
+    border-color: var(--theme-warning-500);
+    box-shadow: 0 0 0 4px var(--theme-warning-100);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .galeri__card[data-ready] {
+    animation: none;
+    border-color: var(--theme-warning-500);
+  }
 }
 
 /* #285: select mode. Entered with the visible "Seç" button; a tap toggles a photo. */
@@ -1071,6 +1120,53 @@
 .galeri-toast__undo:focus-visible {
   outline: 3px solid var(--kp-ink);
   outline-offset: 2px;
+}
+
+/* #292: Çöp kutusu. The Sırala hairline row with a check box (48px target) in front and the actions on their own line. */
+.cop__row {
+  grid-template-columns: var(--galeri-tap) 64px 1fr;
+}
+
+.cop__pick {
+  display: grid;
+  place-items: center;
+  inline-size: var(--galeri-tap);
+  block-size: var(--galeri-tap);
+  cursor: pointer;
+}
+
+.cop__pick input {
+  inline-size: 24px;
+  block-size: 24px;
+  margin: 0;
+  accent-color: var(--galeri-action);
+}
+
+.cop__icon {
+  display: grid;
+  place-items: center;
+  color: var(--theme-elevation-650);
+}
+
+.cop__title {
+  overflow-wrap: anywhere;
+}
+
+.cop__actions {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: 12px;
+}
+
+@media (min-width: 768px) {
+  .cop__row {
+    grid-template-columns: var(--galeri-tap) 64px 1fr auto;
+  }
+
+  .cop__actions {
+    grid-column: auto;
+  }
 }
 
 /* #300: inline tag creation in the edit panel: the AI's "+ Oluştur" chips and the "Yeni etiket" card. */

@@ -1,16 +1,16 @@
+import type { PostgresAdapter } from '@payloadcms/db-postgres'
 import { addDataAndFileToRequest, type Endpoint } from 'payload'
 import { Err } from 'tsentials/errors'
+import { SystemDateTimeProvider } from 'tsentials/time'
 
-import { aiErrorResponse, aiGate, aiLimiter, isJsonRequest, positiveId } from '@/ai/guard'
+import { aiErrorResponse, aiGate, isJsonRequest, positiveId } from '@/ai/guard'
 import { parseProjectRunInput } from '@/ai/project/project'
 import { saveProjectRun, startProjectRun } from '@/ai/project/runProject'
+import { checkRateLimit } from '@/ai/reserve'
 import { parseSaveInput } from '@/ai/wizard/review'
 import { saveGuideRun, startGuideRun } from '@/ai/wizard/runGuide'
 import { canReadRun, parseGuideRunInput, runErrorMessage } from '@/ai/wizard/runs'
 import { kickJobs } from '@/jobs/kick'
-
-// One wizard run counts once against the rate limit, however long it takes (ANALYSIS.md question 38b).
-const wizardLimiter = aiLimiter()
 
 const WIZARD_MESSAGES: Record<string, { status: number; message: string }> = {
   'Wizard.TopicRequired': { status: 400, message: 'Yazının konusunu birkaç kelimeyle yazın.' },
@@ -46,22 +46,28 @@ export const aiRunStartEndpoint: Endpoint = {
   handler: async (req) => {
     const log = (o: { code: string; detail: string }) => req.payload.logger.warn({ ...o, msg: 'ai run refused/failed' })
     if (!isJsonRequest(req.headers)) return aiErrorResponse(Err.validation('AI.BadContentType', 'non-JSON body'), log)
-    const gate = await aiGate(req.payload, req, wizardLimiter)
+    const gate = await aiGate(req.payload, req)
     if (!gate.ok) return aiErrorResponse(gate.errors[0]!, log)
     await addDataAndFileToRequest(req)
     const body = (req.data ?? {}) as { kind?: unknown }
     // aiGate let only staff through, and staff are rows of the users collection.
     const userId = req.user!.id as number
-    let run
-    if (body.kind === 'wizardGuide') {
-      const input = parseGuideRunInput(body)
-      if (!input.ok) return respond(input.errors[0]!, log)
-      run = await startGuideRun(req.payload, { userId, input: input.value })
-    } else if (body.kind === 'draftProject') {
-      const input = parseProjectRunInput(body)
-      if (!input.ok) return respond(input.errors[0]!, log)
-      run = await startProjectRun(req.payload, { userId, input: input.value })
-    } else return respond(Err.validation('Wizard.BadRequest', `kind=${String(body.kind)}`), log)
+    const guide = body.kind === 'wizardGuide' ? parseGuideRunInput(body) : undefined
+    const project = body.kind === 'draftProject' ? parseProjectRunInput(body) : undefined
+    if (!guide && !project) return respond(Err.validation('Wizard.BadRequest', `kind=${String(body.kind)}`), log)
+    if (guide && !guide.ok) return respond(guide.errors[0]!, log)
+    if (project && !project.ok) return respond(project.errors[0]!, log)
+    // One wizard run counts once against #269's rate limit, here: its queued/running runs have no ai_usage row yet, and
+    // the job skips the check (rateChecked), so it never fails a run already accepted (ANALYSIS.md question 38b).
+    // shortcut: two parallel starts can both pass (not under the reserve lock); fine for one editor's button presses.
+    const pending = await req.payload.count({ collection: 'ai-runs', where: { user: { equals: userId }, status: { in: ['queued', 'running'] } } })
+    if (pending.totalDocs > 0) {
+      const limited = await checkRateLimit((req.payload.db as unknown as PostgresAdapter).drizzle, userId, SystemDateTimeProvider, pending.totalDocs)
+      if (!limited.ok) return aiErrorResponse(limited.errors[0]!, log)
+    }
+    const run = guide?.ok
+      ? await startGuideRun(req.payload, { userId, input: guide.value })
+      : await startProjectRun(req.payload, { userId, input: project!.value! })
     if (!run.ok) return aiErrorResponse(run.errors[0]!, log)
     kickJobs()
     return Response.json({ id: run.value.id, status: 'queued' }, { status: 202 })

@@ -1,10 +1,13 @@
 import type { CollectionConfig, FieldAccess } from 'payload'
 
-import { isStaff, publishedOrStaff } from '@/access'
+import { isAdmin, isStaff, notForEditor, notForEditorUnlessInvalid, publishedOrStaff, staffUpdatesUntrashed } from '@/access'
 import { editorPublishesDefaultLocaleOnly } from '@/access/publish'
 import { linkMediaOnPublish } from '@/hooks/projectMedia'
 import { notifyOnPublish, rememberLiveLocales } from '@/hooks/publishNotify'
-import { slugFrom, validSlug } from '@/hooks/slug'
+import { slugFrom, trashedSlugGuard, validSlug } from '@/hooks/slug'
+import { adminRestoresOnly, serverTrashTime } from '@/hooks/trash'
+import { restoreAsDraftEndpoint } from '@/endpoints/restoreAsDraft'
+import { trashEndpoints } from '@/endpoints/trash'
 import { revalidateAfterChange, revalidateAfterDelete } from '@/hooks/revalidate'
 import { aiDraftField, aiTranslateField, localeStatusField } from './aiFields'
 
@@ -13,6 +16,8 @@ const consentedOrStaff: FieldAccess = ({ req, siblingData }) => Boolean(req.user
 
 export const Projects: CollectionConfig = {
   slug: 'projects',
+  // #282: delete = to the trash for 7 days (decision 69); the purgeTrash job (#280) deletes for good.
+  trash: true,
   labels: { singular: 'Proje', plural: 'Projeler' },
   admin: {
     useAsTitle: 'title',
@@ -20,7 +25,7 @@ export const Projects: CollectionConfig = {
     listSearchableFields: ['title', 'slug'],
     hideAPIURL: true,
     // #265: the editor gets a Turkish-only publish button (no "Tüm dilleri yayınla"); the admin keeps Payload's.
-    components: { edit: { PublishButton: '/components/admin/PublishAllButton#LocalePublishButton' } },
+    components: { edit: { PublishButton: '/components/admin/PublishAllButton#LocalePublishButton' }, beforeList: ['/components/admin/EditorTrashRedirect#EditorTrashRedirect'] },
     group: 'İçerik',
     livePreview: {
       url: ({ data, locale }) => {
@@ -30,8 +35,10 @@ export const Projects: CollectionConfig = {
       },
     },
   },
-  hooks: { beforeOperation: [editorPublishesDefaultLocaleOnly], beforeChange: [rememberLiveLocales], afterChange: [linkMediaOnPublish, revalidateAfterChange('projects', 'references'), notifyOnPublish], afterDelete: [revalidateAfterDelete('projects', 'references')] },
-  access: { read: publishedOrStaff, create: isStaff, update: isStaff, delete: isStaff },
+  endpoints: [...trashEndpoints({ collection: 'projects', label: 'Proje', revalidate: ['references'] }), restoreAsDraftEndpoint('projects')],
+  hooks: { beforeOperation: [editorPublishesDefaultLocaleOnly], beforeChange: [adminRestoresOnly, serverTrashTime, trashedSlugGuard, rememberLiveLocales], afterChange: [linkMediaOnPublish, revalidateAfterChange('projects', 'references'), notifyOnPublish], afterDelete: [revalidateAfterDelete('projects', 'references')] },
+  // Drafts: Payload's Delete/Restore stay with the admin (decision 93); staff trash through POST /api/projects/:id/trash (decision 92).
+  access: { read: publishedOrStaff, create: isStaff, update: staffUpdatesUntrashed, delete: isAdmin },
   versions: { drafts: true },
   fields: [
     { name: 'title', type: 'text', localized: true, required: true, label: 'Başlık' },
@@ -45,7 +52,7 @@ export const Projects: CollectionConfig = {
       index: true,
       hooks: { beforeValidate: [slugFrom('title')] },
       validate: validSlug,
-      admin: { position: 'sidebar' },
+      admin: { position: 'sidebar', condition: notForEditorUnlessInvalid('slug', validSlug) },
     },
     { name: 'featured', type: 'checkbox', label: 'Öne çıkan', admin: { position: 'sidebar' } },
     {
@@ -91,20 +98,21 @@ export const Projects: CollectionConfig = {
               { name: 'year', type: 'number', label: 'Yıl', min: 1980, max: 2100 },
             ] },
             { type: 'row', fields: [
-              { name: 'areaValue', type: 'number', label: 'Alan / uzunluk' },
-              { name: 'areaUnit', type: 'select', label: 'Birim', options: [
+              { name: 'areaValue', type: 'number', label: 'Alan / uzunluk', admin: { condition: notForEditor } },
+              { name: 'areaUnit', type: 'select', label: 'Birim', admin: { condition: notForEditor }, options: [
                 { label: 'm²', value: 'm2' }, { label: 'metre', value: 'm' }, { label: 'adet', value: 'piece' },
               ] },
-              { name: 'duration', type: 'text', localized: true, label: 'Süre (ör. 3 hafta)' },
+              { name: 'duration', type: 'text', localized: true, label: 'Süre (ör. 3 hafta)', admin: { condition: notForEditor } },
             ] },
             { name: 'woodSpecies', type: 'relationship', relationTo: 'tags', hasMany: true, label: 'Ahşap türü',
               filterOptions: { axis: { equals: 'wood' } } },
             { name: 'finish', type: 'text', localized: true, label: 'Finish / renk' },
-            { name: 'reference', type: 'relationship', relationTo: 'references', label: 'Referans' },
+            { name: 'reference', type: 'relationship', relationTo: 'references', label: 'Referans', admin: { condition: notForEditor } },
             {
               name: 'mapPin',
               type: 'group',
               label: 'Yaklaşık konum (opsiyonel, tam adres değil)',
+              admin: { condition: notForEditor },
               fields: [{ type: 'row', fields: [{ name: 'lat', type: 'number', label: 'Enlem' }, { name: 'lng', type: 'number', label: 'Boylam' }] }],
             },
           ],
