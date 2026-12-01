@@ -1,4 +1,5 @@
 import { RichText } from '@payloadcms/richtext-lexical/react'
+import { siteConverters } from '@/components/richtext/converters'
 import type { Metadata } from 'next'
 import { getTranslations, setRequestLocale } from 'next-intl/server'
 import { Maybe } from 'tsentials/maybe'
@@ -64,7 +65,7 @@ export default async function AboutPage({ params }: Props) {
         <div>
           <h1 className="font-[family-name:var(--font-display)] text-[clamp(2rem,4vw,3rem)] font-semibold tracking-tight text-balance">{title}</h1>
           <div className={`mt-6 ${proseClass}`}>
-            {page?.body ? <RichText data={page.body} /> : <p className="text-xl">{t('lead', { company: settings.companyName })}</p>}
+            {page?.body ? <RichText data={page.body} converters={siteConverters(locale)} /> : <p className="text-xl">{t('lead', { company: settings.companyName })}</p>}
           </div>
           {!!facts.length && (
             <dl className="mt-10 grid gap-x-10 gap-y-5 border-t border-line pt-6 sm:grid-cols-3 lg:grid-cols-2">
