@@ -12,27 +12,7 @@ import type { Instrumentation } from 'next'
 export async function register() {
   if (process.env.AI_FAKE_PROVIDER === '1' && process.env.SITE_ENV)
     console.warn(`[ai] AI_FAKE_PROVIDER=1 is ignored because SITE_ENV=${process.env.SITE_ENV}: AI tasks use OpenRouter. Remove AI_FAKE_PROVIDER from this environment.`)
-  if (process.env.NEXT_RUNTIME === 'nodejs' && process.env.NEXT_PHASE !== 'phase-production-build') await startJobsAtBoot(BOOT_ATTEMPTS)
-}
-
-const BOOT_ATTEMPTS = 3
-const BOOT_RETRY_MS = 5_000
-
-/** A failed start (e.g. Postgres not accepting connections yet) retries in the background; register() never waits on it. */
-async function startJobsAtBoot(attemptsLeft: number): Promise<void> {
-  try {
-    const [{ getPayload }, { default: config }, { startJobKick }] = await Promise.all([import('payload'), import('@payload-config'), import('./jobs/kick')])
-    startJobKick(await getPayload({ config }))
-  } catch (err) {
-    if (attemptsLeft > 1) {
-      console.warn(`[jobs] job runner boot start failed, retrying in ${BOOT_RETRY_MS / 1000}s`, err)
-      setTimeout(() => void startJobsAtBoot(attemptsLeft - 1), BOOT_RETRY_MS).unref()
-      return
-    }
-    // shortcut: after the last retry only the first admin/REST request starts the runner; the owner's post-deploy log
-    // check (RUNBOOK, Background jobs) catches this line. Upgrade to an unbounded backoff if it ever shows up.
-    console.error('[jobs] could not start the job runner at boot; it starts on the first admin/REST request', err)
-  }
+  if (process.env.NEXT_RUNTIME === 'nodejs' && process.env.NEXT_PHASE !== 'phase-production-build') await (await import('./instrumentation-node')).startJobsAtBoot()
 }
 
 let report: ((err: unknown, req: { path: string; method: string }, route: string) => boolean) | undefined
