@@ -25,9 +25,9 @@ export const tombstonesEndpoint: Endpoint = {
       // Published, untrashed categories; a slug + name per locale decides where each one is live.
       payload.find({ collection: 'categories', locale: 'all', where: { _status: { equals: 'published' } }, pagination: false, depth: 0, select: { slug: true, name: true } }),
     ])
-    // A deleted photo's gallery slug may be taken again by a live photo; that page is the live one's.
+    // A deleted photo's gallery slug may be taken again; the page is the new photo's only once it is approved (public).
     const slugs = deleted.docs.map((d) => d.seoFilename).filter((s): s is string => Boolean(s))
-    const live = slugs.length ? await payload.find({ collection: 'media', where: { seoFilename: { in: slugs } }, pagination: false, depth: 0, select: { seoFilename: true } }) : { docs: [] }
+    const live = slugs.length ? await payload.find({ collection: 'media', where: { seoFilename: { in: slugs }, status: { equals: 'approved' } }, pagination: false, depth: 0, select: { seoFilename: true } }) : { docs: [] }
     const num = (v: unknown) => (typeof v === 'number' ? v : null)
     const body = buildTombstones({
       trashed: trashed.docs.map((d) => ({ ...d, category: num(d.category) })),

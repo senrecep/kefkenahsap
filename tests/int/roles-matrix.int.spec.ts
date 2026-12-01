@@ -60,13 +60,6 @@ describe('editor: content work (decision 86, target and today)', () => {
 })
 
 describe('editor: admin-only rows that are still open today', () => {
-  it('today: publishes another language (target admin only; #265 and the open question in #264)', async () => {
-    const g = await newGuide()
-    await payload.update({ collection: 'guides', id: g.id, locale: other, publishSpecificLocale: other, data: { title: `${other} ${stamp}`, _status: 'published' }, ...asEditor })
-    const pub = await payload.findByID({ collection: 'guides', id: g.id, locale: other, fallbackLocale: false, draft: false, depth: 0 })
-    expect(pub.title).toBe(`${other} ${stamp}`)
-  })
-
   it('today: deletes a guide permanently (target admin only; trash with #282; photos: #277, categories/tags: #281)', async () => {
     const g = await newGuide()
     await payload.delete({ collection: 'guides', id: g.id, ...asEditor })
@@ -81,6 +74,18 @@ describe('editor: admin-only rows that are still open today', () => {
 })
 
 describe('admin only (target and today)', () => {
+  it('publishing another language: the editor is refused (#265), the admin publishes it', async () => {
+    const g = await newGuide()
+    const publishOther = (as: typeof asEditor | typeof asAdmin) =>
+      payload.update({ collection: 'guides', id: g.id, locale: other, publishSpecificLocale: other, data: { title: `${other} ${stamp}`, _status: 'published' }, ...as })
+    const live = () => payload.findByID({ collection: 'guides', id: g.id, locale: other, fallbackLocale: false, draft: false, depth: 0 })
+
+    await expect(publishOther(asEditor)).rejects.toMatchObject(forbidden)
+    expect((await live()).title ?? null).toBeNull()
+    await publishOther(asAdmin)
+    expect((await live()).title).toBe(`${other} ${stamp}`)
+  })
+
   it('AI settings and AI usage: editor is refused, admin reads', async () => {
     await expect(payload.findGlobal({ slug: 'aiSettings', ...asEditor })).rejects.toMatchObject(forbidden)
     await expect(payload.updateGlobal({ slug: 'aiSettings', data: {}, ...asEditor })).rejects.toMatchObject(forbidden)

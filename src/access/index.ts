@@ -11,9 +11,10 @@ export const isStaff: Access = ({ req }) => Boolean(roleOf(req.user))
 export const publishedOrStaff: Access = ({ req }) =>
   roleOf(req.user) ? true : ({ _status: { equals: 'published' } } satisfies Where)
 
-/** Staff see everything; the public only sees approved media. */
-export const approvedOrStaff: Access = ({ req }) =>
-  roleOf(req.user) ? true : ({ status: { equals: 'approved' } } satisfies Where)
+/** Staff see everything; the public only sees approved media that is not in the trash (REST passes ?trash=true through, #277). */
+// A fresh object per call: Payload may mutate the where it gets back.
+const publicMedia = (): Where => ({ and: [{ status: { equals: 'approved' } }, { deletedAt: { exists: false } }] })
+export const approvedOrStaff: Access = ({ req }) => (roleOf(req.user) ? true : publicMedia())
 
 export const adminOrSelf: Access = ({ req }) =>
   roleOf(req.user) === 'admin' ? true : req.user ? ({ id: { equals: req.user.id } } satisfies Where) : false

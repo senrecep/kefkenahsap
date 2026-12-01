@@ -1,7 +1,9 @@
 import type { CollectionConfig } from 'payload'
 
 import { isAdmin, isStaff, publishedOrStaff } from '@/access'
+import { editorPublishesDefaultLocaleOnly } from '@/access/publish'
 import { categoryTrashEndpoints } from '@/endpoints/categoryTrash'
+import { notifyOnPublish, rememberLiveLocales } from '@/hooks/publishNotify'
 import { slugFrom, validSlug } from '@/hooks/slug'
 import { RESERVED_CATEGORY_SLUGS } from '@/lib/slug'
 import { revalidateAfterChange, revalidateAfterDelete } from '@/hooks/revalidate'
@@ -19,6 +21,8 @@ export const Categories: CollectionConfig = {
     defaultColumns: ['name', '_status', 'updatedAt'],
     listSearchableFields: ['name', 'slug'],
     hideAPIURL: true,
+    // #265: the editor gets a Turkish-only publish button (no "Tüm dilleri yayınla"); the admin keeps Payload's.
+    components: { edit: { PublishButton: '/components/admin/PublishAllButton#LocalePublishButton' } },
     group: 'İçerik',
     livePreview: {
       url: ({ data, locale }) =>
@@ -27,8 +31,9 @@ export const Categories: CollectionConfig = {
   },
   endpoints: categoryTrashEndpoints,
   hooks: {
-    beforeChange: [adminRestoresOnly, serverTrashTime],
-    afterChange: [revalidateAfterChange('categories', 'media')],
+    beforeOperation: [editorPublishesDefaultLocaleOnly],
+    beforeChange: [adminRestoresOnly, serverTrashTime, rememberLiveLocales],
+    afterChange: [revalidateAfterChange('categories', 'media'), notifyOnPublish],
     afterDelete: [revalidateAfterDelete('categories', 'media')],
   },
   // Drafts: Payload's trash PATCH re-saves the latest (EN AI) draft into the main row, so its Delete/Restore stay with the

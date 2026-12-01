@@ -24,11 +24,11 @@ export async function up({ db, payload, req }: MigrateUpArgs): Promise<void> {
 }
 
 export async function down({ db, payload, req }: MigrateDownArgs): Promise<void> {
+  // Detach the locked-documents FK first: DROP TABLE ... CASCADE would drop it, and the explicit DROP CONSTRAINT then fails.
   await db.execute(sql`
-   ALTER TABLE "legacy_tombstones" DISABLE ROW LEVEL SECURITY;
-  DROP TABLE "legacy_tombstones" CASCADE;
-  ALTER TABLE "payload_locked_documents_rels" DROP CONSTRAINT "payload_locked_documents_rels_legacy_tombstones_fk";
-  
+   ALTER TABLE "payload_locked_documents_rels" DROP CONSTRAINT "payload_locked_documents_rels_legacy_tombstones_fk";
   DROP INDEX "payload_locked_documents_rels_legacy_tombstones_id_idx";
-  ALTER TABLE "payload_locked_documents_rels" DROP COLUMN "legacy_tombstones_id";`)
+  ALTER TABLE "payload_locked_documents_rels" DROP COLUMN "legacy_tombstones_id";
+  ALTER TABLE "legacy_tombstones" DISABLE ROW LEVEL SECURITY;
+  DROP TABLE "legacy_tombstones" CASCADE;`)
 }
