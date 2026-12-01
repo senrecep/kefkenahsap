@@ -292,4 +292,4 @@ Ayrıca sahibin onayı gereken iki davranış (karar 88 yalnız fotoğraf sayfas
 - Çöpteyken (dosya CDN'de dururken) eski WP upload ve attachment adresleri de kategoriye **302** mi dönsün, yoksa purge'e kadar dosyaya 301 mi kalsın? Prototip 302 veriyor (öneri: 302; çöpteki fotoğraf görünmesin).
 - Kategori var ama o dilde slug'ı yoksa hedef o dilin galeri sayfası mı olsun? Prototip öyle yapıyor (öneri: evet, karar 91'in "kategori yoksa galeri" kuralının uzantısı).
 
-Bu dört soru `docs/PLAN.md` §13 "Açık noktalar"a da yazıldı (madde 11–14).
+Bu dört soru `docs/PLAN.md` §13 "Açık noktalar"a da yazıldı (madde 13–16).

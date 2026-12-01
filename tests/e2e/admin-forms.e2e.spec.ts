@@ -60,7 +60,8 @@ test.describe('project edit form', () => {
       }) => {
         await page.setViewportSize({ width, height: 900 })
         await login({ page, user })
-        await page.goto(`/admin/collections/projects/${projectId}`)
+        // The admin remembers the last language per user; the end of this test opens EN.
+        await page.goto(`/admin/collections/projects/${projectId}?locale=tr`)
 
         const panel = page.locator('.locale-status')
         await expect(panel.locator('[data-state="live"]')).toHaveCount(1)
@@ -72,6 +73,8 @@ test.describe('project edit form', () => {
 
         // An AI draft must not go live with a Turkish edit: the main button names the language it publishes.
         await expect(page.locator('#action-save')).toHaveText('Yayınla: TR')
+        // #265: only the admin has the menu with "Tüm dilleri yayınla"; on another language the editor has no publish button.
+        await expect(page.locator('.btn--withPopup #action-save')).toHaveCount(who === 'admin' ? 1 : 0)
 
         // Order in the main column: title < Diller < AI ile çevir < tabs; not in the sidebar.
         const [title, status, translate, tabs] = await Promise.all(
@@ -106,6 +109,13 @@ test.describe('project edit form', () => {
           path: `docs/screens/admin-158-project-${who}-${width}.png`,
           fullPage: width === 390,
         })
+
+        await page.goto(`/admin/collections/projects/${projectId}?locale=en`)
+        await expect(page.locator('#action-save-draft')).toBeVisible()
+        await expect(page.locator('#action-save')).toHaveCount(who === 'admin' ? 1 : 0)
+        // Leave the shared user's remembered language on TR for the specs after this one.
+        await page.goto(`/admin/collections/projects/${projectId}?locale=tr`)
+        await expect(page.locator('#action-save')).toBeVisible()
       })
     }
   }
@@ -145,6 +155,10 @@ test.describe('other forms', () => {
       await page.goto(`/admin/collections/projects/${p.id}`)
       await page.locator('#field-title').fill(`${p.title} düzeltildi`)
       await page.getByRole('button', { name: 'Yayınla: TR' }).click()
+      // #297: the press asks first; nothing is published until "Evet, yayınla".
+      const card = page.getByRole('dialog').filter({ hasText: 'Yayınlansın mı?' })
+      await expect(card).toContainText('Sitede herkes görecek.')
+      await card.getByRole('button', { name: 'Evet, yayınla' }).click()
       await expect(page.locator('.locale-status__item', { hasText: 'Türkçe' })).toContainText(
         'Yayında',
       )

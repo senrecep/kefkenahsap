@@ -142,6 +142,33 @@ describe('wizard guide run (#296)', () => {
     await expect(payload.update({ collection: 'ai-runs', id, data: { status: 'queued' }, overrideAccess: false, user: editor as never })).rejects.toThrow()
   })
 
+  it("counts queued runs at the start, and a press after it does not fail the accepted run (#269)", async () => {
+    const busy = await user('editor', 'busy')
+    const press = (n: number) =>
+      Promise.all(Array.from({ length: n }, () => payload.create({ collection: 'ai-usage', depth: 0, data: { task: 'translate', costUsd: 0, state: 'settled', source: 'button', user: busy.id } as never })))
+    try {
+      await press(8)
+      const accepted: number[] = []
+      for (const topic of ['Bir', 'İki']) {
+        const res = await start(busy, { kind: 'wizardGuide', topic: `${topic} ${stamp}` })
+        expect(res.status).toBe(202)
+        accepted.push(((await res.json()) as { id: number }).id)
+      }
+      runIds.push(...accepted)
+      // 8 rows + 2 queued runs = the limit of 10: a third start is refused now, not failed later inside its job.
+      expect((await start(busy, { kind: 'wizardGuide', topic: `Üç ${stamp}` })).status).toBe(429)
+      // A press after the starts takes the user to 9 rows; the runs already shown as preparing still finish.
+      await press(1)
+      await runQueue()
+      const runs = await payload.find({ collection: 'ai-runs', where: { id: { in: accepted } }, depth: 0 })
+      expect(runs.docs.map((r) => r.status)).toEqual(['ready', 'ready'])
+      guideIds.push(...runs.docs.map((r) => Number(r.resultRef!.split(':')[1])))
+    } finally {
+      await payload.delete({ collection: 'ai-usage', where: { user: { equals: busy.id } } })
+      await payload.delete({ collection: 'users', id: busy.id })
+    }
+  })
+
   it('refuses a start without a topic', async () => {
     const res = await start(editor, { kind: 'wizardGuide', topic: '  ' })
     expect(res.status).toBe(400)

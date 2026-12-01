@@ -94,7 +94,7 @@ export async function runProjectJob(payload: Payload, runId: number, clock: Date
 
     const result = await budgetedRun(
       payload,
-      { task: 'draftProject', source: 'wizard', docRef: `ai-runs:${runId}`, userId, budgetUsd: settings.monthlyBudgetUsd, clock },
+      { task: 'draftProject', source: 'wizard', docRef: `ai-runs:${runId}`, userId, rateChecked: true, budgetUsd: settings.monthlyBudgetUsd, clock },
       {
         chain: resolveChain('draftProject', { draftProject: settings.draftProject }, process.env),
         getModel: aiModel('draftProject'),

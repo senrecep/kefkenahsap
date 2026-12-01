@@ -5,12 +5,13 @@ import sharp from 'sharp'
 import config from '../../src/payload.config.js'
 import { login } from '../helpers/login'
 
-// #169: an editor uploading through Görseller → Yeni can opt out of the watermark with "Filigran ekleme".
+// #169: an upload through Görseller → Yeni can opt out of the watermark with "Filigran ekleme". Görseller is the admin's
+// only since #289; the editor's path is Fotoğraflar (next test).
 test('Görseller: "Filigran ekleme" stores the upload unmarked', async ({ page }) => {
   test.setTimeout(120_000)
   const payload = await getPayload({ config })
   const run = Date.now()
-  const user = { email: `filigran-${run}@local.test`, password: `filigran-${run}`, name: 'E2E Filigran', role: 'editor' as const }
+  const user = { email: `filigran-${run}@local.test`, password: `filigran-${run}`, name: 'E2E Filigran', role: 'admin' as const }
   await payload.create({ collection: 'users', data: user })
   const name = `filigransiz-${run}`
   try {
@@ -42,6 +43,9 @@ test('Galeri: "Filigran ekleme" applies to the next uploads', async ({ page }) =
   await payload.create({ collection: 'users', data: user })
   const cat = await payload.create({ collection: 'categories', locale: 'tr', data: { name: `E2E Filigran ${run}` } })
   const photo = await sharp({ create: { width: 900, height: 600, channels: 3, background: { r: 90, g: 80, b: 60 } } }).jpeg().toBuffer()
+  // #287: the fake model would title the uploads (the card shows the title instead of the file name).
+  const { enabled: aiWas } = await payload.findGlobal({ slug: 'aiSettings' })
+  await payload.updateGlobal({ slug: 'aiSettings', data: { enabled: false } })
   try {
     await login({ page, user })
     await page.goto('/admin/galeri')
@@ -59,6 +63,7 @@ test('Galeri: "Filigran ekleme" applies to the next uploads', async ({ page }) =
       [`isaretsiz-${run}.webp`, 'none'],
     ])
   } finally {
+    await payload.updateGlobal({ slug: 'aiSettings', data: { enabled: aiWas } })
     await payload.delete({ collection: 'media', where: { category: { equals: cat.id } } })
     await payload.delete({ collection: 'categories', id: cat.id })
     await payload.delete({ collection: 'users', where: { email: { equals: user.email } } })

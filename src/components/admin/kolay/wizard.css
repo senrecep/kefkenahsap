@@ -1,0 +1,379 @@
+/* #297: Yeni yazı wizard (surface brief §4, Operate mode). One job per screen, a text step indicator, Action Green only
+   on the primary button, checkboxes and the selected-photo ring. The preview gets plain reading CSS: the admin has no
+   Tailwind, so the site's prose classes on GuideBody do not apply here. */
+.wizard {
+  max-inline-size: 760px;
+  margin-block: 24px 96px;
+  font-size: 18px;
+  line-height: 1.5;
+}
+
+.wizard__title {
+  margin-block: 0 16px;
+  font-size: 32px;
+  line-height: 1.2;
+}
+
+.wizard__panel {
+  display: grid;
+  gap: 12px;
+}
+
+.wizard__step {
+  margin: 0;
+  font-family: var(--kp-font-heading);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--kp-ink-soft);
+}
+
+.wizard__heading {
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.3;
+}
+
+.wizard__busy,
+.wizard__failed,
+.wizard__saved {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.wizard__failed {
+  color: var(--kp-error);
+}
+
+.wizard__label {
+  margin-block-start: 8px;
+  font-family: var(--kp-font-heading);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.wizard__field {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.wizard__input {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  min-block-size: 56px;
+  box-sizing: border-box;
+  padding-block: 12px;
+  padding-inline: 16px;
+  border: 2px solid var(--kp-field-line);
+  border-radius: var(--kp-radius);
+  background: var(--kp-white);
+  color: var(--kp-ink);
+  font: inherit;
+}
+
+.wizard__textarea {
+  resize: vertical;
+}
+
+.wizard__help,
+.wizard__topic {
+  margin: 0;
+  font-size: 17px;
+  color: var(--kp-ink-soft);
+}
+
+.wizard__count {
+  margin: 0;
+  font-weight: 600;
+}
+
+.wizard__error {
+  margin: 0;
+  color: var(--kp-error);
+}
+
+.wizard__note {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 0;
+  padding-block: 12px;
+  padding-inline: 16px;
+  border-radius: var(--kp-radius);
+  background: var(--kp-mist);
+  color: var(--kp-ink-soft);
+}
+
+.wizard__note p {
+  margin: 0;
+}
+
+.wizard__note svg {
+  flex: none;
+}
+
+.wizard__note--warn {
+  background: var(--kp-pending-wash);
+  color: var(--kp-pending);
+}
+
+.wizard__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-block-start: 8px;
+}
+
+/* The save button stays in reach under a long preview, above the phone tab bar. */
+.wizard__actions--sticky {
+  position: sticky;
+  inset-block-end: calc(64px + env(safe-area-inset-bottom));
+  z-index: 2;
+  padding-block: 12px;
+  background: var(--kp-paper);
+  border-block-start: 1px solid var(--kp-line);
+}
+
+@media (min-width: 1024px) {
+  .wizard__actions--sticky {
+    inset-block-end: 0;
+  }
+}
+
+.wizard__btn {
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 56px;
+  padding-inline: 24px;
+  border: 2px solid var(--kp-field-line);
+  border-radius: var(--kp-radius);
+  background: var(--kp-white);
+  color: var(--kp-ink);
+  font-family: var(--kp-font-heading);
+  font-size: 18px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+@media (min-width: 768px) {
+  .wizard__btn {
+    flex: 0 0 auto;
+  }
+}
+
+.wizard__btn:hover {
+  background: var(--kp-mist);
+}
+
+.wizard__btn--primary {
+  border-color: var(--kp-action);
+  background: var(--kp-action);
+  color: var(--kp-white);
+}
+
+.wizard__btn--primary:hover {
+  border-color: var(--kp-action-deep);
+  background: var(--kp-action-deep);
+}
+
+.wizard__btn:disabled {
+  opacity: 0.55;
+  cursor: progress;
+}
+
+.wizard__choices {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.wizard__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 768px) {
+  .wizard__grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.wizard__photo {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  padding: 4px;
+  border: 3px solid transparent;
+  border-radius: var(--kp-radius);
+  cursor: pointer;
+}
+
+.wizard__photo--on {
+  border-color: var(--kp-action);
+}
+
+.wizard__photo img {
+  display: block;
+  inline-size: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: var(--kp-radius);
+  background: var(--kp-mist);
+}
+
+.wizard__photo input {
+  position: absolute;
+  inset-block-start: 12px;
+  inset-inline-start: 12px;
+  inline-size: 32px;
+  block-size: 32px;
+  margin: 0;
+  accent-color: var(--kp-action);
+  cursor: pointer;
+}
+
+.wizard__photo-label {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.wizard__progress {
+  block-size: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--kp-mist);
+}
+
+.wizard__progress span {
+  display: block;
+  block-size: 100%;
+  background: var(--kp-ink-soft);
+  transition: inline-size 1s linear;
+}
+
+.wizard__pulse {
+  animation: wizard-pulse 2.4s ease-in-out infinite;
+}
+
+@keyframes wizard-pulse {
+  50% {
+    opacity: 0.4;
+  }
+}
+
+/* Preview: the public guide's reading rhythm on Paper. */
+.wizard__preview {
+  margin-block-start: 8px;
+  padding-block: 24px;
+  padding-inline: 20px;
+  border: 1px solid var(--kp-line);
+  border-radius: var(--kp-radius);
+  background: var(--kp-paper);
+  font-size: 18px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.wizard__preview h1 {
+  margin: 0;
+  font-size: 32px;
+  line-height: 1.2;
+}
+
+.wizard__preview h2 {
+  margin-block: 40px 12px;
+  font-size: 26px;
+  line-height: 1.25;
+}
+
+.wizard__preview h3 {
+  margin-block: 28px 8px;
+  font-size: 21px;
+}
+
+.wizard__preview p,
+.wizard__preview ul,
+.wizard__preview ol {
+  margin-block: 12px 0;
+}
+
+.wizard__preview ul,
+.wizard__preview ol {
+  padding-inline-start: 24px;
+}
+
+.wizard__preview img {
+  max-inline-size: 100%;
+  block-size: auto;
+  border-radius: var(--kp-radius);
+}
+
+.wizard__preview picture {
+  display: block;
+  margin-block: 20px;
+}
+
+.wizard__preview [role='region'] {
+  margin-block-start: 20px;
+  overflow-x: auto;
+  border: 1px solid var(--kp-line);
+  border-radius: var(--kp-radius);
+}
+
+.wizard__preview table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+.wizard__preview th,
+.wizard__preview td {
+  padding-block: 10px;
+  padding-inline: 12px;
+  border-block-end: 1px solid var(--kp-line);
+  text-align: start;
+  vertical-align: top;
+}
+
+.wizard__preview thead th {
+  background: var(--kp-mist);
+}
+
+.wizard__preview th p,
+.wizard__preview td p {
+  margin: 0;
+}
+
+.wizard__excerpt {
+  font-size: 20px;
+}
+
+.wizard__faq {
+  border-block-end: 1px solid var(--kp-line);
+}
+
+.wizard__faq summary {
+  min-block-size: 48px;
+  padding-block: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wizard__pulse {
+    animation: none;
+  }
+
+  .wizard__progress span {
+    transition: none;
+  }
+}
