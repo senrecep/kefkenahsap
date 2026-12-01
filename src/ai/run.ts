@@ -4,8 +4,10 @@ import { Result } from 'tsentials/result'
 import type { z } from 'zod'
 
 import type { ModelPricing } from './catalog'
+import { repairJson } from './repair'
 
-export type Attempt = { model: string; ok: boolean; error?: string; costUsd: number }
+/** `repaired`: the answer failed the schema as sent and passed after the JSON repair pass (#270). */
+export type Attempt = { model: string; ok: boolean; repaired?: true; error?: string; costUsd: number }
 export type StructuredRun<T> = {
   output: T
   model: string
@@ -119,6 +121,14 @@ export async function runStructured<S extends z.ZodType>(args: Args<S>): Promise
       const costUsd = usage
         ? estimateCost(id, usage.inputTokens ?? 0, usage.outputTokens ?? 0, args.prices)
         : estimateCost(id, input.tokens, 0, args.prices) + input.files * (args.prices?.get(id)?.image ?? 0)
+      // Repair pass: an almost-valid answer is already paid for; fixing it beats paying the next model for the same work.
+      // Never for finishReason "length": a token-limit cut means content may be missing, so the next model is asked.
+      const repaired =
+        NoObjectGeneratedError.isInstance(err) && err.text && err.finishReason !== 'length' ? repairJson(err.text, args.schema) : undefined
+      if (repaired && Result.isSuccess(repaired)) {
+        attempts.push({ model: id, ok: true, repaired: true, costUsd })
+        return Result.success({ output: repaired.value, model: id, costUsd: total(attempts), inputTokens: usage?.inputTokens, outputTokens: usage?.outputTokens, attempts })
+      }
       attempts.push({ model: id, ok: false, error: message, costUsd })
       if (APICallError.isInstance(err) && err.statusCode === 402) return failed('AI.PaymentRequired', 'OpenRouter credit exhausted (402)', attempts)
     }

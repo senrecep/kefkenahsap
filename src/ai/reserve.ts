@@ -1,7 +1,7 @@
 import type { PostgresAdapter } from '@payloadcms/db-postgres'
 import { sql } from '@payloadcms/db-postgres'
 import type { Payload, PayloadRequest } from 'payload'
-import { Err } from 'tsentials/errors'
+import { Err, ErrorMetadata } from 'tsentials/errors'
 import { Result } from 'tsentials/result'
 import { type DateTimeProvider, SystemDateTimeProvider } from 'tsentials/time'
 import type { z } from 'zod'
@@ -10,7 +10,7 @@ import { alertKey, checkBudget, dueAlerts, monthStart } from './budget'
 import { budgetAlertEmail } from './budget-email'
 import { estimateRun, failureUsage, runStructured, type StructuredRun } from './run'
 
-/** Where a paid call comes from; the per-user rate limit (#269) leaves out `job` rows. */
+/** Where a paid call comes from; the per-user rate limit (AI_RATE_LIMIT) leaves out `job` rows. */
 export type AiSource = 'button' | 'wizard' | 'agent' | 'job'
 export type UsageMeta = { task: string; source: AiSource; docRef?: string; userId?: number; conversationId?: string }
 
@@ -18,6 +18,28 @@ export type UsageMeta = { task: string; source: AiSource; docRef?: string; userI
 export const RESERVATION_TTL_MS = 15 * 60_000
 
 const db = (payload: Payload) => (payload.db as unknown as PostgresAdapter).drizzle
+type Executor = Pick<ReturnType<typeof db>, 'execute'>
+
+/** #269: per staff user, 10 AI requests (rows) in any 10 minutes, all endpoints together; job rows are not counted. */
+export const AI_RATE_LIMIT = { limit: 10, windowMs: 10 * 60_000 }
+
+/**
+ * The user's non-job ai_usage rows of the last window, read from the DB (so restarts and replicas share it). When the
+ * limit is reached, `retryAfterSec` says when the limit-th newest row leaves the window. Window and rows use one clock.
+ */
+export async function checkRateLimit(exec: Executor, userId: number, clock: DateTimeProvider): Promise<Result<void>> {
+  const { limit, windowMs } = AI_RATE_LIMIT
+  const nowMs = clock.utcNowMs()
+  // The limit-th newest row: while it is inside the window the user has `limit` requests in it.
+  const res = await exec.execute(sql`
+    SELECT "created_at" FROM "ai_usage"
+    WHERE "user_id" = ${userId} AND "source" IS DISTINCT FROM 'job' AND "created_at" > ${new Date(nowMs - windowMs).toISOString()}
+    ORDER BY "created_at" DESC OFFSET ${limit - 1} LIMIT 1`)
+  const row = res.rows[0] as { created_at: string | Date } | undefined
+  if (!row) return Result.success(undefined)
+  const retryAfterSec = Math.max(1, Math.ceil((new Date(row.created_at).getTime() + windowMs - nowMs) / 1000))
+  return Result.failure(Err.forbidden('AI.RateLimited', `user ${userId}: ${limit} requests in ${windowMs / 60_000} min`, ErrorMetadata.fromRecord({ retryAfterSec })))
+}
 
 /** The signed-in staff user of a request, for the ai-usage row (only the users collection is related). */
 export const usageUser = (req: PayloadRequest): number | undefined =>
@@ -44,6 +66,11 @@ export async function reserveBudget(
     () =>
       db(payload).transaction(async (tx) => {
         await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('ai-budget'))`)
+        // The same lock serialises the user's count and insert: parallel presses cannot pass the limit together.
+        if (a.source !== 'job' && a.userId !== undefined) {
+          const limited = await checkRateLimit(tx, a.userId, a.clock)
+          if (Result.isFailure(limited)) return limited
+        }
         const sum = await tx.execute(sql`SELECT COALESCE(SUM("cost_usd"), 0) AS "spent" FROM "ai_usage" WHERE "created_at" >= ${monthStart(a.clock).toISOString()}`)
         const fits = checkBudget(Number((sum.rows[0] as { spent: string | number }).spent), a.budgetUsd, a.estimateUsd)
         if (Result.isFailure(fits)) return fits

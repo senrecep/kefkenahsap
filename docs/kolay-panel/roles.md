@@ -1,0 +1,35 @@
+# Roller ve yetki matrisi (Kolay Panel)
+
+İki rol var: `admin` (sahip) ve `editor` (baba, karar 86). Rol `users.role` alanında; yalnızca admin değiştirir (`src/collections/Users.ts`). Erişim fonksiyonları `src/access/index.ts`'te.
+
+Matris `tests/int/roles-matrix.int.spec.ts` ile gerçek Postgres'te sabitlenir. Testteki "today" satırları bugünkü açığı belgeler; tablodaki issue birleşince o satırın beklentisi hedefe çevrilir ve bu doküman güncellenir.
+
+## Matris
+
+Tablo erişim katmanını (Payload access) anlatır, menüde görünüp görünmemeyi değil: ör. Etiketler bugün editör menüsünde gizli, satır içi oluşturma #300 ile gelir.
+
+| İş | Hedef (karar 86) | Bugün | Hedefe çeviren |
+|---|---|---|---|
+| Türkçe içeriği yayınla | editör + admin | editör + admin | — (karar 72) |
+| Diğer dilleri yayınla | yalnızca admin | yalnızca admin | — (#265: `src/access/publish.ts` editörün TR dışı ve tüm dilleri yayınını, sürümü yayında olarak geri yüklemesini 403 ile reddeder (“taslak olarak geri yükle” açık); editör “Tüm dilleri yayınla”yı ve başka dil sekmesinde yayın butonunu görmez) |
+| Çöpe at | editör + admin | çöp kutusu yok | #277 (fotoğraf), #281 (kategori, etiket), #282 (proje, yazı, sayfa, bölge, referans) |
+| Çöpten geri yükle | editör + admin | çöp kutusu yok | aynı issue'lar, #283 |
+| Kalıcı sil | yalnızca admin | editör de kalıcı siliyor (`delete: isStaff`) | aynı issue'lar (`delete` ikiye ayrılır) |
+| Çöpü boşalt | yalnızca admin | çöp kutusu yok | #292 (Çöp kutusu ekranı; buton yalnızca admin'de) |
+| Etiket oluştur | editör + admin | editör + admin | — |
+| Kategori metni | editör + admin | editör + admin | — |
+| Site Bilgileri | editör + admin; teknik alanlar (koordinat, posta kodu, GA kimliği…) yalnızca admin | aynı | — |
+| AI ayarları, AI kullanımı | yalnızca admin | yalnızca admin | — |
+| Kullanıcılar | yalnızca admin; editör yalnızca kendi hesabını görür, rolünü değiştiremez | aynı | — |
+
+"Ayarlar" (karar 86) burada AI ayarları ve Site Bilgileri'ndeki admin'e ait teknik alanlar olarak okunur; Site Bilgileri'nin kendisi PLAN §4 ve karar 67 gereği editör menüsündedir.
+
+## Babanın hesabı
+
+Rolün `editor` olması prod verisidir; sahip admin panelinden değiştirir ve kişisel veri içermeyen sorgu çıktısını PR'a ekler:
+
+```sql
+SELECT role, count(*) FROM users GROUP BY role ORDER BY role;
+```
+
+Beklenen: bir `admin` (sahip), bir `editor` (baba).
