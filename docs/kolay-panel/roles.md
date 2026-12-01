@@ -22,7 +22,7 @@ Tablo erişim katmanını (Payload access) anlatır, menüde görünüp görünm
 | AI ayarları, AI kullanımı | yalnızca admin | yalnızca admin | — |
 | Kullanıcılar | yalnızca admin; editör yalnızca kendi hesabını görür, rolünü değiştiremez | aynı | — |
 
-E-posta şablonlarının çöp kutusu: karar 91 kendi içinde çelişiyor, hiçbir issue üstlenmiyor; sahip kararı bekliyor (`docs/PLAN.md` §13 madde 17). Şablonlarda bugün çöp yok.
+E-posta şablonlarının çöp kutusu: karar 91 kendi içinde çelişiyor; karar 69'un "Kesin" notu geçerli, e-posta şablonları çöp kutusu dışında kalır (`docs/PLAN.md` §13 madde 18). Sahip aksini isterse #281/#282'ye eklenir.
 
 "Ayarlar" (karar 86) burada AI ayarları ve Site Bilgileri'ndeki admin'e ait teknik alanlar olarak okunur; Site Bilgileri'nin kendisi PLAN §4 ve karar 67 gereği editör menüsündedir.
 
