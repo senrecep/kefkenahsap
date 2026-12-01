@@ -153,6 +153,20 @@ describe('agent create tools (#308)', () => {
     expect(await call(req, 'createGuideDraft', { topic: 'Deck' })).toEqual({ hata: AI_MESSAGES['AI.RateLimited']!.message })
     expect((await payload.count({ collection: 'ai-runs' })).totalDocs).toBe(runs)
   })
+
+  it("the user's queued/running wizard runs count against the rate limit, so the agent cannot queue past it", async () => {
+    const u = await payload.create({ collection: 'users', data: { email: `agent-draft-pending-${stamp}@test.local`, password: `P-${stamp}-x`, role: 'editor' } as never })
+    extraUsers.push(u.id)
+    const req = await createLocalReq({ user: { ...u, collection: 'users' } as never }, payload)
+    // 10 accepted runs with no ai_usage row yet (AI_RATE_LIMIT.limit); their jobs skip the check (rateChecked).
+    for (let i = 0; i < 10; i++) {
+      const r = await payload.create({ collection: 'ai-runs', depth: 0, data: { kind: 'wizardGuide', status: i % 2 ? 'running' : 'queued', input: { topic: `Bekleyen ${i}`, notes: [], mediaIds: [] }, user: u.id } })
+      made.push({ collection: 'ai-runs', id: r.id })
+    }
+    const runs = (await payload.count({ collection: 'ai-runs' })).totalDocs
+    expect(await call(req, 'createGuideDraft', { topic: 'Deck' })).toEqual({ hata: AI_MESSAGES['AI.RateLimited']!.message })
+    expect((await payload.count({ collection: 'ai-runs' })).totalDocs).toBe(runs)
+  })
 })
 
 describe('agent updateFields (#308)', () => {

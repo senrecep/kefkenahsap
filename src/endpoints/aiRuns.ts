@@ -1,13 +1,11 @@
-import type { PostgresAdapter } from '@payloadcms/db-postgres'
 import { addDataAndFileToRequest, type Endpoint, type Payload } from 'payload'
 import { Err } from 'tsentials/errors'
 import { Result } from 'tsentials/result'
-import { SystemDateTimeProvider } from 'tsentials/time'
 
 import { aiErrorResponse, aiGate, isJsonRequest, positiveId } from '@/ai/guard'
 import { parseProjectRunInput } from '@/ai/project/project'
 import { saveProjectRun, startProjectRun } from '@/ai/project/runProject'
-import { checkRateLimit } from '@/ai/reserve'
+import { checkWizardRunLimit } from '@/ai/reserve'
 import { parseCategoryRunInput } from '@/ai/wizard/category'
 import { parseSaveInput } from '@/ai/wizard/review'
 import { saveCategoryRun, startCategoryRun } from '@/ai/wizard/runCategory'
@@ -51,14 +49,8 @@ export const aiRunStartEndpoint: Endpoint = {
     if (!parse) return respond(Err.validation('Wizard.BadRequest', `kind=${String(body.kind)}`), log)
     const start = parse(body)
     if (!start.ok) return respond(start.errors[0]!, log)
-    // One wizard run counts once against #269's rate limit, here: its queued/running runs have no ai_usage row yet, and
-    // the job skips the check (rateChecked), so it never fails a run already accepted (ANALYSIS.md question 38b).
-    // shortcut: two parallel starts can both pass (not under the reserve lock); fine for one editor's button presses.
-    const pending = await req.payload.count({ collection: 'ai-runs', where: { user: { equals: userId }, status: { in: ['queued', 'running'] } } })
-    if (pending.totalDocs > 0) {
-      const limited = await checkRateLimit((req.payload.db as unknown as PostgresAdapter).drizzle, userId, SystemDateTimeProvider, pending.totalDocs)
-      if (!limited.ok) return aiErrorResponse(limited.errors[0]!, log)
-    }
+    const limited = await checkWizardRunLimit(req.payload, userId)
+    if (!limited.ok) return aiErrorResponse(limited.errors[0]!, log)
     const run = await start.value(req.payload, userId)
     if (!run.ok) return respond(run.errors[0]!, log)
     kickJobs()
