@@ -1,3 +1,4 @@
+import { routing } from '@/i18n/routing'
 import { buildAlternates } from '@/lib/seo/alternates'
 
 type Localized = { slug?: string | null; title?: string | null }
@@ -5,6 +6,12 @@ type Localized = { slug?: string | null; title?: string | null }
 /** PLAN §5.1 "dil yayında": a locale is live when its slug and title are both filled. */
 export const publishedLocales = (byLocale: Record<string, Localized | null | undefined>) =>
   Object.keys(byLocale).filter((l) => byLocale[l]?.slug?.trim() && byLocale[l]?.title?.trim())
+
+type ByLocale = Record<string, string | null | undefined> | null | undefined
+
+/** The locales the site serves: the default plus each one where a published service (name + slug) is live. */
+export const contentLocales = (services: { name?: ByLocale; slug?: ByLocale }[]) =>
+  routing.locales.filter((l) => l === routing.defaultLocale || services.some((s) => s.slug?.[l]?.trim() && s.name?.[l]?.trim()))
 
 /** Each locale's URL path where the translation is live, else null: the input for localeSeo and the sitemap. */
 export function livePaths(byLocale: Record<string, Localized | null | undefined>, toPath: (locale: string, slug: string) => string) {

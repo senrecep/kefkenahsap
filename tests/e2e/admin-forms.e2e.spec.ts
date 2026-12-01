@@ -155,6 +155,10 @@ test.describe('other forms', () => {
       await page.goto(`/admin/collections/projects/${p.id}`)
       await page.locator('#field-title').fill(`${p.title} düzeltildi`)
       await page.getByRole('button', { name: 'Yayınla: TR' }).click()
+      // #297: the press asks first; nothing is published until "Evet, yayınla".
+      const card = page.getByRole('dialog').filter({ hasText: 'Yayınlansın mı?' })
+      await expect(card).toContainText('Sitede herkes görecek.')
+      await card.getByRole('button', { name: 'Evet, yayınla' }).click()
       await expect(page.locator('.locale-status__item', { hasText: 'Türkçe' })).toContainText(
         'Yayında',
       )

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { resolveLegacy, type LegacyMaps } from './resolve'
+import { isLegacyPageTarget, resolveLegacy, resolveTrashedPhoto, tombstoneCandidate, type LegacyMaps, type Tombstones } from './resolve'
 
 const maps: LegacyMaps = {
   media: { '2018/09/1-1': { file: 'havuz-kenari-iroko-deck.webp', seedKey: 'deck-ve-zeminler/1-1.webp' }, '2021/02/kapidolap2': { file: 'surgulu-kapi.webp', seedKey: 'kapi-dolap-ve-seperator/kapidolap2.webp' } },
@@ -86,5 +86,78 @@ describe('resolveLegacy — WordPress internals and new URLs', () => {
     expect(r('/tr/deck-ve-zeminler')).toEqual({ kind: 'pass' })
     expect(r('/')).toEqual({ kind: 'pass' })
     expect(r('/some-new-thing')).toEqual({ kind: 'pass' })
+  })
+})
+
+// #279 (decisions 71, 88, 94, 95): a trashed photo answers 302, a deleted one 301, both straight to its category page.
+describe('resolveLegacy — trashed and deleted photos', () => {
+  const tombs: Tombstones = {
+    bySeedKey: {
+      'deck-ve-zeminler/1-1.webp': { status: 301, targets: { tr: '/tr/deck-ve-zeminler', en: '/en/decking' } },
+      'kapi-dolap-ve-seperator/kapidolap2.webp': { status: 302, targets: { tr: '/tr/galeri', en: '/en/gallery' } },
+      'korkuluk-ve-cit/whatsapp-image-2021-06-08.webp': { status: 301, targets: { tr: '/tr/korkuluk-ve-cit', en: '/en/gallery' } },
+    },
+    bySlug: { 'bahce-korkulugu': { status: 301, targets: { tr: '/tr/korkuluk-ve-cit', en: '/en/gallery', de: '/de/galerie' } } },
+  }
+  const t = (p: string) => resolveLegacy(p, '', maps, CDN, tombs)
+
+  it('sends every WP size variant of a deleted upload to the category page, not the CDN file', () => {
+    for (const p of ['/wp-content/uploads/2018/09/1-1.jpg', '/wp-content/uploads/2018/09/1-1-400x400.jpg', '/wp-content/uploads/2018/09/1-1-1024x768.jpg'])
+      expect(t(p)).toEqual({ kind: 'redirect', status: 301, location: '/tr/deck-ve-zeminler' })
+  })
+  it('decodes and NFC-normalises the file name before the lookup; a trashed photo answers 302', () => {
+    expect(t('/wp-content/uploads/2021/02/kap%C4%B1dolap2-300x200.jpeg')).toEqual({ kind: 'redirect', status: 302, location: '/tr/galeri' })
+    // A decomposed name (i + U+0307) folds to the same file.
+    expect(t('/wp-content/uploads/2021/02/kapi%CC%87dolap2.jpeg')).toEqual({ kind: 'redirect', status: 302, location: '/tr/galeri' })
+  })
+  it('sends the attachment page straight to the category page (no second hop via /tr/galeri/<slug>)', () => {
+    expect(t('/korkuluk-ve-cit/whatsapp-image-2021-06-08/')).toEqual({ kind: 'redirect', status: 301, location: '/tr/korkuluk-ve-cit' })
+  })
+  it('leaves photos without a tombstone on their old target', () => {
+    expect(t('/ahsap-yapilar/4-10/')).toEqual({ kind: 'redirect', status: 301, location: '/tr/galeri/ahsap-sundurma' })
+    expect(t('/wp-content/uploads/2026/01/brief.mp3')).toEqual({ kind: 'gone' })
+  })
+})
+
+describe('resolveTrashedPhoto — the gallery page of a trashed or deleted photo', () => {
+  const galleryPaths = { tr: '/galeri', en: '/gallery', de: '/galerie' }
+  const tombs: Tombstones = {
+    bySeedKey: {},
+    bySlug: { 'bahce-korkulugu': { status: 301, targets: { tr: '/tr/korkuluk-ve-cit', en: '/en/railings', de: '/de/galerie' } } },
+  }
+  const g = (p: string) => resolveTrashedPhoto(p, galleryPaths, tombs)
+  it('goes to that locale\'s target (its gallery when the category has no slug there)', () => {
+    expect(g('/tr/galeri/bahce-korkulugu')).toEqual({ kind: 'redirect', status: 301, location: '/tr/korkuluk-ve-cit' })
+    expect(g('/en/gallery/bahce-korkulugu')).toEqual({ kind: 'redirect', status: 301, location: '/en/railings' })
+    expect(g('/de/galerie/bahce-korkulugu')).toEqual({ kind: 'redirect', status: 301, location: '/de/galerie' })
+  })
+  it('passes other photos, the gallery itself and another locale\'s gallery path', () => {
+    expect(g('/tr/galeri/baska-foto')).toEqual({ kind: 'pass' })
+    expect(g('/tr/galeri')).toEqual({ kind: 'pass' })
+    expect(g('/en/galeri/bahce-korkulugu')).toEqual({ kind: 'pass' })
+  })
+})
+
+describe('tombstoneCandidate — only these paths wait for the tombstone list', () => {
+  const galleryPaths = { tr: '/galeri', en: '/gallery' }
+  const c = (p: string) => tombstoneCandidate(p, maps, galleryPaths)
+  it('is true for mapped uploads, mapped attachment pages and gallery photo pages', () => {
+    expect(c('/wp-content/uploads/2018/09/1-1-400x400.jpg')).toBe(true)
+    expect(c('/Korkuluk-ve-cit/whatsapp-image-2021-06-08')).toBe(true)
+    expect(c('/en/gallery/bahce-korkulugu')).toBe(true)
+  })
+  it('is false for everything else', () => {
+    for (const p of ['/wp-content/uploads/2018/09/unknown.jpg', '/deck-ve-zeminler/', '/tr/deck-ve-zeminler', '/tr/galeri', '/tr', '/'])
+      expect(c(p), p).toBe(false)
+  })
+})
+
+describe('isLegacyPageTarget (#281: an old WP page 301s to this TR path)', () => {
+  it('is true for the TR slug of a category an old WP page points at, renamed ones under their new slug', () => {
+    // docs/legacy/wp-pages.json: /deck-ve-zeminler/, /merdivenler/; /ahsap-yapilar/ was renamed to sundurma-ve-ahsap-cati (#172).
+    for (const s of ['deck-ve-zeminler', 'merdivenler', 'sundurma-ve-ahsap-cati']) expect(isLegacyPageTarget(s), s).toBe(true)
+  })
+  it('is false for a category no old page points at', () => {
+    for (const s of ['yeni-kategori', 'ahsap-yapilar', '']) expect(isLegacyPageTarget(s), s).toBe(false)
   })
 })
