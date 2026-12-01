@@ -36,6 +36,8 @@ const PAGES: Record<string, string> = {
   iletisim: '/tr/iletisim',
   referanslar: '/tr/referanslar',
 }
+/** #281: does an old WP page 301 to `/tr/<trSlug>`? Trashing that category turns the old address into a 404 (warned). */
+export const isLegacyPageTarget = (trSlug: string) => Object.values(PAGES).includes(`/tr/${trSlug}`)
 const GONE = /^\/(wp-admin|wp-includes|wp-json|wp-content\/(?!uploads\/)|category|author|tag|comments)(\/|$)|^\/(wp-login|xmlrpc|wp-cron)\.php$/
 const UPLOAD = /^\/wp-content\/uploads\/(\d{4})\/(\d{2})\/([^/]+)$/
 const UPLOADS_ANY = /^\/wp-content\/uploads\//

@@ -1,16 +1,20 @@
 import type { CollectionConfig } from 'payload'
 
-import { isStaff, publishedOrStaff } from '@/access'
+import { isAdmin, isStaff, publishedOrStaff } from '@/access'
 import { editorPublishesDefaultLocaleOnly } from '@/access/publish'
+import { categoryTrashEndpoints } from '@/endpoints/categoryTrash'
 import { notifyOnPublish, rememberLiveLocales } from '@/hooks/publishNotify'
 import { slugFrom, validSlug } from '@/hooks/slug'
 import { RESERVED_CATEGORY_SLUGS } from '@/lib/slug'
 import { revalidateAfterChange, revalidateAfterDelete } from '@/hooks/revalidate'
+import { adminRestoresOnly, serverTrashTime } from '@/hooks/trash'
 import { aiTranslateField, localeStatusField } from './aiFields'
 import { seoField } from './seoField'
 
 export const Categories: CollectionConfig = {
   slug: 'categories',
+  // #281: delete = to the trash for 7 days (decision 69); the purgeTrash job (#280) deletes for good.
+  trash: true,
   labels: { singular: 'Kategori', plural: 'Kategoriler' },
   admin: {
     useAsTitle: 'name',
@@ -25,8 +29,16 @@ export const Categories: CollectionConfig = {
         `${process.env.NEXT_PUBLIC_SITE_URL}/${locale?.code ?? 'tr'}/${data?.slug ?? ''}?preview=1`,
     },
   },
-  hooks: { beforeOperation: [editorPublishesDefaultLocaleOnly], beforeChange: [rememberLiveLocales], afterChange: [revalidateAfterChange('categories', 'media'), notifyOnPublish], afterDelete: [revalidateAfterDelete('categories', 'media')] },
-  access: { read: publishedOrStaff, create: isStaff, update: isStaff, delete: isStaff },
+  endpoints: categoryTrashEndpoints,
+  hooks: {
+    beforeOperation: [editorPublishesDefaultLocaleOnly],
+    beforeChange: [adminRestoresOnly, serverTrashTime, rememberLiveLocales],
+    afterChange: [revalidateAfterChange('categories', 'media'), notifyOnPublish],
+    afterDelete: [revalidateAfterDelete('categories', 'media')],
+  },
+  // Drafts: Payload's trash PATCH re-saves the latest (EN AI) draft into the main row, so its Delete/Restore stay with the
+  // admin (decision 93); staff trash through POST /api/categories/:id/trash, which writes only deleted_at (decision 92).
+  access: { read: publishedOrStaff, create: isStaff, update: isStaff, delete: isAdmin },
   orderable: true,
   versions: { drafts: true },
   fields: [
