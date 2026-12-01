@@ -5,14 +5,16 @@ import { useState } from 'react'
 import type { Media } from '@/payload-types'
 import { editChanges, tagGroups } from '@/lib/media/galeri'
 import type { I18nSync } from '@/lib/media/i18nSync'
-import type { TagRef } from '@/lib/media/taxonomy'
+import { suggestedTagChips } from '@/lib/media/tagCreate'
+import type { Axis, TagRef } from '@/lib/media/taxonomy'
 import { MediaLocalesSync } from './ai/MediaLocalesSync'
+import { createTag, NewTagCard } from './NewTagCard'
 import { Dialog } from './PhotoTrashDialogs'
 
 type Option = { id: number; name: string }
 type Status = NonNullable<Media['status']>
 export type PhotoEdit = Pick<Media, 'title' | 'alt' | 'caption' | 'category' | 'project' | 'tags'> & { status: Status }
-export type EditablePhoto = Pick<Media, 'id' | 'status' | 'title' | 'alt' | 'caption' | 'category' | 'project' | 'tags' | 'i18nSync' | 'url' | 'sizes'>
+export type EditablePhoto = Pick<Media, 'id' | 'status' | 'title' | 'alt' | 'caption' | 'category' | 'project' | 'tags' | 'i18nSync' | 'url' | 'sizes' | 'aiSuggestion'>
 
 const idOf = (v: number | { id: number } | null | undefined) => (v == null ? null : typeof v === 'number' ? v : v.id)
 // The Kolay Panel state table's words for the three statuses.
@@ -34,11 +36,14 @@ export function PhotoEditDrawer({
   projects,
   tags,
   isAdmin,
+  aiEnabled,
   busy,
   error,
+  api,
   onSave,
   onClose,
   onLocalesDone,
+  onTagCreated,
 }: {
   item: EditablePhoto
   name: string
@@ -46,15 +51,19 @@ export function PhotoEditDrawer({
   projects: Option[]
   tags: TagRef[]
   isAdmin: boolean
+  aiEnabled: boolean
   busy: boolean
   error?: string
+  api: <T>(path: string, init?: RequestInit) => Promise<T>
   /** Only the changed fields (editChanges); never called with an empty object. */
   onSave: (data: Partial<PhotoEdit>) => Promise<void>
   onClose: () => void
   onLocalesDone: () => void
+  /** #300: a tag was created (or found) and attached to this photo on the server. */
+  onTagCreated: (tag: TagRef) => void
 }) {
   // The values the panel opened with: a save sends only what differs from them.
-  const [opened] = useState(() => ({
+  const [opened, setOpened] = useState(() => ({
     title: item.title ?? '',
     alt: item.alt ?? '',
     caption: item.caption ?? '',
@@ -72,6 +81,30 @@ export function PhotoEditDrawer({
     else onClose()
   }
   const src = item.sizes?.w640?.url || item.url || ''
+  // #300: the AI's suggested names without a tag, as one-tap "+ Oluştur" chips (or the similar tag to add instead).
+  const chips = suggestedTagChips(item.aiSuggestion, tags, form.tags)
+  const [newTag, setNewTag] = useState(false)
+  const [tagBusy, setTagBusy] = useState<string | null>(null)
+  const [tagError, setTagError] = useState('')
+  // The server already attached the tag: it counts as saved, so Kaydet neither sends nor drops it.
+  const attached = (tag: TagRef) => {
+    const add = (ids: number[]) => (ids.includes(tag.id) ? ids : [...ids, tag.id])
+    setOpened((o) => ({ ...o, tags: add(o.tags) }))
+    setForm((f) => ({ ...f, tags: add(f.tags) }))
+    setNewTag(false)
+    onTagCreated(tag)
+  }
+  async function createChip(axis: Axis, chipName: string) {
+    setTagBusy(chipName)
+    setTagError('')
+    try {
+      attached((await createTag(api, { name: chipName, axis, names: {}, mediaId: item.id })).tag)
+    } catch (e) {
+      setTagError((e as Error).message)
+    } finally {
+      setTagBusy(null)
+    }
+  }
 
   return (
     <Dialog heading="Fotoğrafı düzenle" busy={busy} onClose={onClose} className="galeri-dialog galeri-sheet">
@@ -136,6 +169,49 @@ export function PhotoEditDrawer({
               ))}
             </fieldset>
           ))}
+          {chips.length > 0 && (
+            <div className="galeri-sheet__tags" role="group" aria-labelledby={`suggested-${item.id}`}>
+              <p id={`suggested-${item.id}`} className="galeri-newtag__label">
+                Yapay zekânın önerdiği yeni etiketler
+              </p>
+              {chips.map((c) =>
+                c.existing ? (
+                  // Same rule as "+ Oluştur": the server finds the existing tag by its name and attaches it, no Kaydet.
+                  <button
+                    key={c.name}
+                    type="button"
+                    className="galeri__btn galeri-newtag__chip"
+                    disabled={tagBusy !== null}
+                    onClick={() => void createChip(c.axis, c.existing!.name)}
+                  >
+                    {tagBusy === c.existing.name ? 'Ekleniyor…' : `+ Ekle: ${c.existing.name}`}
+                  </button>
+                ) : (
+                  <button
+                    key={c.name}
+                    type="button"
+                    className="galeri__btn galeri-newtag__chip"
+                    disabled={tagBusy !== null}
+                    onClick={() => void createChip(c.axis, c.name)}
+                  >
+                    {tagBusy === c.name ? 'Oluşturuluyor…' : `+ Oluştur: ${c.name}`}
+                  </button>
+                ),
+              )}
+            </div>
+          )}
+          {tagError && (
+            <p className="galeri__error" role="alert">
+              {tagError}
+            </p>
+          )}
+          {newTag ? (
+            <NewTagCard api={api} tags={tags} aiEnabled={aiEnabled} mediaId={item.id} onCreated={attached} onCancel={() => setNewTag(false)} />
+          ) : (
+            <button type="button" className="galeri__btn galeri-newtag__open" onClick={() => setNewTag(true)}>
+              + Yeni etiket
+            </button>
+          )}
         </fieldset>
         <fieldset className="galeri-sheet__group galeri-sheet__tags">
           <legend>Durum</legend>

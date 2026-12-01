@@ -35,7 +35,7 @@ import { draftProjectTask } from './jobs/draftProject'
 import { wizardGuideTask } from './jobs/wizardGuide'
 import { AiSettings } from './globals/AiSettings'
 import { isFakeAi } from './ai/models'
-import { aiDraftEndpoint, aiTranslateEndpoint, aiTagMediaEndpoint, aiTranslateMediaEndpoint } from './endpoints/ai'
+import { aiDraftEndpoint, aiTagNamesEndpoint, aiTranslateEndpoint, aiTagMediaEndpoint, aiTranslateMediaEndpoint } from './endpoints/ai'
 import { trashEmptyEndpoint } from './endpoints/trashEmpty'
 import { resendAdapter } from '@payloadcms/email-resend'
 import { redirectsPlugin } from '@payloadcms/plugin-redirects'
@@ -125,6 +125,7 @@ export default buildConfig({
     aiRunSaveEndpoint,
     aiTranslateMediaEndpoint,
     aiTagMediaEndpoint,
+    aiTagNamesEndpoint,
     aiDraftEndpoint,
     trashEmptyEndpoint,
   ],
