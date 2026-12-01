@@ -33,7 +33,7 @@ Başarı (lansmandan 3 ay sonra ölçülür):
 | Katman | Seçim | Not |
 |---|---|---|
 | Uygulama | **Next.js 16 (App Router, React 19) + Payload CMS 3.x** tek uygulama | Spike'ta test edilen 3.x sürümü pinlenir (v4 beta'ya geçilmez). bun. Tek replika (job runner için). |
-| UI | Tailwind 4, shadcn/ui (yalnızca admin özel view ve form primitive'leri), lucide | |
+| UI | Site: Tailwind 4, lucide. Admin: `@payloadcms/ui` primitive'leri (`toast`, `ConfirmationModal`, `Drawer`, `Popup`, `Pill`, `Button`…) + düz CSS; admin'de Tailwind/shadcn yok | Karar 83; kayıt: `docs/kolay-panel/ui-library.md` |
 | i18n | next-intl 4 (UI metinleri, localized pathnames) + Payload localization (içerik) | `tr` varsayılan; `en`; F3: `ar` (RTL), `ru`, `de` |
 | DB | Postgres 17 (`@payloadcms/db-postgres`, Drizzle tabanlı) + `pg_trgm` | |
 | Medya | `@payloadcms/storage-s3` → prod **Cloudflare R2** (`cdn.kefkenahsap.com`), lokal **RustFS** (MinIO imajları artık yayınlanmıyor; SPIKE.md) | sharp ile upload anında boyutlar |
