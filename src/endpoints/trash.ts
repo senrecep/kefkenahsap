@@ -12,13 +12,11 @@ import { categoryTrashWarnings, pageTrashWarnings } from '@/lib/trash/warnings'
 const NO_STORE = { 'Cache-Control': 'private, no-store' }
 const fail = (status: number, message: string) => Response.json({ message }, { status, headers: NO_STORE })
 
-type Doc = { id: number; slug?: string | null }
+export type Doc = { id: number; slug?: string | null }
 type Options = {
   collection: PublishCollection
   /** Turkish noun for the messages ("Kategori bulunamadı…"). */
   label: string
-  /** Cache tags besides the collection's own, as its afterChange hook busts them. */
-  revalidate?: string[]
   /** What the confirmation tells the editor before the doc goes to the trash (it does not block). */
   warnings?: (req: PayloadRequest, doc: Doc) => Promise<string[]>
 }
@@ -29,7 +27,7 @@ type Options = {
  * Payload Delete stays admin-only (decision 93). #283: POST /api/<collection>/:id/restore = out of the trash, back to
  * the pre-trash state (the same seam in reverse), staff only.
  */
-export function trashEndpoints({ collection, label, revalidate, warnings = async () => [] }: Options): Endpoint[] {
+export function trashEndpoints({ collection, label, warnings = async () => [] }: Options): Endpoint[] {
   const notFound = () => fail(404, `${label} bulunamadı; silinmiş olabilir.`)
   /** Staff check, the doc and what trashing it means; a Response when the request stops here. */
   async function load(req: PayloadRequest): Promise<{ id: number; warnings: string[] } | Response> {
@@ -55,7 +53,7 @@ export function trashEndpoints({ collection, label, revalidate, warnings = async
       handler: async (req) => {
         const loaded = await load(req)
         if (loaded instanceof Response) return loaded
-        const r = await moveToTrash({ req, collection, id: loaded.id, revalidate })
+        const r = await moveToTrash({ req, collection, id: loaded.id })
         if (r.ok) return Response.json({ deletedAt: r.value.deletedAt, warnings: loaded.warnings }, { headers: NO_STORE })
         req.payload.logger.error({ collection, id: loaded.id, code: r.errors[0]?.code, msg: 'trash failed' })
         return r.errors[0]?.code === 'Trash.NotFound' ? notFound() : fail(500, `${label} çöp kutusuna taşınamadı. Tekrar deneyin.`)
@@ -67,7 +65,7 @@ export function trashEndpoints({ collection, label, revalidate, warnings = async
       handler: async (req) => {
         const loaded = await load(req)
         if (loaded instanceof Response) return loaded
-        const r = await restoreFromTrash({ req, collection, id: loaded.id, revalidate })
+        const r = await restoreFromTrash({ req, collection, id: loaded.id })
         if (r.ok) return Response.json({ restored: r.value.restored }, { headers: NO_STORE })
         req.payload.logger.error({ collection, id: loaded.id, code: r.errors[0]?.code, msg: 'restore failed' })
         return r.errors[0]?.code === 'Trash.NotFound' ? notFound() : fail(500, `${label} çöp kutusundan geri yüklenemedi. Tekrar deneyin.`)
@@ -76,20 +74,16 @@ export function trashEndpoints({ collection, label, revalidate, warnings = async
   ]
 }
 
-export const categoryTrashEndpoints = trashEndpoints({
-  collection: 'categories',
-  label: 'Kategori',
-  revalidate: ['media'],
+/** What the trash confirmation warns about, per collection (#309: the agent's trash card shows the same). */
+export const TRASH_WARNINGS: Partial<Record<PublishCollection, (req: PayloadRequest, doc: Doc) => Promise<string[]>>> = {
   // Every photo in it, approved or not: all of them lose their category when it is deleted for good.
-  warnings: async (req, doc) => {
+  categories: async (req, doc) => {
     const photos = (await req.payload.count({ collection: 'media', where: { category: { equals: doc.id } }, req })).totalDocs
     return categoryTrashWarnings({ photos, legacyTarget: Boolean(doc.slug && isLegacyPageTarget(doc.slug)) })
   },
-})
+  /** Only a page a fixed route reads (CMS_PAGES) is on the site; of those, an old WP target gets the warning. */
+  pages: async (_req, doc) => pageTrashWarnings({ legacyTarget: Boolean(doc.slug && Object.values<readonly string[]>(CMS_PAGES).flat().includes(doc.slug) && isLegacyPageTarget(doc.slug)) }),
+}
 
-/** Only a page a fixed route reads (CMS_PAGES) is on the site; of those, an old WP target gets the warning. */
-export const pageTrashEndpoints = trashEndpoints({
-  collection: 'pages',
-  label: 'Sayfa',
-  warnings: async (_req, doc) => pageTrashWarnings({ legacyTarget: Boolean(doc.slug && Object.values<readonly string[]>(CMS_PAGES).flat().includes(doc.slug) && isLegacyPageTarget(doc.slug)) }),
-})
+export const categoryTrashEndpoints = trashEndpoints({ collection: 'categories', label: 'Kategori', warnings: TRASH_WARNINGS.categories })
+export const pageTrashEndpoints = trashEndpoints({ collection: 'pages', label: 'Sayfa', warnings: TRASH_WARNINGS.pages })

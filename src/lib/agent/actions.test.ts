@@ -87,3 +87,89 @@ describe('checkConfirm', () => {
     expect(code(checkConfirm({ ...action, tool: 'trashDocs' }, { userId: 5, now }))).toBe('Agent.ArgsChanged')
   })
 })
+
+// #309: the card tools. Expected sets come from the issue, decision 91 (regions closed to AI), decision 76 (a tag is
+// made by a human touch, so it is a card) and #307's allow-list (media writes: title, alt, caption, category, tags, project).
+describe('parseToolArgs: #309 card tools', () => {
+  const ids = (n: number) => Array.from({ length: n }, (_, i) => i + 1)
+  const ok = (tool: string, args: unknown) => {
+    const r = parseToolArgs(tool, args)
+    if (!r.ok) throw new Error(`${tool}: ${r.errors[0]!.description}`)
+    return r.value.args
+  }
+  const code = (tool: string, args: unknown) => {
+    const r = parseToolArgs(tool, args)
+    return r.ok ? 'ok' : r.errors[0]!.code
+  }
+
+  it('trash and restore take every collection with a trash the agent may touch, never regions or closed ones', () => {
+    for (const collection of ['media', 'tags', 'references', 'categories', 'projects', 'guides', 'pages']) {
+      expect(code('trashDocs', { collection, ids: [1] }), collection).toBe('ok')
+      expect(code('restoreFromTrash', { collection, ids: [1] }), collection).toBe('ok')
+    }
+    for (const collection of ['regions', 'users', 'leads', 'email-templates', 'agent-actions']) {
+      expect(code('trashDocs', { collection, ids: [1] }), collection).toBe('Agent.BadArgs')
+      expect(code('restoreFromTrash', { collection, ids: [1] }), collection).toBe('Agent.BadArgs')
+    }
+  })
+
+  it('publish and unpublish take only the drafted collections the agent may touch (not regions)', () => {
+    for (const collection of ['categories', 'projects', 'guides', 'pages']) {
+      expect(code('publish', { collection, ids: [1], locale: 'tr' }), collection).toBe('ok')
+      expect(code('unpublish', { collection, ids: [1] }), collection).toBe('ok')
+    }
+    for (const collection of ['regions', 'media', 'tags', 'references']) {
+      expect(code('publish', { collection, ids: [1], locale: 'tr' }), collection).toBe('Agent.BadArgs')
+      expect(code('unpublish', { collection, ids: [1] }), collection).toBe('Agent.BadArgs')
+    }
+  })
+
+  it('the photo tools take photo ids; setCategory one category, addTags a tag list (repeats dropped)', () => {
+    expect(ok('approveMedia', { ids: [3, 3, 4] })).toEqual({ ids: [3, 4] })
+    expect(ok('setCategory', { ids: [3], category: 9 })).toEqual({ ids: [3], category: 9 })
+    expect(ok('addTags', { ids: [3], tags: [5, 5, 6] })).toEqual({ ids: [3], tags: [5, 6] })
+    expect(code('setCategory', { ids: [3] })).toBe('Agent.BadArgs')
+    expect(code('addTags', { ids: [3], tags: [] })).toBe('Agent.BadArgs')
+    expect(code('approveMedia', { ids: [3], collection: 'media' })).toBe('Agent.BadArgs')
+  })
+
+  it('updateMediaFields keeps only the allow-listed photo fields and refuses a write with none left', () => {
+    expect(ok('updateMediaFields', { ids: [3], data: { alt: 'Meşe deck', status: 'approved', deletedAt: null, featured: true } })).toEqual({ ids: [3], data: { alt: 'Meşe deck' } })
+    expect(code('updateMediaFields', { ids: [3], data: { status: 'approved' } })).toBe('Agent.BadArgs')
+  })
+
+  it('createTag takes a Turkish name, an axis and confirmed other-language names; no ids', () => {
+    expect(ok('createTag', { name: '  Teras ', axis: 'setting', names: { en: 'Terrace' } })).toEqual({ name: 'Teras', axis: 'setting', names: { en: 'Terrace' } })
+    expect(code('createTag', { name: '', axis: 'setting' })).toBe('Agent.BadArgs')
+    expect(code('createTag', { name: 'Teras', axis: 'color' })).toBe('Agent.BadArgs')
+    expect(code('createTag', { name: 'Teras', axis: 'setting', names: { tr: 'x' } })).toBe('Agent.BadArgs')
+  })
+
+  it('refuses 51 targets on every tool that takes ids (decision 89)', () => {
+    const extra: Record<string, object> = {
+      trashDocs: { collection: 'media' },
+      restoreFromTrash: { collection: 'guides' },
+      publish: { collection: 'guides', locale: 'tr' },
+      unpublish: { collection: 'guides' },
+      approveMedia: {},
+      setCategory: { category: 1 },
+      addTags: { tags: [1] },
+      updateMediaFields: { data: { alt: 'x' } },
+    }
+    for (const [tool, rest] of Object.entries(extra)) {
+      expect(code(tool, { ...rest, ids: ids(50) }), tool).toBe('ok')
+      expect(code(tool, { ...rest, ids: ids(51) }), tool).toBe('Agent.TooManyTargets')
+    }
+  })
+
+  it('a stored card parses back to the same args (the hash covers exactly what runs)', () => {
+    for (const [tool, args] of [
+      ['updateMediaFields', { ids: [2, 2], data: { caption: 'x', slug: 'y' } }],
+      ['createTag', { name: ' Teras', axis: 'setting' }],
+      ['addTags', { ids: [1], tags: [4, 4] }],
+    ] as const) {
+      const first = ok(tool, args)
+      expect(ok(tool, first)).toEqual(first)
+    }
+  })
+})
