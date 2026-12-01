@@ -1,0 +1,115 @@
+import type { Payload } from 'payload'
+import { Err } from 'tsentials/errors'
+import { Result } from 'tsentials/result'
+import type { DateTimeProvider } from 'tsentials/time'
+
+import { modelPrices } from '@/ai/catalog'
+import { siteFacts } from '@/ai/draft/draft'
+import { aiModel, MAX_OUTPUT_TOKENS, resolveChain } from '@/ai/models'
+import { WizardGuideSchema, wizardGuideInput, wizardGuideSystem } from '@/ai/prompts/wizardGuide'
+import { budgetedRun } from '@/ai/reserve'
+import { routing } from '@/i18n/routing'
+import { slugify } from '@/lib/slug'
+import { cleanWizardGuide, usablePhotoIds } from './guide'
+import { wizardGuideBody, wizardGuideEditorConfig } from './lexical'
+import { freeSlug, guideDraftData, runErrorMessage, WIZARD_QUEUE, type GuideRunInput } from './runs'
+
+/** Creates the `ai-runs` row (queued) and queues its job. The caller kicks the runner (kickJobs). */
+export function startGuideRun(payload: Payload, a: { userId: number; input: GuideRunInput }): Promise<Result<{ id: number }>> {
+  return Result.tryAsync(
+    async () => {
+      const run = await payload.create({ collection: 'ai-runs', depth: 0, data: { kind: 'wizardGuide', status: 'queued', input: a.input, user: a.userId } })
+      // No job means no one ever moves the row on: end it failed here, so Hazırlananlar never shows it as preparing.
+      await payload.jobs.queue({ task: 'wizardGuide', queue: WIZARD_QUEUE, input: { runId: String(run.id) } }).catch(async (e: unknown) => {
+        await payload.update({ collection: 'ai-runs', id: run.id, depth: 0, data: { status: 'failed', error: runErrorMessage('AI.QueueFailed') } })
+        throw e
+      })
+      return { id: run.id }
+    },
+    (e) => Err.unexpected('AI.QueueFailed', String((e as Error)?.message ?? e).slice(0, 300)),
+  )
+}
+
+const lang = routing.defaultLocale
+
+/**
+ * The wizardGuide job (#296): reservation → model → a new guide **draft** → run `ready`. Only a `queued` run is worked
+ * on and it is marked `running` first, so a job that comes back after a crash (releaseStuckJobs) never pays twice:
+ * the stuck sweep has turned its run `failed` by then (releaseStuckRuns). Every refusal ends the run `failed` with
+ * Turkish text; the Result is for the log.
+ */
+export async function runGuideJob(payload: Payload, runId: number, clock: DateTimeProvider): Promise<Result<{ guideId: number } | { skipped: string }>> {
+  const run = await payload.findByID({ collection: 'ai-runs', id: runId, depth: 0, disableErrors: true })
+  if (!run) return Result.success({ skipped: 'Run.NotFound' })
+  if (run.status !== 'queued') return Result.success({ skipped: `Run.${run.status}` })
+  const userId = (typeof run.user === 'object' ? run.user?.id : run.user) ?? undefined
+  await payload.update({ collection: 'ai-runs', id: runId, depth: 0, data: { status: 'running' } })
+
+  const fail = async (err: { code: string; description: string }, costUsd = 0) => {
+    await payload.update({ collection: 'ai-runs', id: runId, depth: 0, data: { status: 'failed', error: runErrorMessage(err.code), costUsd } })
+    return Result.failure<{ guideId: number }>(Err.failure(err.code, err.description))
+  }
+
+  const work = async (): Promise<Result<{ guideId: number }>> => {
+    const input = run.input as GuideRunInput
+    const settings = await payload.findGlobal({ slug: 'aiSettings', depth: 0 })
+    // Candidates come from the server (karar 74): the requested photos that are approved and not in the trash.
+    const [photos, categories, site] = await Promise.all([
+      input.mediaIds.length
+        ? payload.find({ collection: 'media', where: { and: [{ id: { in: input.mediaIds } }, { status: { equals: 'approved' } }] }, locale: lang, depth: 0, pagination: false })
+        : { docs: [] },
+      payload.find({ collection: 'categories', locale: lang, depth: 0, pagination: false, sort: '_order', select: { name: true } }),
+      payload.findGlobal({ slug: 'siteSettings', locale: lang, depth: 0 }),
+    ])
+    const offered = {
+      photos: photos.docs.map((m) => ({ id: m.id, status: m.status, deletedAt: (m as { deletedAt?: string | null }).deletedAt })),
+      categoryIds: categories.docs.map((c) => c.id),
+    }
+    const usable = usablePhotoIds(offered.photos)
+    const prompt = wizardGuideInput({
+      topic: input.topic,
+      notes: input.notes,
+      photos: photos.docs.filter((m) => usable.has(m.id)).map((m) => ({ id: m.id, caption: m.caption?.trim() || m.title?.trim() || m.alt?.trim() || '' })),
+      categories: categories.docs.map((c) => ({ id: c.id, name: c.name ?? '' })),
+    })
+
+    const result = await budgetedRun(
+      payload,
+      // Counted at the start (POST /api/ai/runs): a press after it must not fail a run the editor was told is preparing.
+      { task: 'wizardGuide', source: 'wizard', docRef: `ai-runs:${runId}`, userId, rateChecked: true, budgetUsd: settings.monthlyBudgetUsd, clock },
+      {
+        chain: resolveChain('wizardGuide', { wizardGuide: settings.wizardGuide }, process.env),
+        getModel: aiModel('wizardGuide'),
+        maxOutputTokens: MAX_OUTPUT_TOKENS.wizardGuide,
+        prices: await modelPrices(),
+        schema: WizardGuideSchema,
+        system: wizardGuideSystem(siteFacts(site), clock.utcNow().toISOString().slice(0, 10)),
+        prompt,
+        temperature: 0.4,
+      },
+    )
+    if (!result.ok) {
+      const cost = result.errors[0]!.metadata?.get('costUsd')
+      return fail(result.errors[0]!, typeof cost === 'number' ? cost : 0)
+    }
+    const { costUsd } = result.value
+    const output = cleanWizardGuide(result.value.output, offered)
+    const body = wizardGuideBody(await wizardGuideEditorConfig(payload.config), output.bodyMarkdown, usable)
+
+    const base = slugify(output.title)
+    const baseSlug = base.ok ? base.value : `rehber-${runId}`
+    // Trashed guides keep their slug (docs/PLAN.md §15.5); `trash` matters once guides get a trash (#282).
+    const taken = await payload.find({ collection: 'guides', locale: lang, where: { slug: { like: baseSlug } }, trash: true, depth: 0, pagination: false, select: { slug: true } })
+    const slug = freeSlug(baseSlug, new Set(taken.docs.map((d) => d.slug).filter((s): s is string => !!s)))
+
+    // draft: true and no `_status` in the data (guideDraftData), so this path cannot publish (karar 22).
+    const guide = await payload.create({ collection: 'guides', locale: lang, draft: true, depth: 0, data: guideDraftData(output, { slug, body }) as never })
+    await payload.update({ collection: 'ai-runs', id: runId, depth: 0, data: { status: 'ready', resultRef: `guides:${guide.id}`, costUsd, error: null } })
+    return Result.success({ guideId: guide.id })
+  }
+  // A throw (DB write, converter) still ends the run failed; the job itself must not throw (it would be retried and pay again).
+  const done = await Result.tryAsync(work, (e) => Err.unexpected('Run.Failed', String((e as Error)?.message ?? e).slice(0, 300)))
+  if (done.ok) return done.value
+  payload.logger.error({ err: done.errors[0]!.description, runId }, 'wizardGuide: run failed')
+  return fail(done.errors[0]!)
+}

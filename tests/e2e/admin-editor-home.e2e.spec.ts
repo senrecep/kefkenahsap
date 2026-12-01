@@ -12,6 +12,8 @@ const admin = { email: `home-ad-${run}@local.test`, password: `home-${run}`, nam
 const newLead = `Yeni Talep ${run}`
 const oldLead = `Eski Talep ${run}`
 const leadIds: number[] = []
+// The one card list (src/components/admin/kolay/home.ts order); the row-count check derives from it.
+const CARDS = ['Fotoğraf ekle', 'Onay bekleyenler', 'Yeni talepler', 'Hazırlanamayanlar', 'Hazırlananlar', 'Çöp kutusu']
 
 async function audit(page: Page) {
   const { violations } = await new AxeBuilder({ page }).include('.editor-home').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
@@ -35,15 +37,15 @@ test.describe('editor home (#291)', () => {
   })
 
   for (const width of [360, 1440])
-    test(`editor at ${width}: greeting, five cards ≥96px, each opens its screen`, async ({ browser }) => {
+    test(`editor at ${width}: greeting, every card ≥96px, each opens its screen`, async ({ browser }) => {
       const page = await (await browser.newContext({ viewport: { width, height: 800 } })).newPage()
       await login({ page, user: editor })
 
       const home = page.locator('.editor-home')
       await expect(home.getByRole('heading', { name: 'Merhaba, Ahmet' })).toBeVisible()
-      await expect(home.locator('.editor-home__label')).toHaveText(['Fotoğraf ekle', 'Onay bekleyenler', 'Yeni talepler', 'Hazırlanamayanlar', 'Çöp kutusu'])
-      // No wizard or Hazırlananlar screen is registered yet (Çöp kutusu came with #292), and the assistant box waits for #310.
-      for (const name of ['Yeni yazı', 'Fotoğraflardan proje', 'Kategori metni', 'Hazırlananlar'])
+      await expect(home.locator('.editor-home__label')).toHaveText(CARDS)
+      // No wizard screen is registered yet (Çöp kutusu came with #292, Hazırlananlar with #296), and the assistant box waits for #310.
+      for (const name of ['Yeni yazı', 'Fotoğraflardan proje', 'Kategori metni'])
         await expect(home.getByRole('link', { name })).toHaveCount(0)
       await expect(page.getByPlaceholder('Ne yapmak istiyorsunuz?')).toHaveCount(0)
       // The editor sees no budget line below 80% (the test DB spends nothing).
@@ -51,8 +53,8 @@ test.describe('editor home (#291)', () => {
 
       const boxes = await home.locator('.editor-home__card').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON() as DOMRect))
       for (const b of boxes) expect(b.height).toBeGreaterThanOrEqual(96)
-      // 2 per row on a phone, 4 in a row from 1024px: five cards take 3 rows, then 2.
-      expect(new Set(boxes.map((b) => Math.round(b.top))).size).toBe(width < 1024 ? 3 : 2)
+      // 2 per row on a phone, 4 in a row from 1024px.
+      expect(new Set(boxes.map((b) => Math.round(b.top))).size).toBe(Math.ceil(CARDS.length / (width < 1024 ? 2 : 4)))
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
       await audit(page)
 
@@ -73,6 +75,10 @@ test.describe('editor home (#291)', () => {
         await expect(pill('Onay bekleyen')).toHaveAttribute('aria-pressed', 'true')
       }
 
+      await open(/^Hazırlananlar/)
+      await expect(page).toHaveURL(/\/admin\/hazirlananlar$/)
+      await expect(page.getByRole('heading', { name: 'Hazırlananlar', level: 1 })).toBeVisible()
+
       await open(/^Yeni talepler/)
       await expect(page).toHaveURL(/\/admin\/collections\/leads\?/)
       await expect(page.getByRole('link', { name: newLead })).toBeVisible()
@@ -85,6 +91,6 @@ test.describe('editor home (#291)', () => {
 
   test('admin sees the same cards', async ({ page }) => {
     await login({ page, user: admin })
-    await expect(page.locator('.editor-home .editor-home__label')).toHaveText(['Fotoğraf ekle', 'Onay bekleyenler', 'Yeni talepler', 'Hazırlanamayanlar', 'Çöp kutusu'])
+    await expect(page.locator('.editor-home .editor-home__label')).toHaveText(CARDS)
   })
 })

@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest'
+
+import { ago, preparedGroups } from './prepared'
+
+const now = Date.parse('2026-12-01T12:00:00.000Z')
+const at = (minutesAgo: number) => new Date(now - minutesAgo * 60_000).toISOString()
+const run = (id: number, status: string, minutesAgo: number, extra: Record<string, unknown> = {}) => ({
+  id,
+  status,
+  input: { topic: `Konu ${id}` },
+  createdAt: at(minutesAgo),
+  ...extra,
+})
+
+describe('ago (#296)', () => {
+  it('says how long ago in Turkish, with digits', () => {
+    expect(ago(at(0.2), now)).toBe('şimdi')
+    expect(ago(at(5), now)).toBe('5 dakika önce')
+    expect(ago(at(120), now)).toBe('2 saat önce')
+    expect(ago(at(60 * 24 * 3), now)).toBe('3 gün önce')
+  })
+})
+
+describe('preparedGroups (#296)', () => {
+  const runs = [
+    run(1, 'ready', 10, { resultRef: 'guides:41' }),
+    run(2, 'running', 1),
+    run(3, 'queued', 0.5),
+    run(4, 'failed', 30, { error: 'Yapay zekâ şu an cevap vermedi.' }),
+    run(5, 'ready', 200, { resultRef: 'guides:42' }),
+  ]
+
+  it('groups ready, in progress and failed; empty groups stay out', () => {
+    const groups = preparedGroups(runs, {}, now)
+    expect(groups.map((g) => [g.title, g.items.map((i) => i.id)])).toEqual([
+      ['Hazır', [1, 5]],
+      ['Hazırlanıyor', [2, 3]],
+      ['Hazırlanamadı', [4]],
+    ])
+    expect(preparedGroups([runs[0]!], {}, now).map((g) => g.title)).toEqual(['Hazır'])
+  })
+
+  it('opens a ready draft in its form until the wizard screen is registered; nothing else links', () => {
+    const [ready, busy, failed] = preparedGroups(runs, {}, now)
+    expect(ready!.items[0]).toMatchObject({ topic: 'Konu 1', href: '/admin/collections/guides/41', when: '10 dakika önce' })
+    expect(busy!.items[0]!.href).toBeNull()
+    expect(failed!.items[0]).toMatchObject({ href: null, error: 'Yapay zekâ şu an cevap vermedi.' })
+  })
+
+  it('returns to the wizard on that run once the yeni-yazi view exists', () => {
+    const groups = preparedGroups(runs, { 'yeni-yazi': { path: '/yeni-yazi' } }, now, '/panel')
+    expect(groups.flatMap((g) => g.items.map((i) => i.href))).toEqual([
+      '/panel/yeni-yazi?run=1',
+      '/panel/yeni-yazi?run=5',
+      '/panel/yeni-yazi?run=2',
+      '/panel/yeni-yazi?run=3',
+      '/panel/yeni-yazi?run=4',
+    ])
+  })
+})

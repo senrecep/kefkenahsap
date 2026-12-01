@@ -54,6 +54,22 @@ const RESPONDERS: Partial<Record<AiTask, Responder>> = {
     const input = JSON.parse(userText(call)) as { notes: string[]; photos: string[] }
     return { paragraphs: [input.notes.join(' '), ...(input.photos.length ? [`Fotoğraflar: ${input.photos.join('; ')}`] : [])], _status: 'published' }
   },
+  // #296: the first offered photo and category plus an id the server never offered (photo 999999), which the job must
+  // drop; `_status` proves the guide is built field by field.
+  wizardGuide: (call) => {
+    const input = JSON.parse(userText(call)) as { topic: string; notes: string[]; photos: { id: number }[]; categories: { id: number }[] }
+    const photo = input.photos[0]?.id
+    return {
+      title: input.topic,
+      excerpt: `Taslak: ${input.topic}`,
+      bodyMarkdown: [`## ${input.topic}`, ...input.notes, ...(photo ? [`![media:${photo}]()`] : []), '![media:999999]()'].join('\n\n'),
+      faq: [{ q: `${input.topic} nasıl yapılır?`, a: input.notes[0] ?? 'Notlara göre.' }],
+      seo: { title: input.topic.slice(0, 60), description: `Taslak: ${input.topic}`.slice(0, 155) },
+      coverMediaId: photo ?? 999999,
+      relatedCategoryIds: [...input.categories.slice(0, 1).map((c) => c.id), 999999],
+      _status: 'published',
+    }
+  },
 }
 
 /** Tests only: runs before the fake answers, e.g. a person saving while the model is working (#203). */
