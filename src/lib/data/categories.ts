@@ -1,8 +1,9 @@
 import { unstable_cache } from 'next/cache'
 
 import { getPathname } from '@/i18n/navigation'
-import { routing, type Locale } from '@/i18n/routing'
+import type { Locale } from '@/i18n/routing'
 import { pickCover } from '@/lib/gallery/curate'
+import { contentLocales } from '@/lib/i18n/published'
 import type { Media } from '@/payload-types'
 
 import { withDefaultAlt } from './media-alt'
@@ -13,6 +14,8 @@ const HOUR = 3600
 // The local API bypasses collection access, so public filters are explicit here.
 const published = { _status: { equals: 'published' } } as const
 const approved = { status: { equals: 'approved' } } as const
+// Joins skip neither drafts nor the trash, and populate turns a trashed photo into null (#277).
+const approvedLive = { and: [approved, { deletedAt: { exists: false } }] }
 
 /**
  * #172: is a published category live under this slug right now? Deliberately not cached: the rename redirect asks it
@@ -34,7 +37,7 @@ export const getCategory = (locale: Locale, slug: string, limit: number) =>
         depth: 1,
         limit: 1,
         where: { and: [published, { slug: { equals: slug } }] },
-        joins: { media: { limit, where: approved } },
+        joins: { media: { limit, where: approvedLive } },
       })
       const doc = res.docs[0]
       if (!doc) return null
@@ -47,7 +50,7 @@ export const getCategory = (locale: Locale, slug: string, limit: number) =>
         select: { slug: true, name: true },
       })) as unknown as { slug?: Record<string, string | null>; name?: Record<string, string | null> }
       const locales = Object.fromEntries(Object.keys(all.slug ?? {}).map((l) => [l, { slug: all.slug?.[l], title: all.name?.[l] }]))
-      const photos = await withDefaultAlt(payload, locale, (doc.media?.docs ?? []).filter((m): m is Media => typeof m === 'object'))
+      const photos = await withDefaultAlt(payload, locale, (doc.media?.docs ?? []).filter((m): m is Media => typeof m === 'object' && m !== null))
       return { category: doc, photos, hasMore: Boolean(doc.media?.hasNextPage), locales }
     },
     ['category', locale, slug, String(limit)],
@@ -66,13 +69,13 @@ export const getServiceTiles = (locale: Locale) =>
         depth: 1,
         where: published,
         // Large photos only (landscape is not expressible as a filter; pickCover checks it).
-        joins: { media: { limit: 100, where: { and: [approved, { width: { greater_than_equal: 1280 } }] } } },
+        joins: { media: { limit: 100, where: { and: [...approvedLive.and, { width: { greater_than_equal: 1280 } }] } } },
         select: { name: true, slug: true, shortDesc: true, cover: true, media: true },
       })
       return res.docs
         .filter((c) => c.slug)
         .map((c) => {
-          const photos = (c.media?.docs ?? []).filter((m): m is Media => typeof m === 'object')
+          const photos = (c.media?.docs ?? []).filter((m): m is Media => typeof m === 'object' && m !== null)
           return { id: c.id, name: c.name, slug: c.slug!, shortDesc: c.shortDesc, image: pickCover(c.cover, photos) }
         })
     },
@@ -85,10 +88,7 @@ export const getServiceTiles = (locale: Locale) =>
  * One light all-locale query (names and slugs only), not five service-tile queries with their photos: every fixed
  * route's hreflang and the sitemap ask for this, and cold those took ~9 s.
  */
-export const getContentLocales = async () => {
-  const services = await getServicesAllLocales()
-  return routing.locales.filter((l) => l === routing.defaultLocale || services.some((s) => s.paths[l]))
-}
+export const getContentLocales = async () => contentLocales(await getServicesAllLocales())
 
 /** Published guides that list this category under "İlgili hizmetler", with their own slug + title in this locale. */
 export const getCategoryGuides = (locale: Locale, categoryId: number) =>

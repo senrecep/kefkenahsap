@@ -3,18 +3,18 @@ import { Err } from 'tsentials/errors'
 import { Result } from 'tsentials/result'
 
 import type { AiSetting } from '@/payload-types'
-import { aiModel, resolveChain } from '../models'
+import { modelPrices } from '../catalog'
+import { aiModel, MAX_OUTPUT_TOKENS, resolveChain } from '../models'
 import { DRAFT_PROMPT_VERSION, draftInput, draftSystem, GuideDraftSchema, StoryDraftSchema } from '../prompts/draft'
-import { failureUsage, runStructured } from '../run'
-import { allowedPhotoIds, DRAFT_BODY, DRAFT_TASKS, draftData, draftUpdateArgs, siteFacts, type DraftCollection } from './draft'
+import { budgetedRun, usageUser } from '../reserve'
+import { allowedPhotoIds, DRAFT_TASKS, draftData, draftUpdateArgs, siteFacts, type DraftCollection } from './draft'
 
 const MAX_PHOTOS = 12
-const hasText = (v: unknown): boolean =>
-  !!v && typeof v === 'object' && (('text' in v && typeof v.text === 'string' && v.text.trim() !== '') || Object.values(v).some(hasText))
 
 /**
  * "AI ile taslak": title + the editor's notes (+ captions of chosen photos) → a Turkish draft of the guide body/excerpt or
- * the project story. Writes only empty fields and only as a draft version (draftUpdateArgs); never publishes.
+ * the project story. A filled body/story is rewritten too, but only as a draft version (draftUpdateArgs, decision 81): the
+ * published record keeps its text and the old text stays in Sürümler. Never publishes.
  */
 export async function draftDocument(a: {
   payload: Payload
@@ -30,9 +30,6 @@ export async function draftDocument(a: {
     .findByID({ collection, id, locale: 'tr', fallbackLocale: false, draft: true, depth: 0, req, overrideAccess: false })
     .catch(() => null)
   if (!doc) return Result.failure(Err.notFound('Draft.NotFound', 'Kayıt bulunamadı. Önce kaydedin.'))
-  const body = DRAFT_BODY[collection]
-  if (hasText((doc as unknown as Record<string, unknown>)[body]))
-    return Result.failure(Err.validation('Draft.NotEmpty', `${collection === 'guides' ? 'Yazı' : 'Hikaye'} alanı dolu; taslak yalnızca boş alana yazılır.`))
   if (!doc.title?.trim()) return Result.failure(Err.validation('Draft.TitleRequired', 'Önce Türkçe başlığı yazıp kaydedin.'))
 
   // Captions only from this document's own photos, and only approved ones (a caption is published text, not a guess).
@@ -45,21 +42,19 @@ export async function draftDocument(a: {
   const site = await payload.findGlobal({ slug: 'siteSettings', locale: 'tr', depth: 0 })
 
   const task = DRAFT_TASKS[collection]
-  const run = await runStructured({
+  const docRef = `${collection}:${id}`
+  const run = await budgetedRun(payload, { task, source: 'button', docRef, userId: usageUser(req), budgetUsd: a.settings.monthlyBudgetUsd }, {
     chain: resolveChain(task, { [task]: a.settings[task] }, process.env),
     getModel: aiModel(task),
+    maxOutputTokens: MAX_OUTPUT_TOKENS[task],
+    prices: await modelPrices(),
     schema: collection === 'guides' ? GuideDraftSchema : StoryDraftSchema,
     system: draftSystem(collection, siteFacts(site)),
     prompt: draftInput(doc.title, a.notes, photos),
     temperature: 0.4,
   })
-  const docRef = `${collection}:${id}`
-  if (!run.ok) {
-    await payload.create({ collection: 'ai-usage', data: { task, ok: false, docRef, costUsd: failureUsage(run.errors).costUsd, error: run.errors[0]!.description } })
-    return run
-  }
-  const { output, model, costUsd, inputTokens, outputTokens } = run.value
-  await payload.create({ collection: 'ai-usage', data: { task, ok: true, model, costUsd, inputTokens, outputTokens, docRef } })
+  if (!run.ok) return run
+  const { output, model } = run.value
 
   const data = draftData(collection, output, { excerpt: 'excerpt' in doc ? doc.excerpt : null })
   await payload.update({ ...draftUpdateArgs({ collection, id, data }), req })

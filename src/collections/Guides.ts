@@ -1,8 +1,14 @@
 import { BlocksFeature, EXPERIMENTAL_TableFeature, FixedToolbarFeature, HeadingFeature, lexicalEditor, type FeatureProviderServer } from '@payloadcms/richtext-lexical'
 import type { Block, CollectionConfig } from 'payload'
 
-import { isStaff, publishedOrStaff } from '@/access'
-import { slugFrom, validSlug } from '@/hooks/slug'
+import { isAdmin, isStaff, notForEditor, notForEditorUnlessInvalid, publishedOrStaff, staffUpdatesUntrashed } from '@/access'
+import { editorPublishesDefaultLocaleOnly } from '@/access/publish'
+import { notifyOnPublish, rememberLiveLocales } from '@/hooks/publishNotify'
+import { slugFrom, trashedSlugGuard, validSlug } from '@/hooks/slug'
+import { adminRestoresOnly, serverTrashTime } from '@/hooks/trash'
+import { restoreAsDraftEndpoint } from '@/endpoints/restoreAsDraft'
+import { trashEndpoints } from '@/endpoints/trash'
+import { i18nSyncField, keepI18nSync, queueTranslateDoc } from '@/hooks/autoTranslate'
 import { revalidateAfterChange, revalidateAfterDelete } from '@/hooks/revalidate'
 import { type Locale, routing } from '@/i18n/routing'
 import { aiDraftField, aiTranslateField, localeStatusField } from './aiFields'
@@ -29,12 +35,16 @@ export const guideBodyFeatures = ({ defaultFeatures }: { defaultFeatures: Featur
 /** Rehber yazıları (/tr/rehber/<slug>, /en/guides/<slug>). With `showAuthor`, the author box (and later JSON-LD author) come from siteSettings.founder. */
 export const Guides: CollectionConfig = {
   slug: 'guides',
+  // #282: delete = to the trash for 7 days (decision 69); the purgeTrash job (#280) deletes for good.
+  trash: true,
   labels: { singular: 'Yazı', plural: 'Yazılar' },
   admin: {
     useAsTitle: 'title',
     defaultColumns: ['title', '_status', 'updatedAt'],
     listSearchableFields: ['title', 'slug'],
     hideAPIURL: true,
+    // #265: the editor gets a Turkish-only publish button (no "Tüm dilleri yayınla"); the admin keeps Payload's.
+    components: { edit: { PublishButton: '/components/admin/PublishAllButton#LocalePublishButton' }, beforeList: ['/components/admin/EditorTrashRedirect#EditorTrashRedirect'] },
     group: 'İçerik',
     livePreview: {
       url: ({ data, locale }) => {
@@ -44,10 +54,13 @@ export const Guides: CollectionConfig = {
       },
     },
   },
-  hooks: { afterChange: [revalidateAfterChange('guides')], afterDelete: [revalidateAfterDelete('guides')] },
-  access: { read: publishedOrStaff, create: isStaff, update: isStaff, delete: isStaff },
+  endpoints: [...trashEndpoints({ collection: 'guides', label: 'Yazı' }), restoreAsDraftEndpoint('guides')],
+  hooks: { beforeOperation: [editorPublishesDefaultLocaleOnly], beforeChange: [adminRestoresOnly, serverTrashTime, trashedSlugGuard, rememberLiveLocales, keepI18nSync], afterChange: [revalidateAfterChange('guides'), notifyOnPublish, queueTranslateDoc('guides')], afterDelete: [revalidateAfterDelete('guides')] },
+  // Drafts: Payload's Delete/Restore stay with the admin (decision 93); staff trash through POST /api/guides/:id/trash (decision 92).
+  access: { read: publishedOrStaff, create: isStaff, update: staffUpdatesUntrashed, delete: isAdmin },
   versions: { drafts: true },
   fields: [
+    i18nSyncField,
     { name: 'title', type: 'text', localized: true, required: true, label: 'Başlık' },
     localeStatusField,
     aiTranslateField,
@@ -59,14 +72,14 @@ export const Guides: CollectionConfig = {
       index: true,
       hooks: { beforeValidate: [slugFrom('title')] },
       validate: validSlug,
-      admin: { position: 'sidebar', description: 'Boş bırakılırsa başlıktan üretilir.' },
+      admin: { position: 'sidebar', description: 'Boş bırakılırsa başlıktan üretilir.', condition: notForEditorUnlessInvalid('slug', validSlug) },
     },
     {
       name: 'showAuthor',
       type: 'checkbox',
       defaultValue: false,
       label: 'Yazar kutusunu göster',
-      admin: { position: 'sidebar', description: 'Açıksa yazının altında kurucunun adı (Site Bilgileri › Kurucu) yazar olarak görünür.' },
+      admin: { position: 'sidebar', condition: notForEditor, description: 'Açıksa yazının altında kurucunun adı (Site Bilgileri › Kurucu) yazar olarak görünür.' },
     },
     { name: 'relatedCategories', type: 'relationship', relationTo: 'categories', hasMany: true, label: 'İlgili hizmetler', admin: { position: 'sidebar' } },
     {
@@ -104,7 +117,7 @@ export const Guides: CollectionConfig = {
             },
           ],
         },
-        { label: 'SEO', fields: [seoField()] },
+        { label: 'SEO', admin: { condition: notForEditor }, fields: [seoField()] },
       ],
     },
   ],

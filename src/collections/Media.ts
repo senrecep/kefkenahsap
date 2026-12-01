@@ -1,3 +1,5 @@
+import type { PostgresAdapter } from '@payloadcms/db-postgres'
+import { sql } from '@payloadcms/db-postgres'
 import sharp from 'sharp'
 import {
   APIError,
@@ -15,7 +17,7 @@ import { Result } from 'tsentials/result'
 import { SystemDateTimeProvider } from 'tsentials/time'
 
 import { approvedOrStaff, isStaff, roleOf } from '@/access'
-import { isFakeAi } from '@/ai/models'
+import { aiAvailable, isFakeAi } from '@/ai/models'
 import { routing } from '@/i18n/routing'
 import { changedFields, type I18nSync } from '@/lib/media/i18nSync'
 import { mediaFileURL } from '@/lib/media/url'
@@ -27,7 +29,14 @@ import { SEO_RENAME_QUEUE, isSeoNamed, needsSeoRename, stemOf } from '@/lib/medi
 import { approvalTags, type TagRef } from '@/lib/media/taxonomy'
 import { applyWatermark, isStampable } from '@/lib/media/watermark'
 import { revalidateAfterChangeIf, revalidateAfterDelete } from '@/hooks/revalidate'
+import { mediaAiStatusEndpoint } from '@/endpoints/mediaAiStatus'
+import { mediaBulkEndpoint } from '@/endpoints/mediaBulk'
 import { mediaDownloadEndpoint } from '@/endpoints/mediaDownload'
+import { tombstonesEndpoint } from '@/endpoints/tombstones'
+import { tombstoneOnDelete, tombstoneOnTrash } from '@/hooks/legacyTombstone'
+import { serverTrashTime, trashOrAdminDelete } from '@/hooks/trash'
+import { mediaReplaceHeroEndpoint, mediaWhereUsedEndpoint } from '@/endpoints/mediaWhereUsed'
+import { isHomeHeroPhoto } from '@/lib/home/heroSwap'
 
 // WebP only: sources are already WebP; AVIF would double storage and encode time (PLAN §3.3).
 // 480: 2-column phone grids render ~184 CSS px, which at DPR 1.75–2.6 needs 322–480 px; without it they fetched 640 (#116).
@@ -209,11 +218,25 @@ const publishGate: CollectionBeforeChangeHook = async ({ data, req, originalDoc,
   else if (req.locale === 'tr') trAlt = data.alt ?? originalDoc?.alt
   if (trAlt === undefined && operation === 'update' && originalDoc?.id) {
     // No `req` here: Payload would switch req.locale to 'tr' and the rest of this write would land in the Turkish row.
-    const tr = await req.payload.findByID({ collection: 'media', id: originalDoc.id, locale: 'tr', depth: 0 })
+    // trash: a restore (RestoreButton sends no ?locale) reads a photo that is still in the trash.
+    const tr = await req.payload.findByID({ collection: 'media', id: originalDoc.id, locale: 'tr', depth: 0, trash: true })
     trAlt = tr.alt
   }
   const r = checkPublishable({ status, alt: { tr: trAlt ?? '' } })
   if (Result.isFailure(r)) throw publicError(r.errors[0]!.description, 'alt')
+  return data
+}
+
+/**
+ * Decisions 70/91 (#278): the homepage hero photo (image/mobileImage of the published or the latest draft homepage) is
+ * never trashed; a new one is picked first (POST /api/media/:id/replace-hero). Slides may go: the hero skips them.
+ */
+const keepHeroPhoto: CollectionBeforeChangeHook = async ({ data, originalDoc, req }) => {
+  if (!data.deletedAt || originalDoc?.deletedAt || typeof originalDoc?.id !== 'number') return data
+  // No `req`: Payload would switch req.locale (see publishGate).
+  const isHero = await isHomeHeroPhoto(req.payload, originalDoc.id)
+  if (!isHero.ok) throw new APIError(isHero.errors[0]!.description, 500, null, true)
+  if (isHero.value) throw publicError('Önce yeni ana sayfa fotoğrafı seçin.', 'deletedAt')
   return data
 }
 
@@ -233,13 +256,33 @@ const attachSuggestedTags: CollectionBeforeChangeHook = async ({ data, originalD
   return next === current ? data : { ...data, tags: next }
 }
 
-/** New upload → queue an AI suggestion job (skipped in tests, without a key, when disabled, or for seeded media). */
+/**
+ * #288: Fotoğraflar uploads up to three files at once. Payload picks a free filename (`image.webp` → `image-1.webp`) and
+ * the category's next order key by reading the table, so two creates at once would take the same ones (unique filename
+ * error, tied order). A transaction-scoped advisory lock makes creates that carry a file take turns from here to their
+ * commit; the request upload and the watermark (stampUpload, before this) still run in parallel.
+ * shortcut: a waiting create holds a pooled DB connection idle in its transaction (node-postgres default pool: 10),
+ * fine for one editor with 3 in flight; if several editors or bulk Local API creates starve the pool, cap the waiters
+ * with an in-process semaphore or switch to pg_try_advisory_xact_lock with backoff.
+ */
+const serializeUploads: CollectionBeforeOperationHook = async ({ args, operation, req }) => {
+  if (operation !== 'create' || !req.file) return args
+  const id = await req.transactionID
+  const tx = id ? (req.payload.db as unknown as PostgresAdapter).sessions[id]?.db : undefined
+  await tx?.execute(sql`SELECT pg_advisory_xact_lock(hashtext('media-create'))`)
+  return args
+}
+
+/**
+ * New upload → queue an AI suggestion job (skipped in tests, when AI is unavailable, or for seeded media). #287: the same
+ * gate as the Fotoğraflar card (aiAvailable: a key or the fake model), so a card never waits on a job that was never queued.
+ */
 const queueAiSuggestion: CollectionAfterChangeHook = async ({ doc, operation, req, context }) => {
   if (operation !== 'create' || context?.skipAi || doc.status === 'approved') return doc
-  if (!process.env.OPENROUTER_API_KEY || process.env.NODE_ENV === 'test') return doc
+  if (process.env.NODE_ENV === 'test') return doc
   try {
     const settings = await req.payload.findGlobal({ slug: 'aiSettings', req })
-    if (settings.enabled === false) return doc
+    if (!aiAvailable(settings.enabled)) return doc
     await req.payload.jobs.queue({ task: 'tagImage', input: { mediaId: String(doc.id) }, req })
   } catch (err) {
     // A suggestion is optional; never fail an upload because queueing it failed.
@@ -312,6 +355,8 @@ const queueTranslation: CollectionAfterChangeHook = async ({ doc, req }) => {
 
 export const Media: CollectionConfig = {
   slug: 'media',
+  // #277: delete = to the trash for 7 days (decision 69); the purgeTrash job (#280) deletes for good.
+  trash: true,
   labels: { singular: 'Görsel', plural: 'Görseller' },
   admin: {
     useAsTitle: 'title',
@@ -321,13 +366,14 @@ export const Media: CollectionConfig = {
     pagination: { defaultLimit: 50 },
   },
   defaultSort: '-createdAt',
-  endpoints: [mediaDownloadEndpoint],
-  access: { read: approvedOrStaff, create: isStaff, update: isStaff, delete: isStaff },
+  endpoints: [tombstonesEndpoint, mediaDownloadEndpoint, mediaBulkEndpoint, mediaAiStatusEndpoint, mediaWhereUsedEndpoint, mediaReplaceHeroEndpoint],
+  access: { read: approvedOrStaff, create: isStaff, update: isStaff, delete: trashOrAdminDelete },
   hooks: {
-    beforeOperation: [stampUpload],
+    beforeOperation: [stampUpload, serializeUploads],
     afterOperation: [sendCdnPurge],
-    beforeChange: [truthfulWatermark, placeholder, publishGate, attachSuggestedTags, trackTranslations],
+    beforeChange: [keepHeroPhoto, serverTrashTime, tombstoneOnTrash, truthfulWatermark, placeholder, publishGate, attachSuggestedTags, trackTranslations],
     afterChange: [cacheNewFiles, purgeReplacedFile, revalidateAfterChangeIf(changeIsPublic, 'media', 'categories', 'projects'), queueAiSuggestion, queueTranslation, queueSeoRename],
+    beforeDelete: [tombstoneOnDelete],
     afterDelete: [revalidateAfterDelete('media', 'categories', 'projects'), purgeDeletedFile],
   },
   fields: [

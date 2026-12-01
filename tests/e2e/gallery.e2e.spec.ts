@@ -4,6 +4,11 @@ import { encodeCursor, PAGE_SIZE, START_CURSOR_ID } from '../../src/lib/gallery/
 
 // Seed-agnostic: asserts structure and ">=" counts, not exact numbers.
 test.describe('gallery', () => {
+  test('a tag or category filter that no longer exists (trashed or deleted) is a 404 (#281)', async ({ request }) => {
+    for (const q of ['etiket=boyle-bir-etiket-yok', 'kategori=boyle-bir-kategori-yok'])
+      expect((await request.get(`/tr/galeri?${q}`, { maxRedirects: 0 })).status(), q).toBe(404)
+  })
+
   test('masonry, infinite feed, filters and lightbox', async ({ page }) => {
     await page.goto('/tr/galeri')
     await expect(page.getByRole('heading', { level: 1, name: 'Galeri' })).toBeVisible()

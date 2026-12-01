@@ -1,4 +1,5 @@
 import { RichText } from '@payloadcms/richtext-lexical/react'
+import { siteConverters } from '@/components/richtext/converters'
 import { ArrowRight, Phone } from 'lucide-react'
 import type { Metadata } from 'next'
 import { getFormatter, getTranslations, setRequestLocale } from 'next-intl/server'
@@ -196,7 +197,7 @@ export async function CategoryPage({ params, searchParams }: { params: Params; s
           <div className="grid min-w-0 content-start gap-16 md:gap-20">
             {body && (
               <section className="max-w-[68ch] text-[1.0625rem] md:text-[1.125rem] [&_a]:text-action [&_a]:underline [&_h2]:mt-12 [&_h2]:mb-4 [&_h2]:text-[1.5rem] [&_h3]:mt-8 [&_h3]:mb-3 [&_h3]:text-[1.2rem] [&_li]:mt-1.5 [&_ol]:list-decimal [&_ol]:ps-6 [&_p]:mt-4 [&_ul]:list-disc [&_ul]:ps-6 [&>*:first-child]:mt-0">
-                <RichText data={body} disableContainer />
+                <RichText data={body} converters={siteConverters(locale)} disableContainer />
               </section>
             )}
 
