@@ -10,7 +10,6 @@ import { aiGate } from '@/ai/guard'
 import { monthSpentUsd } from '@/ai/reserve'
 import { translateDocument } from '@/ai/translate/run'
 import { routing } from '@/i18n/routing'
-import { createRateLimiter } from '@/lib/leads/guard'
 import type { User } from '@/payload-types'
 
 const stamp = Date.now()
@@ -175,26 +174,18 @@ describe('translateDocument refuses before any model call', () => {
 })
 
 describe('aiGate: who may press the AI buttons', () => {
-  const limiter = () => createRateLimiter({ limit: 2, windowMs: 60_000, clock: SystemDateTimeProvider })
-
   it('rejects a request without a signed-in staff user', async () => {
     const anon = await createLocalReq({}, payload)
-    const r = await aiGate(payload, anon, limiter())
+    const r = await aiGate(payload, anon)
     expect(Result.isFailure(r) && r.errors[0]?.code).toBe('Auth.Required')
   })
 
-  it('rate-limits per user', async () => {
-    const l = limiter()
-    expect(Result.isSuccess(await aiGate(payload, req, l))).toBe(true)
-    expect(Result.isSuccess(await aiGate(payload, req, l))).toBe(true)
-    const third = await aiGate(payload, req, l)
-    expect(Result.isFailure(third) && third.errors[0]?.code).toBe('AI.RateLimited')
-  })
+  // The per-user rate limit (DB count, #269) is covered in ai-rate-limit.int.spec.ts.
 
   it('stops when the monthly budget is used up', async () => {
     await payload.updateGlobal({ slug: 'aiSettings', data: { monthlyBudgetUsd: 0 } })
     try {
-      const r = await aiGate(payload, req, limiter())
+      const r = await aiGate(payload, req)
       expect(Result.isFailure(r) && r.errors[0]?.code).toBe('AI.BudgetExceeded')
     } finally {
       await payload.updateGlobal({ slug: 'aiSettings', data: { monthlyBudgetUsd: 1000 } })

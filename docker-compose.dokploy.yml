@@ -25,6 +25,8 @@ services:
       # Purges deleted/replaced media from the CDN edge cache (#185); a token with only Zone → Cache Purge. Empty = skipped.
       CLOUDFLARE_ZONE_ID: ${CLOUDFLARE_ZONE_ID:-}
       CLOUDFLARE_PURGE_TOKEN: ${CLOUDFLARE_PURGE_TOKEN:-}
+      # #279: proxy → GET /api/media/tombstones. Empty = no tombstone redirects.
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       LEADS_NOTIFY_EMAIL: ${LEADS_NOTIFY_EMAIL:-}
