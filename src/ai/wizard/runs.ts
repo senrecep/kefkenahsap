@@ -51,6 +51,19 @@ const MESSAGES: Record<string, string> = {
   'Run.Stuck': 'Hazırlık yarıda kaldı (sunucu yeniden başladı). Sihirbazı yeniden başlatın.',
 }
 
+/**
+ * #297: why "Taslağı kaydet" failed. Only an unexpected error says "try again"; a refused update (403) or a rejected
+ * value (400) would fail the same way next time.
+ */
+export function saveErrorOf(e: unknown, guideId: number) {
+  const status = (e as { status?: number } | null)?.status
+  const detail = String((e as Error)?.message ?? e).slice(0, 300)
+  if (status === 404) return Err.notFound('Run.DraftGone', `guide ${guideId}`)
+  if (status === 403) return Err.forbidden('Run.SaveForbidden', detail)
+  if (status === 400) return Err.validation('Run.SaveInvalid', detail)
+  return Err.unexpected('Run.SaveFailed', detail)
+}
+
 /** The text a failed run shows the editor; the error's description goes to the log only. */
 export const runErrorMessage = (code: string) => MESSAGES[code] ?? GENERAL
 

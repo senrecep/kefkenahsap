@@ -61,12 +61,11 @@ export async function down({ db, payload, req }: MigrateDownArgs): Promise<void>
   ALTER TABLE "ai_settings_glossary" DISABLE ROW LEVEL SECURITY;
   ALTER TABLE "ai_settings" DISABLE ROW LEVEL SECURITY;
   ALTER TABLE "ai_settings_texts" DISABLE ROW LEVEL SECURITY;
+  ALTER TABLE "payload_locked_documents_rels" DROP CONSTRAINT "payload_locked_documents_rels_ai_usage_fk";
   DROP TABLE "ai_usage" CASCADE;
   DROP TABLE "ai_settings_glossary" CASCADE;
   DROP TABLE "ai_settings" CASCADE;
   DROP TABLE "ai_settings_texts" CASCADE;
-  ALTER TABLE "payload_locked_documents_rels" DROP CONSTRAINT "payload_locked_documents_rels_ai_usage_fk";
-  
   ALTER TABLE "payload_jobs_log" ALTER COLUMN "task_slug" SET DATA TYPE text;
   DROP TYPE "public"."enum_payload_jobs_log_task_slug";
   CREATE TYPE "public"."enum_payload_jobs_log_task_slug" AS ENUM('inline', 'purgeExpiredLeads');
