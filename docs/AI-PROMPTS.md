@@ -83,6 +83,7 @@ Kolay Panel kategori metni sihirbazının (karar 78, #302) model sözleşmesi. G
 - Gövde kategori editörünün özelliklerine çevrilir (`categoryEditorConfig`: paragraf, `##`/`###`, listeler, kalın/eğik). Tablo satırları, görseller ve bağlantılar çevrilmeden önce silinir (`cleanCategoryMarkdown`).
 - İş (`draftCategory`, `ai-wizard` kuyruğu) metni kategoriye yazmaz, `ai-runs.output`'ta tutar. "Taslağı kaydet" (`POST /api/ai/runs/:id/save`) yalnızca `shortDesc`, `body`, `faq` alanlarını TR **taslağı** olarak yazar; `priceGuide` ve yayındaki metin değişmez. Yayın normal düzenleme ekranından yapılır (karar 91).
 - Önizleme `claimFlags` ile TL tutarlarını ve girdide geçmeyen yılları uyarı olarak gösterir.
+
 ## Asistan (`prompts/agent.ts`, `agent@2`, #306)
 `POST /api/ai/agent` (useChat gövdesi `{ id, messages }`): tek asistan mesajı, AI SDK UI mesaj akışı olarak döner.
 - Akış başlamadan: yalnızca JSON, giriş yapmış yönetim kullanıcısı, kullanıcı başına sınır (mesaj başına 1), aylık bütçe ve asistanın aylık tavanı (`aiSettings.agentMonthlyCapUsd`, varsayılan 10 $, bütçenin içinden). Reddedilirse kod başına sabit Türkçe metinle 4xx.

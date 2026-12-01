@@ -228,7 +228,7 @@ export async function notifyBudget(payload: Payload, budgetUsd: number | null | 
 }
 
 /** The alert never fails the AI call that triggered it. */
-async function alertSafely(payload: Payload, budgetUsd: number | null | undefined, clock: DateTimeProvider, refused = false) {
+export async function alertSafely(payload: Payload, budgetUsd: number | null | undefined, clock: DateTimeProvider, refused = false) {
   const r = await Result.tryAsync(() => notifyBudget(payload, budgetUsd, clock, refused))
   if (!r.ok) payload.logger.error({ err: r.errors[0]?.description }, 'ai budget alert check failed')
 }
