@@ -68,7 +68,7 @@ export async function runAgent(a: Args) {
     // Anthropic cache breakpoint: the tool definitions and this constant text are read from cache on every later step.
     system: { role: 'system', content: AGENT_SYSTEM, providerOptions: { openrouter: { cacheControl: { type: 'ephemeral' } } } },
     messages,
-    tools: agentTools(req),
+    tools: agentTools(req, { conversationId, usageId }),
     maxOutputTokens,
     // The chain is the fallback; an SDK retry would run the whole chain again, past the step's reserved worst case.
     maxRetries: 0,

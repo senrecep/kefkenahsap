@@ -11,7 +11,7 @@ const LIMIT = 50
 
 /**
  * The only tool that shows the trash (#306): records of the agent-readable collections that have Payload's trash on
- * (today only media, #277), newest first, with when they were trashed.
+ * (#277, #281, #282), newest first, with when they were trashed.
  */
 export const listTrashTool = (req: PayloadRequest) =>
   tool({
