@@ -1907,6 +1907,15 @@ export interface AiSetting {
   id: number;
   enabled?: boolean | null;
   monthlyBudgetUsd?: number | null;
+  alertsSent?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   tagImage?: string[] | null;
   translate?: string[] | null;
   draftGuide?: string[] | null;
@@ -2155,6 +2164,7 @@ export interface NavigationSelect<T extends boolean = true> {
 export interface AiSettingsSelect<T extends boolean = true> {
   enabled?: T;
   monthlyBudgetUsd?: T;
+  alertsSent?: T;
   tagImage?: T;
   translate?: T;
   draftGuide?: T;

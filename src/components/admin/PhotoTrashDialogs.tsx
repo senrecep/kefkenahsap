@@ -20,13 +20,16 @@ type Candidate = {
  * A native modal `<dialog>`: focus trap, Escape and backdrop for free, as the #273 "Ekle" sheet. Payload's
  * ConfirmationModal cannot disable its confirm button, which the hero pick needs (#286).
  */
-function Dialog({
+export function Dialog({
   heading,
   busy,
   onClose,
   children,
+  className = 'galeri-dialog',
 }: {
   heading: string
+  /** #289: the edit panel reuses this dialog as a side / bottom sheet. */
+  className?: string
   /** While the action runs, Escape does nothing: closing would not stop it (#286 review). */
   busy: boolean
   onClose: () => void
@@ -42,7 +45,7 @@ function Dialog({
   return (
     <dialog
       ref={ref}
-      className="galeri-dialog"
+      className={className}
       aria-labelledby={id}
       onCancel={(e) => {
         e.preventDefault()

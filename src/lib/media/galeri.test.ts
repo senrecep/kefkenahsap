@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Where } from 'payload'
 
-import { aiReview, aiStalled, FILTER_PARAM, filterFromParam, fitWithin, localesStatus, mediaBadge, mediaWhere, openingFilter, PAGE_SIZE, reorder, trashLabel, whereParams, whereUsedLines } from './galeri'
+import { aiReview, aiStalled, editChanges, FILTER_PARAM, filterFromParam, fitWithin, localesStatus, mediaBadge, mediaWhere, openingFilter, PAGE_SIZE, reorder, stillQueued, tagGroups, trashLabel, whereParams, whereUsedLines } from './galeri'
 import type { TagRef } from './taxonomy'
 
 describe('fitWithin (client downscale to a 2560px long edge, PLAN §4)', () => {
@@ -75,6 +75,35 @@ describe('mediaBadge (status → Turkish badge)', () => {
     expect(aiStalled({ status: 'pending', aiFailure: { code: 'AI.AllModelsFailed' }, ...fresh }, NOW, true)).toBe(true)
     expect(aiStalled({ status: 'pending', aiSuggestion: { at: 'x' }, aiFailure: { code: 'x' }, ...old }, NOW, true)).toBe(false)
     expect(aiStalled({ status: 'approved', ...old }, NOW, true)).toBe(false)
+  })
+
+  // #287: whether a tagImage job row is still queued/running for the photo (success deletes the row, so it never says "done").
+  const busy = { tone: 'busy', label: 'Yapay zekâ hazırlıyor' }
+  const ready = { tone: 'wait', label: 'Onayınızı bekliyor' }
+  const failure = { aiFailure: { code: 'AI.AllModelsFailed', at: '2026-10-18T11:58:00Z' } }
+  it.each([
+    // job,  alt,         aiFailure, badge
+    [true, 'Teras deck', false, ready],
+    [true, 'Teras deck', true, ready],
+    [false, 'Teras deck', false, ready],
+    [false, 'Teras deck', true, ready],
+    [true, '', false, busy],
+    [true, '', true, failedBadge], // the failure is the last run's outcome: a retry clears it before it queues again
+    [false, '', false, failedBadge], // no job and nothing written: no need to wait 15 minutes
+    [false, '', true, failedBadge],
+  ] as const)('#287: job %s × alt %j × aiFailure %s', (job, alt, failed, badge) => {
+    expect(mediaBadge({ status: 'pending', alt, ...(failed && failure), ...fresh }, NOW, true, job)).toEqual(badge)
+  })
+
+  it('#287: a job row older than 15 minutes is stuck (its process died), so the card still stops waiting', () => {
+    expect(mediaBadge({ status: 'pending', ...old }, NOW, true, true)).toEqual(failedBadge)
+    expect(aiStalled({ status: 'pending', ...fresh }, NOW, true, false)).toBe(true)
+    expect(aiStalled({ status: 'pending', ...fresh }, NOW, true, true)).toBe(false)
+  })
+
+  it('#287: AI off or a published photo ignores the job state', () => {
+    expect(mediaBadge({ status: 'pending', ...fresh }, NOW, false, false)).toEqual({ tone: 'muted', label: 'Yapay zekâ kapalı' })
+    expect(mediaBadge({ status: 'approved', ...fresh }, NOW, true, false)).toEqual({ tone: 'ok', label: 'Sitede' })
   })
 })
 
@@ -267,20 +296,15 @@ describe('openingFilter + PAGE_SIZE (#284, karar 91)', () => {
   })
 })
 
-describe('filterFromParam (#291: ?durum= deep link into Fotoğraflar)', () => {
-  it('reads the Turkish pill names', () => {
-    expect(['tumu', 'onay-bekleyen', 'sitede', 'gizli', 'kategorisiz'].map(filterFromParam)).toEqual(['all', 'pending', 'approved', 'hidden', 'uncategorized'])
+describe('stillQueued (#287: job reads kept across a full grid load)', () => {
+  it('drops "no job" reads so a retried card falls back to the 15-minute clock, keeps "queued" ones so polling goes on', () => {
+    expect(stillQueued({ 1: false, 2: true, 3: false, 4: true })).toEqual({ 2: true, 4: true })
   })
 
-  it('ignores anything else, including the internal names and repeated params', () => {
-    expect(filterFromParam('pending')).toBeUndefined()
-    expect(filterFromParam('__proto__')).toBeUndefined()
-    expect(filterFromParam(undefined)).toBeUndefined()
-    expect(filterFromParam(['sitede', 'gizli'])).toBeUndefined()
-  })
-
-  it('names each filter back with its param', () => {
-    expect(FILTER_PARAM.pending).toBe('onay-bekleyen')
+  it('a card with a stale "no job" read shows Yapay zekâ hazırlıyor again after the reload, not Hazırlanamadı', () => {
+    const fresh = { status: 'pending' as const, updatedAt: '2026-11-30T10:00:00.000Z' }
+    const now = Date.parse('2026-11-30T10:01:00.000Z')
+    expect(mediaBadge(fresh, now, true, stillQueued({ 7: false })[7]).tone).toBe('busy')
   })
 })
 
@@ -342,5 +366,56 @@ describe('whereUsedLines (#286: "Bu fotoğraf şu sayfalarda kullanılıyor" row
 
   it('an untitled document still gets a line', () => {
     expect(whereUsedLines([{ collection: 'projects', id: 9, title: '', field: 'cover' }])).toEqual(['Proje: #9'])
+  })
+})
+
+describe('tagGroups (#289: the edit panel lists tags under their axis)', () => {
+  const tags: TagRef[] = [
+    { id: 1, axis: 'wood', slug: 'tik', name: 'Tik' },
+    { id: 2, axis: 'type', slug: 'pergola', name: 'Pergola' },
+    { id: 3, axis: 'wood', slug: 'cam', name: 'Çam' },
+    { id: 4, axis: 'type', slug: 'deck', name: 'Deck' },
+    { id: 5, axis: 'stage', slug: 'detay', name: 'Detay' },
+  ]
+
+  it('follows the Tags axis order and labels, names sorted the Turkish way, empty axes left out', () => {
+    expect(tagGroups(tags)).toEqual([
+      { axis: 'type', label: 'Ürün türü', tags: [tags[3], tags[1]] },
+      { axis: 'wood', label: 'Ahşap türü', tags: [tags[2], tags[0]] },
+      { axis: 'stage', label: 'Aşama', tags: [tags[4]] },
+    ])
+  })
+})
+
+describe('editChanges (#289: the edit panel saves only what the editor changed)', () => {
+  const before: Record<string, unknown> = { title: '', alt: '', category: 3, tags: [1, 2], status: 'pending' }
+
+  it('keeps only the changed keys; an empty title left alone is not sent, so an AI text written meanwhile survives', () => {
+    expect(editChanges(before, { ...before, category: 4, tags: [2, 1, 5] })).toEqual({ category: 4, tags: [2, 1, 5] })
+  })
+
+  it('an unchanged form saves nothing', () => {
+    expect(editChanges(before, { ...before, tags: [1, 2] })).toEqual({})
+  })
+
+  it('a cleared value is sent', () => {
+    expect(editChanges(before, { ...before, category: null })).toEqual({ category: null })
+  })
+})
+
+describe('filterFromParam (#291: ?durum= deep link into Fotoğraflar)', () => {
+  it('reads the Turkish pill names', () => {
+    expect(['tumu', 'onay-bekleyen', 'sitede', 'gizli', 'kategorisiz', 'cop'].map(filterFromParam)).toEqual(['all', 'pending', 'approved', 'hidden', 'uncategorized', 'trash'])
+  })
+
+  it('ignores anything else, including the internal names and repeated params', () => {
+    expect(filterFromParam('pending')).toBeUndefined()
+    expect(filterFromParam('__proto__')).toBeUndefined()
+    expect(filterFromParam(undefined)).toBeUndefined()
+    expect(filterFromParam(['sitede', 'gizli'])).toBeUndefined()
+  })
+
+  it('names each filter back with its param', () => {
+    expect(FILTER_PARAM.pending).toBe('onay-bekleyen')
   })
 })

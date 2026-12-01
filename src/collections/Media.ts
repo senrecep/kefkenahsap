@@ -1,3 +1,5 @@
+import type { PostgresAdapter } from '@payloadcms/db-postgres'
+import { sql } from '@payloadcms/db-postgres'
 import sharp from 'sharp'
 import {
   APIError,
@@ -15,7 +17,7 @@ import { Result } from 'tsentials/result'
 import { SystemDateTimeProvider } from 'tsentials/time'
 
 import { approvedOrStaff, isStaff, roleOf } from '@/access'
-import { isFakeAi } from '@/ai/models'
+import { aiAvailable, isFakeAi } from '@/ai/models'
 import { routing } from '@/i18n/routing'
 import { changedFields, type I18nSync } from '@/lib/media/i18nSync'
 import { mediaFileURL } from '@/lib/media/url'
@@ -27,6 +29,7 @@ import { SEO_RENAME_QUEUE, isSeoNamed, needsSeoRename, stemOf } from '@/lib/medi
 import { approvalTags, type TagRef } from '@/lib/media/taxonomy'
 import { applyWatermark, isStampable } from '@/lib/media/watermark'
 import { revalidateAfterChangeIf, revalidateAfterDelete } from '@/hooks/revalidate'
+import { mediaAiStatusEndpoint } from '@/endpoints/mediaAiStatus'
 import { mediaBulkEndpoint } from '@/endpoints/mediaBulk'
 import { mediaDownloadEndpoint } from '@/endpoints/mediaDownload'
 import { tombstonesEndpoint } from '@/endpoints/tombstones'
@@ -253,13 +256,33 @@ const attachSuggestedTags: CollectionBeforeChangeHook = async ({ data, originalD
   return next === current ? data : { ...data, tags: next }
 }
 
-/** New upload → queue an AI suggestion job (skipped in tests, without a key, when disabled, or for seeded media). */
+/**
+ * #288: Fotoğraflar uploads up to three files at once. Payload picks a free filename (`image.webp` → `image-1.webp`) and
+ * the category's next order key by reading the table, so two creates at once would take the same ones (unique filename
+ * error, tied order). A transaction-scoped advisory lock makes creates that carry a file take turns from here to their
+ * commit; the request upload and the watermark (stampUpload, before this) still run in parallel.
+ * shortcut: a waiting create holds a pooled DB connection idle in its transaction (node-postgres default pool: 10),
+ * fine for one editor with 3 in flight; if several editors or bulk Local API creates starve the pool, cap the waiters
+ * with an in-process semaphore or switch to pg_try_advisory_xact_lock with backoff.
+ */
+const serializeUploads: CollectionBeforeOperationHook = async ({ args, operation, req }) => {
+  if (operation !== 'create' || !req.file) return args
+  const id = await req.transactionID
+  const tx = id ? (req.payload.db as unknown as PostgresAdapter).sessions[id]?.db : undefined
+  await tx?.execute(sql`SELECT pg_advisory_xact_lock(hashtext('media-create'))`)
+  return args
+}
+
+/**
+ * New upload → queue an AI suggestion job (skipped in tests, when AI is unavailable, or for seeded media). #287: the same
+ * gate as the Fotoğraflar card (aiAvailable: a key or the fake model), so a card never waits on a job that was never queued.
+ */
 const queueAiSuggestion: CollectionAfterChangeHook = async ({ doc, operation, req, context }) => {
   if (operation !== 'create' || context?.skipAi || doc.status === 'approved') return doc
-  if (!process.env.OPENROUTER_API_KEY || process.env.NODE_ENV === 'test') return doc
+  if (process.env.NODE_ENV === 'test') return doc
   try {
     const settings = await req.payload.findGlobal({ slug: 'aiSettings', req })
-    if (settings.enabled === false) return doc
+    if (!aiAvailable(settings.enabled)) return doc
     await req.payload.jobs.queue({ task: 'tagImage', input: { mediaId: String(doc.id) }, req })
   } catch (err) {
     // A suggestion is optional; never fail an upload because queueing it failed.
@@ -341,13 +364,12 @@ export const Media: CollectionConfig = {
     defaultColumns: ['filename', 'title', 'status', 'category'],
     group: 'İçerik',
     pagination: { defaultLimit: 50 },
-    components: { beforeList: ['/components/admin/EditorTrashRedirect#EditorTrashRedirect'] },
   },
   defaultSort: '-createdAt',
-  endpoints: [tombstonesEndpoint, mediaDownloadEndpoint, mediaBulkEndpoint, mediaWhereUsedEndpoint, mediaReplaceHeroEndpoint],
+  endpoints: [tombstonesEndpoint, mediaDownloadEndpoint, mediaBulkEndpoint, mediaAiStatusEndpoint, mediaWhereUsedEndpoint, mediaReplaceHeroEndpoint],
   access: { read: approvedOrStaff, create: isStaff, update: isStaff, delete: trashOrAdminDelete },
   hooks: {
-    beforeOperation: [stampUpload],
+    beforeOperation: [stampUpload, serializeUploads],
     afterOperation: [sendCdnPurge],
     beforeChange: [keepHeroPhoto, serverTrashTime, tombstoneOnTrash, truthfulWatermark, placeholder, publishGate, attachSuggestedTags, trackTranslations],
     afterChange: [cacheNewFiles, purgeReplacedFile, revalidateAfterChangeIf(changeIsPublic, 'media', 'categories', 'projects'), queueAiSuggestion, queueTranslation, queueSeoRename],

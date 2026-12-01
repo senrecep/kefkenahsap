@@ -31,14 +31,14 @@ type Options = {
  */
 export function trashEndpoints({ collection, label, revalidate, warnings = async () => [] }: Options): Endpoint[] {
   const notFound = () => fail(404, `${label} bulunamadı; silinmiş olabilir.`)
-  /** Staff check, the doc and what trashing it means; a Response when the request stops here. */
-  async function load(req: PayloadRequest): Promise<{ id: number; warnings: string[] } | Response> {
+  /** Staff check, the doc and (unless `withWarnings` is off, as for a restore) what trashing it means; a Response when the request stops here. */
+  async function load(req: PayloadRequest, withWarnings = true): Promise<{ id: number; warnings: string[] } | Response> {
     if (!req.user) return fail(401, 'Bu işlem için yönetim paneline giriş yapın.')
     if (!roleOf(req.user)) return fail(403, 'Bu işlem için yetkiniz yok.')
     const id = positiveId(req.routeParams?.id)
     const doc = id === undefined ? null : ((await req.payload.findByID({ collection, id, locale: 'tr', draft: true, trash: true, depth: 0, disableErrors: true, select: { slug: true }, req })) as Doc | null)
     if (!doc) return notFound()
-    return { id: doc.id, warnings: await warnings(req, doc) }
+    return { id: doc.id, warnings: withWarnings ? await warnings(req, doc) : [] }
   }
   return [
     {
@@ -65,7 +65,7 @@ export function trashEndpoints({ collection, label, revalidate, warnings = async
       path: '/:id/restore',
       method: 'post',
       handler: async (req) => {
-        const loaded = await load(req)
+        const loaded = await load(req, false)
         if (loaded instanceof Response) return loaded
         const r = await restoreFromTrash({ req, collection, id: loaded.id, revalidate })
         if (r.ok) return Response.json({ restored: r.value.restored }, { headers: NO_STORE })
