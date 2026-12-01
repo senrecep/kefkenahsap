@@ -33,12 +33,12 @@ export async function up({ db, payload, req }: MigrateUpArgs): Promise<void> {
 }
 
 export async function down({ db, payload, req }: MigrateDownArgs): Promise<void> {
+  // FK, index and column on payload_locked_documents_rels go before the table (DROP TABLE CASCADE would drop the FK first).
   await db.execute(sql`
-   ALTER TABLE "agent_actions" DISABLE ROW LEVEL SECURITY;
-  DROP TABLE "agent_actions" CASCADE;
-  ALTER TABLE "payload_locked_documents_rels" DROP CONSTRAINT IF EXISTS "payload_locked_documents_rels_agent_actions_fk";
-  
-  DROP INDEX IF EXISTS "payload_locked_documents_rels_agent_actions_id_idx";
+   ALTER TABLE "payload_locked_documents_rels" DROP CONSTRAINT "payload_locked_documents_rels_agent_actions_fk";
+  DROP INDEX "payload_locked_documents_rels_agent_actions_id_idx";
   ALTER TABLE "payload_locked_documents_rels" DROP COLUMN "agent_actions_id";
+  ALTER TABLE "agent_actions" DISABLE ROW LEVEL SECURITY;
+  DROP TABLE "agent_actions" CASCADE;
   DROP TYPE "public"."enum_agent_actions_status";`)
 }

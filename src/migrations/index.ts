@@ -31,17 +31,19 @@ import * as migration_20261018_143027_ai_failure from './20261018_143027_ai_fail
 import * as migration_20261019_092522_google_review from './20261019_092522_google_review';
 import * as migration_20261021_113137_outgoing_emails from './20261021_113137_outgoing_emails';
 import * as migration_20261021_121236_email_templates from './20261021_121236_email_templates';
-import * as migration_20261130_171013_media_trash from './20261130_171013_media_trash';
-import * as migration_20261130_172415_legacy_tombstones from './20261130_172415_legacy_tombstones';
 import * as migration_20261130_172652_ai_budget_reservation from './20261130_172652_ai_budget_reservation';
-import * as migration_20261130_181354_purge_trash_task from './20261130_181354_purge_trash_task';
-import * as migration_20261130_183639_taxonomy_trash from './20261130_183639_taxonomy_trash';
-import * as migration_20261130_193011_content_trash from './20261130_193011_content_trash';
-import * as migration_20261130_211521_agent_actions from './20261130_211521_agent_actions';
-import * as migration_20261130_211937_agent_settings from './20261130_211937_agent_settings';
-import * as migration_20261130_214554_ai_runs from './20261130_214554_ai_runs';
-import * as migration_20261130_222754_draft_project from './20261130_222754_draft_project';
-import * as migration_20261130_223127_category_wizard from './20261130_223127_category_wizard';
+import * as migration_20261130_175236_ai_budget_alerts from './20261130_175236_ai_budget_alerts';
+import * as migration_20261201_102012_media_trash from './20261201_102012_media_trash';
+import * as migration_20261201_103852_legacy_tombstones from './20261201_103852_legacy_tombstones';
+import * as migration_20261201_104722_purge_trash_task from './20261201_104722_purge_trash_task';
+import * as migration_20261201_105706_taxonomy_trash from './20261201_105706_taxonomy_trash';
+import * as migration_20261201_111250_content_trash from './20261201_111250_content_trash';
+import * as migration_20261201_133125_ai_runs from './20261201_133125_ai_runs';
+import * as migration_20261201_141746_draft_project from './20261201_141746_draft_project';
+import * as migration_20261201_152147_category_wizard from './20261201_152147_category_wizard';
+import * as migration_20261201_154940_auto_translate_i18n_sync from './20261201_154940_auto_translate_i18n_sync';
+import * as migration_20261201_161609_agent_actions from './20261201_161609_agent_actions';
+import * as migration_20261201_163436_agent_settings from './20261201_163436_agent_settings';
 
 export const migrations = [
   {
@@ -210,58 +212,68 @@ export const migrations = [
     name: '20261021_121236_email_templates',
   },
   {
-    up: migration_20261130_171013_media_trash.up,
-    down: migration_20261130_171013_media_trash.down,
-    name: '20261130_171013_media_trash',
-  },
-  {
-    up: migration_20261130_172415_legacy_tombstones.up,
-    down: migration_20261130_172415_legacy_tombstones.down,
-    name: '20261130_172415_legacy_tombstones',
-  },
-  {
     up: migration_20261130_172652_ai_budget_reservation.up,
     down: migration_20261130_172652_ai_budget_reservation.down,
     name: '20261130_172652_ai_budget_reservation',
   },
   {
-    up: migration_20261130_181354_purge_trash_task.up,
-    down: migration_20261130_181354_purge_trash_task.down,
-    name: '20261130_181354_purge_trash_task',
+    up: migration_20261130_175236_ai_budget_alerts.up,
+    down: migration_20261130_175236_ai_budget_alerts.down,
+    name: '20261130_175236_ai_budget_alerts',
   },
   {
-    up: migration_20261130_183639_taxonomy_trash.up,
-    down: migration_20261130_183639_taxonomy_trash.down,
-    name: '20261130_183639_taxonomy_trash',
+    up: migration_20261201_102012_media_trash.up,
+    down: migration_20261201_102012_media_trash.down,
+    name: '20261201_102012_media_trash',
   },
   {
-    up: migration_20261130_193011_content_trash.up,
-    down: migration_20261130_193011_content_trash.down,
-    name: '20261130_193011_content_trash',
+    up: migration_20261201_103852_legacy_tombstones.up,
+    down: migration_20261201_103852_legacy_tombstones.down,
+    name: '20261201_103852_legacy_tombstones',
   },
   {
-    up: migration_20261130_211521_agent_actions.up,
-    down: migration_20261130_211521_agent_actions.down,
-    name: '20261130_211521_agent_actions',
+    up: migration_20261201_104722_purge_trash_task.up,
+    down: migration_20261201_104722_purge_trash_task.down,
+    name: '20261201_104722_purge_trash_task',
   },
   {
-    up: migration_20261130_211937_agent_settings.up,
-    down: migration_20261130_211937_agent_settings.down,
-    name: '20261130_211937_agent_settings',
+    up: migration_20261201_105706_taxonomy_trash.up,
+    down: migration_20261201_105706_taxonomy_trash.down,
+    name: '20261201_105706_taxonomy_trash',
   },
   {
-    up: migration_20261130_214554_ai_runs.up,
-    down: migration_20261130_214554_ai_runs.down,
-    name: '20261130_214554_ai_runs',
+    up: migration_20261201_111250_content_trash.up,
+    down: migration_20261201_111250_content_trash.down,
+    name: '20261201_111250_content_trash',
   },
   {
-    up: migration_20261130_222754_draft_project.up,
-    down: migration_20261130_222754_draft_project.down,
-    name: '20261130_222754_draft_project',
+    up: migration_20261201_133125_ai_runs.up,
+    down: migration_20261201_133125_ai_runs.down,
+    name: '20261201_133125_ai_runs',
   },
   {
-    up: migration_20261130_223127_category_wizard.up,
-    down: migration_20261130_223127_category_wizard.down,
-    name: '20261130_223127_category_wizard'
+    up: migration_20261201_141746_draft_project.up,
+    down: migration_20261201_141746_draft_project.down,
+    name: '20261201_141746_draft_project',
+  },
+  {
+    up: migration_20261201_152147_category_wizard.up,
+    down: migration_20261201_152147_category_wizard.down,
+    name: '20261201_152147_category_wizard',
+  },
+  {
+    up: migration_20261201_154940_auto_translate_i18n_sync.up,
+    down: migration_20261201_154940_auto_translate_i18n_sync.down,
+    name: '20261201_154940_auto_translate_i18n_sync',
+  },
+  {
+    up: migration_20261201_161609_agent_actions.up,
+    down: migration_20261201_161609_agent_actions.down,
+    name: '20261201_161609_agent_actions',
+  },
+  {
+    up: migration_20261201_163436_agent_settings.up,
+    down: migration_20261201_163436_agent_settings.down,
+    name: '20261201_163436_agent_settings'
   },
 ];

@@ -1,15 +1,20 @@
 import type { CollectionConfig } from 'payload'
 
-import { isAdmin, isStaff, publishedOrStaff, staffUpdatesUntrashed } from '@/access'
+import { isAdmin, isStaff, notForEditor, notForEditorUnlessInvalid, publishedOrStaff, staffUpdatesUntrashed } from '@/access'
 import { categoryTrashEndpoints } from '@/endpoints/trash'
 import { editorPublishesDefaultLocaleOnly } from '@/access/publish'
 import { notifyOnPublish, rememberLiveLocales } from '@/hooks/publishNotify'
 import { slugFrom, trashedSlugGuard, validSlug } from '@/hooks/slug'
 import { RESERVED_CATEGORY_SLUGS } from '@/lib/slug'
+import { i18nSyncField, keepI18nSync, queueTranslateDoc } from '@/hooks/autoTranslate'
 import { revalidateAfterChange, revalidateAfterDelete } from '@/hooks/revalidate'
 import { adminRestoresOnly, serverTrashTime } from '@/hooks/trash'
 import { aiTranslateField, localeStatusField } from './aiFields'
 import { seoField } from './seoField'
+
+// An unchanged slug passes: before categories-rename.ts runs, the renamed category still holds its old (now reserved) slug.
+const categorySlug = (v: unknown, { previousValue }: { previousValue?: unknown }) =>
+  typeof v === 'string' && v !== previousValue && RESERVED_CATEGORY_SLUGS.has(v) ? 'Bu adres sitede başka bir sayfaya ait; farklı bir slug seçin.' : validSlug(v)
 
 export const Categories: CollectionConfig = {
   slug: 'categories',
@@ -22,7 +27,7 @@ export const Categories: CollectionConfig = {
     listSearchableFields: ['name', 'slug'],
     hideAPIURL: true,
     // #265: the editor gets a Turkish-only publish button (no "Tüm dilleri yayınla"); the admin keeps Payload's.
-    components: { edit: { PublishButton: '/components/admin/PublishAllButton#LocalePublishButton' } },
+    components: { edit: { PublishButton: '/components/admin/PublishAllButton#LocalePublishButton' }, beforeList: ['/components/admin/EditorTrashRedirect#EditorTrashRedirect'] },
     group: 'İçerik',
     livePreview: {
       url: ({ data, locale }) =>
@@ -32,8 +37,8 @@ export const Categories: CollectionConfig = {
   endpoints: categoryTrashEndpoints,
   hooks: {
     beforeOperation: [editorPublishesDefaultLocaleOnly],
-    beforeChange: [adminRestoresOnly, serverTrashTime, trashedSlugGuard, rememberLiveLocales],
-    afterChange: [revalidateAfterChange('categories', 'media'), notifyOnPublish],
+    beforeChange: [adminRestoresOnly, serverTrashTime, trashedSlugGuard, rememberLiveLocales, keepI18nSync],
+    afterChange: [revalidateAfterChange('categories', 'media'), notifyOnPublish, queueTranslateDoc('categories')],
     afterDelete: [revalidateAfterDelete('categories', 'media')],
   },
   // Drafts: Payload's trash PATCH re-saves the latest (EN AI) draft into the main row, so its Delete/Restore stay with the
@@ -42,6 +47,7 @@ export const Categories: CollectionConfig = {
   orderable: true,
   versions: { drafts: true },
   fields: [
+    i18nSyncField,
     { name: 'name', type: 'text', localized: true, required: true, label: 'Ad' },
     localeStatusField,
     aiTranslateField,
@@ -52,10 +58,8 @@ export const Categories: CollectionConfig = {
       unique: true,
       index: true,
       hooks: { beforeValidate: [slugFrom('name')] },
-      // An unchanged slug passes: before categories-rename.ts runs, the renamed category still holds its old (now reserved) slug.
-      validate: (v: unknown, { previousValue }: { previousValue?: unknown }) =>
-        typeof v === 'string' && v !== previousValue && RESERVED_CATEGORY_SLUGS.has(v) ? 'Bu adres sitede başka bir sayfaya ait; farklı bir slug seçin.' : validSlug(v),
-      admin: { position: 'sidebar', description: 'Boş bırakılırsa addan üretilir.' },
+      validate: categorySlug,
+      admin: { position: 'sidebar', description: 'Boş bırakılırsa addan üretilir.', condition: notForEditorUnlessInvalid('slug', (v) => categorySlug(v, {})) },
     },
     {
       // Unnamed tabs are layout only: the columns stay where they were (no migration).
@@ -116,7 +120,7 @@ export const Categories: CollectionConfig = {
             },
           ],
         },
-        { label: 'SEO', fields: [seoField(true)] },
+        { label: 'SEO', admin: { condition: notForEditor }, fields: [seoField(true)] },
       ],
     },
   ],

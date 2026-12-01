@@ -14680,14 +14680,13 @@
           "type": "numeric",
           "primaryKey": false,
           "notNull": false,
-          "default": 10
+          "default": 25
         },
-        "agent_monthly_cap_usd": {
-          "name": "agent_monthly_cap_usd",
-          "type": "numeric",
+        "alerts_sent": {
+          "name": "alerts_sent",
+          "type": "jsonb",
           "primaryKey": false,
-          "notNull": false,
-          "default": 10
+          "notNull": false
         },
         "updated_at": {
           "name": "updated_at",
@@ -15207,6 +15206,6 @@
     "tables": {},
     "columns": {}
   },
-  "id": "24348655-2a19-467d-a8a5-422ccd0304f4",
+  "id": "a5a4945a-dd1e-498e-b3b5-103b8f62f012",
   "prevId": "00000000-0000-0000-0000-000000000000"
 }

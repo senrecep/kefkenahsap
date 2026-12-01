@@ -1,12 +1,14 @@
 import { BlocksFeature, EXPERIMENTAL_TableFeature, FixedToolbarFeature, HeadingFeature, lexicalEditor, type FeatureProviderServer } from '@payloadcms/richtext-lexical'
 import type { Block, CollectionConfig } from 'payload'
 
-import { isAdmin, isStaff, publishedOrStaff, staffUpdatesUntrashed } from '@/access'
+import { isAdmin, isStaff, notForEditor, notForEditorUnlessInvalid, publishedOrStaff, staffUpdatesUntrashed } from '@/access'
 import { editorPublishesDefaultLocaleOnly } from '@/access/publish'
 import { notifyOnPublish, rememberLiveLocales } from '@/hooks/publishNotify'
 import { slugFrom, trashedSlugGuard, validSlug } from '@/hooks/slug'
 import { adminRestoresOnly, serverTrashTime } from '@/hooks/trash'
+import { restoreAsDraftEndpoint } from '@/endpoints/restoreAsDraft'
 import { trashEndpoints } from '@/endpoints/trash'
+import { i18nSyncField, keepI18nSync, queueTranslateDoc } from '@/hooks/autoTranslate'
 import { revalidateAfterChange, revalidateAfterDelete } from '@/hooks/revalidate'
 import { type Locale, routing } from '@/i18n/routing'
 import { aiDraftField, aiTranslateField, localeStatusField } from './aiFields'
@@ -42,7 +44,7 @@ export const Guides: CollectionConfig = {
     listSearchableFields: ['title', 'slug'],
     hideAPIURL: true,
     // #265: the editor gets a Turkish-only publish button (no "Tüm dilleri yayınla"); the admin keeps Payload's.
-    components: { edit: { PublishButton: '/components/admin/PublishAllButton#LocalePublishButton' } },
+    components: { edit: { PublishButton: '/components/admin/PublishAllButton#LocalePublishButton' }, beforeList: ['/components/admin/EditorTrashRedirect#EditorTrashRedirect'] },
     group: 'İçerik',
     livePreview: {
       url: ({ data, locale }) => {
@@ -52,12 +54,13 @@ export const Guides: CollectionConfig = {
       },
     },
   },
-  endpoints: trashEndpoints({ collection: 'guides', label: 'Yazı' }),
-  hooks: { beforeOperation: [editorPublishesDefaultLocaleOnly], beforeChange: [adminRestoresOnly, serverTrashTime, trashedSlugGuard, rememberLiveLocales], afterChange: [revalidateAfterChange('guides'), notifyOnPublish], afterDelete: [revalidateAfterDelete('guides')] },
+  endpoints: [...trashEndpoints({ collection: 'guides', label: 'Yazı' }), restoreAsDraftEndpoint('guides')],
+  hooks: { beforeOperation: [editorPublishesDefaultLocaleOnly], beforeChange: [adminRestoresOnly, serverTrashTime, trashedSlugGuard, rememberLiveLocales, keepI18nSync], afterChange: [revalidateAfterChange('guides'), notifyOnPublish, queueTranslateDoc('guides')], afterDelete: [revalidateAfterDelete('guides')] },
   // Drafts: Payload's Delete/Restore stay with the admin (decision 93); staff trash through POST /api/guides/:id/trash (decision 92).
   access: { read: publishedOrStaff, create: isStaff, update: staffUpdatesUntrashed, delete: isAdmin },
   versions: { drafts: true },
   fields: [
+    i18nSyncField,
     { name: 'title', type: 'text', localized: true, required: true, label: 'Başlık' },
     localeStatusField,
     aiTranslateField,
@@ -69,14 +72,14 @@ export const Guides: CollectionConfig = {
       index: true,
       hooks: { beforeValidate: [slugFrom('title')] },
       validate: validSlug,
-      admin: { position: 'sidebar', description: 'Boş bırakılırsa başlıktan üretilir.' },
+      admin: { position: 'sidebar', description: 'Boş bırakılırsa başlıktan üretilir.', condition: notForEditorUnlessInvalid('slug', validSlug) },
     },
     {
       name: 'showAuthor',
       type: 'checkbox',
       defaultValue: false,
       label: 'Yazar kutusunu göster',
-      admin: { position: 'sidebar', description: 'Açıksa yazının altında kurucunun adı (Site Bilgileri › Kurucu) yazar olarak görünür.' },
+      admin: { position: 'sidebar', condition: notForEditor, description: 'Açıksa yazının altında kurucunun adı (Site Bilgileri › Kurucu) yazar olarak görünür.' },
     },
     { name: 'relatedCategories', type: 'relationship', relationTo: 'categories', hasMany: true, label: 'İlgili hizmetler', admin: { position: 'sidebar' } },
     {
@@ -114,7 +117,7 @@ export const Guides: CollectionConfig = {
             },
           ],
         },
-        { label: 'SEO', fields: [seoField()] },
+        { label: 'SEO', admin: { condition: notForEditor }, fields: [seoField()] },
       ],
     },
   ],

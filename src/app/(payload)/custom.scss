@@ -285,6 +285,12 @@ a.pill {
   block-size: 48px;
 }
 
+/* #286: Payload's list tabs (Tüm Görseller / Çöp kutusu) are a no-wrap row in the header's `auto` grid column; at 390 with
+   the 18px base they pushed the Görseller list 21px sideways. Let them wrap under each other instead. */
+.default-list-view-tabs {
+  flex-wrap: wrap;
+}
+
 /* #241: a picked photo's row (upload fields, e.g. the hero slides) on a phone: the 22px edit and remove icons sat 0px apart,
    so their 48px tap areas covered each other, and the file name link ran on under them (clipped only by its <p>).
    Each button becomes its own 48px box, and the link a 48px-high block that ends where its column does. */
@@ -495,6 +501,59 @@ a.pill {
   display: block;
   inline-size: 24px;
   block-size: 24px;
+}
+
+/* #303: "Çevirisi bekleyenler" (admin only), under the everyday tile. */
+.translations-pending {
+  margin-block: 0 32px;
+}
+
+.translations-pending__title {
+  margin-block: 0 8px;
+  font-size: 22px;
+  line-height: 1.3;
+}
+
+.translations-pending__hint,
+.translations-pending__empty {
+  margin-block: 0 12px;
+  font-size: 17px;
+  color: var(--kp-ink-soft);
+}
+
+.translations-pending__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.translations-pending__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-block-size: 48px;
+  padding-block: 8px;
+  border-block-end: 1px solid var(--kp-line);
+}
+
+.translations-pending__link {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 48px; /* admin tap target */
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--kp-action-deep);
+}
+
+.translations-pending__link:focus-visible {
+  outline: 3px solid var(--kp-action);
+  outline-offset: 2px;
+}
+
+.translations-pending__meta {
+  font-size: 17px;
+  color: var(--kp-ink-soft);
 }
 
 /* #158: edit forms. Short tab labels ("SEO", "Metin") get a 48px box; the live preview eye a 48px tap area. */

@@ -45,7 +45,7 @@ export function runCategoryJob(payload: Payload, runId: number, clock: DateTimeP
 
     const result = await budgetedRun(
       payload,
-      { task: 'draftCategory', source: 'wizard', docRef: `ai-runs:${runId}`, userId, budgetUsd: settings.monthlyBudgetUsd, clock },
+      { task: 'draftCategory', source: 'wizard', docRef: `ai-runs:${runId}`, userId, rateChecked: true, budgetUsd: settings.monthlyBudgetUsd, clock },
       {
         chain: resolveChain('draftCategory', { draftCategory: settings.draftCategory }, process.env),
         getModel: aiModel('draftCategory'),

@@ -1514,12 +1514,6 @@
           "notNull": true,
           "default": "now()"
         },
-        "deleted_at": {
-          "name": "deleted_at",
-          "type": "timestamp(3) with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "_status": {
           "name": "_status",
           "type": "enum_categories_status",
@@ -1595,21 +1589,6 @@
           "columns": [
             {
               "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "categories_deleted_at_idx": {
-          "name": "categories_deleted_at_idx",
-          "columns": [
-            {
-              "expression": "deleted_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -1996,12 +1975,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "version_deleted_at": {
-          "name": "version_deleted_at",
-          "type": "timestamp(3) with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "version__status": {
           "name": "version__status",
           "type": "enum__categories_v_version_status",
@@ -2125,21 +2098,6 @@
           "columns": [
             {
               "expression": "version_created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "_categories_v_version_version_deleted_at_idx": {
-          "name": "_categories_v_version_version_deleted_at_idx",
-          "columns": [
-            {
-              "expression": "version_deleted_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -2449,12 +2407,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
-        },
-        "deleted_at": {
-          "name": "deleted_at",
-          "type": "timestamp(3) with time zone",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -2478,21 +2430,6 @@
           "columns": [
             {
               "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "tags_deleted_at_idx": {
-          "name": "tags_deleted_at_idx",
-          "columns": [
-            {
-              "expression": "deleted_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -7162,6 +7099,33 @@
           "primaryKey": false,
           "notNull": false
         },
+        "state": {
+          "name": "state",
+          "type": "enum_ai_usage_state",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false,
+          "default": "'settled'"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "source": {
+          "name": "source",
+          "type": "enum_ai_usage_source",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "conversation_id": {
+          "name": "conversation_id",
+          "type": "varchar",
+          "primaryKey": false,
+          "notNull": false
+        },
         "updated_at": {
           "name": "updated_at",
           "type": "timestamp(3) with time zone",
@@ -7183,6 +7147,21 @@
           "columns": [
             {
               "expression": "task",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "ai_usage_user_idx": {
+          "name": "ai_usage_user_idx",
+          "columns": [
+            {
+              "expression": "user_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -7224,7 +7203,21 @@
           "with": {}
         }
       },
-      "foreignKeys": {},
+      "foreignKeys": {
+        "ai_usage_user_id_users_id_fk": {
+          "name": "ai_usage_user_id_users_id_fk",
+          "tableFrom": "ai_usage",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
@@ -14859,7 +14852,13 @@
           "type": "numeric",
           "primaryKey": false,
           "notNull": false,
-          "default": 10
+          "default": 25
+        },
+        "alerts_sent": {
+          "name": "alerts_sent",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
         },
         "updated_at": {
           "name": "updated_at",
@@ -15255,6 +15254,24 @@
         "failed"
       ]
     },
+    "public.enum_ai_usage_state": {
+      "name": "enum_ai_usage_state",
+      "schema": "public",
+      "values": [
+        "reserved",
+        "settled"
+      ]
+    },
+    "public.enum_ai_usage_source": {
+      "name": "enum_ai_usage_source",
+      "schema": "public",
+      "values": [
+        "button",
+        "wizard",
+        "agent",
+        "job"
+      ]
+    },
     "public.enum_redirects_to_type": {
       "name": "enum_redirects_to_type",
       "schema": "public",
@@ -15277,7 +15294,6 @@
       "values": [
         "inline",
         "purgeExpiredLeads",
-        "purgeTrash",
         "tagImage",
         "translateMedia",
         "seoRename"
@@ -15297,7 +15313,6 @@
       "values": [
         "inline",
         "purgeExpiredLeads",
-        "purgeTrash",
         "tagImage",
         "translateMedia",
         "seoRename"
@@ -15363,6 +15378,6 @@
     "tables": {},
     "columns": {}
   },
-  "id": "e79e95e3-10b0-488f-91e7-4499e8bc650a",
+  "id": "e61e286e-09ed-43c6-9a25-ee2ccc59b7a6",
   "prevId": "00000000-0000-0000-0000-000000000000"
 }

@@ -23,7 +23,8 @@ export function shellTabs(user: unknown, views: AdminViews, admin = '/admin'): S
   const assistant = viewHref(views, ['asistan'], admin)
   const items: SheetItem[] = [
     ...(photos ? [{ label: 'Fotoğraf ekle', href: photos }] : []),
-    { label: 'Yeni proje', href: `${admin}/collections/projects/create` },
+    // #301: the project wizard once registered; the Payload form until then.
+    { label: 'Yeni proje', href: viewHref(views, ['yeni-proje'], admin) ?? `${admin}/collections/projects/create` },
     // #297: the guide wizard once registered; the Payload form until then.
     { label: 'Yeni yazı', href: viewHref(views, ['yeni-yazi'], admin) ?? `${admin}/collections/guides/create` },
   ]

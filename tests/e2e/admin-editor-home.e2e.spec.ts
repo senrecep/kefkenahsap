@@ -12,6 +12,8 @@ const admin = { email: `home-ad-${run}@local.test`, password: `home-${run}`, nam
 const newLead = `Yeni Talep ${run}`
 const oldLead = `Eski Talep ${run}`
 const leadIds: number[] = []
+// The one card list (src/components/admin/kolay/home.ts order); the row-count check derives from it.
+const CARDS = ['Fotoğraf ekle', 'Onay bekleyenler', 'Yeni talepler', 'Hazırlanamayanlar', 'Yeni yazı', 'Fotoğraflardan proje', 'Kategori metni', 'Hazırlananlar', 'Çöp kutusu']
 
 async function audit(page: Page) {
   const { violations } = await new AxeBuilder({ page }).include('.editor-home').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
@@ -35,16 +37,13 @@ test.describe('editor home (#291)', () => {
   })
 
   for (const width of [360, 1440])
-    test(`editor at ${width}: greeting, six cards ≥96px, each opens its screen`, async ({ browser }) => {
+    test(`editor at ${width}: greeting, every card ≥96px, each opens its screen`, async ({ browser }) => {
       const page = await (await browser.newContext({ viewport: { width, height: 800 } })).newPage()
       await login({ page, user: editor })
 
       const home = page.locator('.editor-home')
       await expect(home.getByRole('heading', { name: 'Merhaba, Ahmet' })).toBeVisible()
-      await expect(home.locator('.editor-home__label')).toHaveText(['Fotoğraf ekle', 'Onay bekleyenler', 'Yeni talepler', 'Hazırlanamayanlar', 'Yeni yazı', 'Kategori metni', 'Hazırlananlar'])
-      // Hazırlananlar came with #296, Yeni yazı with #297, Kategori metni with #302; the project wizard and the trash wait.
-      for (const name of ['Fotoğraflardan proje', 'Çöp kutusu'])
-        await expect(home.getByRole('link', { name })).toHaveCount(0)
+      await expect(home.locator('.editor-home__label')).toHaveText(CARDS)
       // #310: the assistant box sits between the greeting and the cards.
       await expect(home.getByLabel('Ne yapmak istiyorsunuz?')).toBeVisible()
       // The editor sees no budget line below 80% (the test DB spends nothing).
@@ -53,7 +52,7 @@ test.describe('editor home (#291)', () => {
       const boxes = await home.locator('.editor-home__card').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON() as DOMRect))
       for (const b of boxes) expect(b.height).toBeGreaterThanOrEqual(96)
       // 2 per row on a phone, 4 in a row from 1024px.
-      expect(new Set(boxes.map((b) => Math.round(b.top))).size).toBe(width < 1024 ? 3 : 2)
+      expect(new Set(boxes.map((b) => Math.round(b.top))).size).toBe(Math.ceil(CARDS.length / (width < 1024 ? 2 : 4)))
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
       await audit(page)
 
@@ -77,6 +76,11 @@ test.describe('editor home (#291)', () => {
       await open(/^Yeni yazı/)
       await expect(page).toHaveURL(/\/admin\/yeni-yazi$/)
       await expect(page.getByRole('heading', { name: 'Yeni yazı', level: 1 })).toBeVisible()
+
+      await open(/^Fotoğraflardan proje/)
+      await expect(page).toHaveURL(/\/admin\/yeni-proje$/)
+      await expect(page.getByRole('heading', { name: 'Fotoğraflardan proje', level: 1 })).toBeVisible()
+
       await open(/^Kategori metni/)
       await expect(page).toHaveURL(/\/admin\/kategori-metni$/)
       await expect(page.getByRole('heading', { name: 'Kategori metni', level: 1 })).toBeVisible()
@@ -89,10 +93,14 @@ test.describe('editor home (#291)', () => {
       await expect(page).toHaveURL(/\/admin\/collections\/leads\?/)
       await expect(page.getByRole('link', { name: newLead })).toBeVisible()
       await expect(page.getByRole('link', { name: oldLead })).toHaveCount(0)
+
+      await open(/^Çöp kutusu/)
+      await expect(page).toHaveURL(/\/admin\/cop-kutusu$/)
+      await expect(page.getByRole('heading', { name: 'Çöp kutusu', level: 1 })).toBeVisible()
     })
 
   test('admin sees the same cards', async ({ page }) => {
     await login({ page, user: admin })
-    await expect(page.locator('.editor-home .editor-home__label')).toHaveText(['Fotoğraf ekle', 'Onay bekleyenler', 'Yeni talepler', 'Hazırlanamayanlar', 'Yeni yazı', 'Kategori metni', 'Hazırlananlar'])
+    await expect(page.locator('.editor-home .editor-home__label')).toHaveText(CARDS)
   })
 })

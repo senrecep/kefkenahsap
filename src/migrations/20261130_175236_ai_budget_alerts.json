@@ -457,12 +457,6 @@
           "notNull": true,
           "default": "now()"
         },
-        "deleted_at": {
-          "name": "deleted_at",
-          "type": "timestamp(3) with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "url": {
           "name": "url",
           "type": "varchar",
@@ -917,21 +911,6 @@
           "columns": [
             {
               "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "media_deleted_at_idx": {
-          "name": "media_deleted_at_idx",
-          "columns": [
-            {
-              "expression": "deleted_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -7224,219 +7203,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.agent_actions": {
-      "name": "agent_actions",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "serial",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "enum_agent_actions_status",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'pending'"
-        },
-        "tool": {
-          "name": "tool",
-          "type": "varchar",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "args": {
-          "name": "args",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "preview": {
-          "name": "preview",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "conversation_id": {
-          "name": "conversation_id",
-          "type": "varchar",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp(3) with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "args_hash": {
-          "name": "args_hash",
-          "type": "varchar",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "result": {
-          "name": "result",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "usage_id": {
-          "name": "usage_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp(3) with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp(3) with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "agent_actions_status_idx": {
-          "name": "agent_actions_status_idx",
-          "columns": [
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "agent_actions_user_idx": {
-          "name": "agent_actions_user_idx",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "agent_actions_conversation_id_idx": {
-          "name": "agent_actions_conversation_id_idx",
-          "columns": [
-            {
-              "expression": "conversation_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "agent_actions_usage_idx": {
-          "name": "agent_actions_usage_idx",
-          "columns": [
-            {
-              "expression": "usage_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "agent_actions_updated_at_idx": {
-          "name": "agent_actions_updated_at_idx",
-          "columns": [
-            {
-              "expression": "updated_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "agent_actions_created_at_idx": {
-          "name": "agent_actions_created_at_idx",
-          "columns": [
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "agent_actions_user_id_users_id_fk": {
-          "name": "agent_actions_user_id_users_id_fk",
-          "tableFrom": "agent_actions",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "agent_actions_usage_id_ai_usage_id_fk": {
-          "name": "agent_actions_usage_id_ai_usage_id_fk",
-          "tableFrom": "agent_actions",
-          "tableTo": "ai_usage",
-          "columnsFrom": [
-            "usage_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.redirects": {
       "name": "redirects",
       "schema": "",
@@ -8367,12 +8133,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "agent_actions_id": {
-          "name": "agent_actions_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
         "redirects_id": {
           "name": "redirects_id",
           "type": "integer",
@@ -8636,21 +8396,6 @@
           "method": "btree",
           "with": {}
         },
-        "payload_locked_documents_rels_agent_actions_id_idx": {
-          "name": "payload_locked_documents_rels_agent_actions_id_idx",
-          "columns": [
-            {
-              "expression": "agent_actions_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "payload_locked_documents_rels_redirects_id_idx": {
           "name": "payload_locked_documents_rels_redirects_id_idx",
           "columns": [
@@ -8856,19 +8601,6 @@
           "tableTo": "ai_usage",
           "columnsFrom": [
             "ai_usage_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "payload_locked_documents_rels_agent_actions_fk": {
-          "name": "payload_locked_documents_rels_agent_actions_fk",
-          "tableFrom": "payload_locked_documents_rels",
-          "tableTo": "agent_actions",
-          "columnsFrom": [
-            "agent_actions_id"
           ],
           "columnsTo": [
             "id"
@@ -14927,7 +14659,13 @@
           "type": "numeric",
           "primaryKey": false,
           "notNull": false,
-          "default": 10
+          "default": 25
+        },
+        "alerts_sent": {
+          "name": "alerts_sent",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
         },
         "updated_at": {
           "name": "updated_at",
@@ -15341,17 +15079,6 @@
         "job"
       ]
     },
-    "public.enum_agent_actions_status": {
-      "name": "enum_agent_actions_status",
-      "schema": "public",
-      "values": [
-        "pending",
-        "executed",
-        "rejected",
-        "failed",
-        "expired"
-      ]
-    },
     "public.enum_redirects_to_type": {
       "name": "enum_redirects_to_type",
       "schema": "public",
@@ -15458,6 +15185,6 @@
     "tables": {},
     "columns": {}
   },
-  "id": "a9244d02-66a2-496b-ba7a-097828a2ad6d",
+  "id": "e9a3f07d-d6ad-41e3-b9e0-ecacf436583e",
   "prevId": "00000000-0000-0000-0000-000000000000"
 }
