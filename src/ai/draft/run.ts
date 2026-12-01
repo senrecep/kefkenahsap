@@ -3,9 +3,10 @@ import { Err } from 'tsentials/errors'
 import { Result } from 'tsentials/result'
 
 import type { AiSetting } from '@/payload-types'
-import { aiModel, resolveChain } from '../models'
+import { modelPrices } from '../catalog'
+import { aiModel, MAX_OUTPUT_TOKENS, resolveChain } from '../models'
 import { DRAFT_PROMPT_VERSION, draftInput, draftSystem, GuideDraftSchema, StoryDraftSchema } from '../prompts/draft'
-import { failureUsage, runStructured } from '../run'
+import { budgetedRun, usageUser } from '../reserve'
 import { allowedPhotoIds, DRAFT_BODY, DRAFT_TASKS, draftData, draftUpdateArgs, siteFacts, type DraftCollection } from './draft'
 
 const MAX_PHOTOS = 12
@@ -45,21 +46,19 @@ export async function draftDocument(a: {
   const site = await payload.findGlobal({ slug: 'siteSettings', locale: 'tr', depth: 0 })
 
   const task = DRAFT_TASKS[collection]
-  const run = await runStructured({
+  const docRef = `${collection}:${id}`
+  const run = await budgetedRun(payload, { task, source: 'button', docRef, userId: usageUser(req), budgetUsd: a.settings.monthlyBudgetUsd }, {
     chain: resolveChain(task, { [task]: a.settings[task] }, process.env),
     getModel: aiModel(task),
+    maxOutputTokens: MAX_OUTPUT_TOKENS[task],
+    prices: await modelPrices(),
     schema: collection === 'guides' ? GuideDraftSchema : StoryDraftSchema,
     system: draftSystem(collection, siteFacts(site)),
     prompt: draftInput(doc.title, a.notes, photos),
     temperature: 0.4,
   })
-  const docRef = `${collection}:${id}`
-  if (!run.ok) {
-    await payload.create({ collection: 'ai-usage', data: { task, ok: false, docRef, costUsd: failureUsage(run.errors).costUsd, error: run.errors[0]!.description } })
-    return run
-  }
-  const { output, model, costUsd, inputTokens, outputTokens } = run.value
-  await payload.create({ collection: 'ai-usage', data: { task, ok: true, model, costUsd, inputTokens, outputTokens, docRef } })
+  if (!run.ok) return run
+  const { output, model } = run.value
 
   const data = draftData(collection, output, { excerpt: 'excerpt' in doc ? doc.excerpt : null })
   await payload.update({ ...draftUpdateArgs({ collection, id, data }), req })

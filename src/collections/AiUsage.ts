@@ -24,5 +24,29 @@ export const AiUsage: CollectionConfig = {
     { name: 'outputTokens', type: 'number', label: 'Gelen token' },
     { name: 'docRef', type: 'text', label: 'Kayıt', admin: { description: 'koleksiyon:id' } },
     { name: 'error', type: 'textarea', label: 'Hata' },
+    // #268: a row is written `reserved` at its worst-case cost before the model call (reserveBudget), then `settled` at the real cost.
+    {
+      name: 'state',
+      type: 'select',
+      defaultValue: 'settled',
+      label: 'Durum',
+      options: [
+        { label: 'Ayrıldı', value: 'reserved' },
+        { label: 'Kesinleşti', value: 'settled' },
+      ],
+    },
+    { name: 'user', type: 'relationship', relationTo: 'users', label: 'Kullanıcı' },
+    {
+      name: 'source',
+      type: 'select',
+      label: 'Kaynak',
+      options: [
+        { label: 'Buton', value: 'button' },
+        { label: 'Sihirbaz', value: 'wizard' },
+        { label: 'Asistan', value: 'agent' },
+        { label: 'Arka plan işi', value: 'job' },
+      ],
+    },
+    { name: 'conversationId', type: 'text', label: 'Sohbet' },
   ],
 }

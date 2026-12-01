@@ -795,6 +795,10 @@ export interface AiUsage {
    */
   docRef?: string | null;
   error?: string | null;
+  state?: ('reserved' | 'settled') | null;
+  user?: (number | null) | User;
+  source?: ('button' | 'wizard' | 'agent' | 'job') | null;
+  conversationId?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -1509,6 +1513,10 @@ export interface AiUsageSelect<T extends boolean = true> {
   outputTokens?: T;
   docRef?: T;
   error?: T;
+  state?: T;
+  user?: T;
+  source?: T;
+  conversationId?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -1884,6 +1892,15 @@ export interface AiSetting {
   id: number;
   enabled?: boolean | null;
   monthlyBudgetUsd?: number | null;
+  alertsSent?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   tagImage?: string[] | null;
   translate?: string[] | null;
   draftGuide?: string[] | null;
@@ -2132,6 +2149,7 @@ export interface NavigationSelect<T extends boolean = true> {
 export interface AiSettingsSelect<T extends boolean = true> {
   enabled?: T;
   monthlyBudgetUsd?: T;
+  alertsSent?: T;
   tagImage?: T;
   translate?: T;
   draftGuide?: T;
