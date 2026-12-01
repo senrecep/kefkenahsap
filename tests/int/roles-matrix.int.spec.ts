@@ -60,27 +60,33 @@ describe('editor: content work (decision 86, target and today)', () => {
 })
 
 describe('editor: admin-only rows that are still open today', () => {
-  it('today: publishes another language (target admin only; #265 and the open question in #264)', async () => {
-    const g = await newGuide()
-    await payload.update({ collection: 'guides', id: g.id, locale: other, publishSpecificLocale: other, data: { title: `${other} ${stamp}`, _status: 'published' }, ...asEditor })
-    const pub = await payload.findByID({ collection: 'guides', id: g.id, locale: other, fallbackLocale: false, draft: false, depth: 0 })
-    expect(pub.title).toBe(`${other} ${stamp}`)
-  })
-
-  it('today: deletes a guide permanently (target admin only; trash with #281, #282; photos: #277, media-trash.int)', async () => {
-    const g = await newGuide()
-    await payload.delete({ collection: 'guides', id: g.id, ...asEditor })
-    const left = await payload.find({ collection: 'guides', where: { id: { equals: g.id } }, depth: 0 })
-    expect(left.totalDocs).toBe(0)
-  })
-
-  it('today: only photos have a trash (#277); the rest come with #281, #282', () => {
+  it('every content collection has a trash (#277, #281, #282)', () => {
     const content: CollectionSlug[] = ['media', 'projects', 'guides', 'pages', 'regions', 'references', 'categories', 'tags']
-    expect(content.filter((slug) => payload.collections[slug].config.trash)).toEqual(['media'])
+    expect(content.filter((slug) => !payload.collections[slug].config.trash)).toEqual([])
+  })
+})
+
+describe('editor: cannot delete for good (decision 86, #282)', () => {
+  it('a guide: Payload delete is refused, the guide stays', async () => {
+    const g = await newGuide()
+    await expect(payload.delete({ collection: 'guides', id: g.id, ...asEditor })).rejects.toMatchObject(forbidden)
+    expect((await payload.find({ collection: 'guides', draft: true, where: { id: { equals: g.id } }, depth: 0 })).totalDocs).toBe(1)
   })
 })
 
 describe('admin only (target and today)', () => {
+  it('publishing another language: the editor is refused (#265), the admin publishes it', async () => {
+    const g = await newGuide()
+    const publishOther = (as: typeof asEditor | typeof asAdmin) =>
+      payload.update({ collection: 'guides', id: g.id, locale: other, publishSpecificLocale: other, data: { title: `${other} ${stamp}`, _status: 'published' }, ...as })
+    const live = () => payload.findByID({ collection: 'guides', id: g.id, locale: other, fallbackLocale: false, draft: false, depth: 0 })
+
+    await expect(publishOther(asEditor)).rejects.toMatchObject(forbidden)
+    expect((await live()).title ?? null).toBeNull()
+    await publishOther(asAdmin)
+    expect((await live()).title).toBe(`${other} ${stamp}`)
+  })
+
   it('AI settings and AI usage: editor is refused, admin reads', async () => {
     await expect(payload.findGlobal({ slug: 'aiSettings', ...asEditor })).rejects.toMatchObject(forbidden)
     await expect(payload.updateGlobal({ slug: 'aiSettings', data: {}, ...asEditor })).rejects.toMatchObject(forbidden)

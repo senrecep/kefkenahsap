@@ -1,9 +1,13 @@
 import type { CollectionConfig } from 'payload'
 
-import { isStaff, notForEditor, notForEditorUnlessInvalid, publishedOrStaff } from '@/access'
-import { slugFrom, validSlug } from '@/hooks/slug'
+import { isAdmin, isStaff, notForEditor, notForEditorUnlessInvalid, publishedOrStaff, staffUpdatesUntrashed } from '@/access'
+import { categoryTrashEndpoints } from '@/endpoints/trash'
+import { editorPublishesDefaultLocaleOnly } from '@/access/publish'
+import { notifyOnPublish, rememberLiveLocales } from '@/hooks/publishNotify'
+import { slugFrom, trashedSlugGuard, validSlug } from '@/hooks/slug'
 import { RESERVED_CATEGORY_SLUGS } from '@/lib/slug'
 import { revalidateAfterChange, revalidateAfterDelete } from '@/hooks/revalidate'
+import { adminRestoresOnly, serverTrashTime } from '@/hooks/trash'
 import { aiTranslateField, localeStatusField } from './aiFields'
 import { seoField } from './seoField'
 
@@ -13,20 +17,32 @@ const categorySlug = (v: unknown, { previousValue }: { previousValue?: unknown }
 
 export const Categories: CollectionConfig = {
   slug: 'categories',
+  // #281: delete = to the trash for 7 days (decision 69); the purgeTrash job (#280) deletes for good.
+  trash: true,
   labels: { singular: 'Kategori', plural: 'Kategoriler' },
   admin: {
     useAsTitle: 'name',
     defaultColumns: ['name', '_status', 'updatedAt'],
     listSearchableFields: ['name', 'slug'],
     hideAPIURL: true,
+    // #265: the editor gets a Turkish-only publish button (no "Tüm dilleri yayınla"); the admin keeps Payload's.
+    components: { edit: { PublishButton: '/components/admin/PublishAllButton#LocalePublishButton' }, beforeList: ['/components/admin/EditorTrashRedirect#EditorTrashRedirect'] },
     group: 'İçerik',
     livePreview: {
       url: ({ data, locale }) =>
         `${process.env.NEXT_PUBLIC_SITE_URL}/${locale?.code ?? 'tr'}/${data?.slug ?? ''}?preview=1`,
     },
   },
-  hooks: { afterChange: [revalidateAfterChange('categories', 'media')], afterDelete: [revalidateAfterDelete('categories', 'media')] },
-  access: { read: publishedOrStaff, create: isStaff, update: isStaff, delete: isStaff },
+  endpoints: categoryTrashEndpoints,
+  hooks: {
+    beforeOperation: [editorPublishesDefaultLocaleOnly],
+    beforeChange: [adminRestoresOnly, serverTrashTime, trashedSlugGuard, rememberLiveLocales],
+    afterChange: [revalidateAfterChange('categories', 'media'), notifyOnPublish],
+    afterDelete: [revalidateAfterDelete('categories', 'media')],
+  },
+  // Drafts: Payload's trash PATCH re-saves the latest (EN AI) draft into the main row, so its Delete/Restore stay with the
+  // admin (decision 93); staff trash through POST /api/categories/:id/trash, which writes only deleted_at (decision 92).
+  access: { read: publishedOrStaff, create: isStaff, update: staffUpdatesUntrashed, delete: isAdmin },
   orderable: true,
   versions: { drafts: true },
   fields: [

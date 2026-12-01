@@ -2,7 +2,7 @@ import { revalidateTag } from 'next/cache.js' // explicit path: Playwright impor
 import type { CollectionAfterChangeHook, CollectionAfterDeleteHook, GlobalAfterChangeHook } from 'payload'
 
 /** Invalidate cached public data when content changes (no-op outside a Next.js runtime, e.g. seed scripts). */
-const bust = (tags: string[]) => {
+export const bust = (tags: string[]) => {
   for (const t of tags) {
     try {
       // #192 read-your-writes: { expire: 0 } makes the next request render fresh instead of serving the old page once
