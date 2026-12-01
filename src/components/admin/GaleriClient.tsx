@@ -7,8 +7,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import type { Media } from '@/payload-types'
 import { BULK_MAX, checkApprovable, type BulkAction } from '@/lib/media/bulk'
-import { aiReview, aiStalled, fitWithin, mediaBadge, mediaWhere, PAGE_SIZE, type PhotoFilter, reorder, trashLabel, whereParams } from '@/lib/media/galeri'
+import { aiReview, aiStalled, fitWithin, mediaBadge, mediaWhere, PAGE_SIZE, type PhotoFilter, reorder, stillQueued, trashLabel, whereParams } from '@/lib/media/galeri'
+import { createPool, dropNames, LEFTOVER_KEY, parseLeftover, runProgress, serial, UPLOAD_CONCURRENCY } from '@/lib/media/uploadPool'
 import type { TagRef } from '@/lib/media/taxonomy'
+import { api } from './api'
 import { mediaDownloadHref } from './MediaDownload'
 import { PhotoEditDrawer, type PhotoEdit } from './PhotoEditDrawer'
 import { DeleteDialog, PurgeDialog, type TrashPhoto } from './PhotoTrashDialogs'
@@ -19,17 +21,20 @@ type Item = Pick<
   Media,
   'id' | 'status' | 'title' | 'alt' | 'aiSuggestion' | 'aiFailure' | 'updatedAt' | 'i18nSync' | 'tags' | 'url' | 'filename' | 'sizes' | '_media_media_order' | 'category' | 'deletedAt' | 'caption' | 'project'
 >
-type QueueEntry = { key: string; name: string; state: 'waiting' | 'working' | 'done' | 'error'; message?: string }
+type QueueEntry = { key: string; name: string; run: number; state: 'waiting' | 'working' | 'done' | 'error'; message?: string }
+type Upload = { file: File; key: string; target: { category: number; project?: number; skipWatermark?: boolean } }
 type View = { filter: PhotoFilter; category?: number; q: string }
 type Page = { docs: Item[]; hasNextPage: boolean }
 type BulkReport = { done: number[]; skipped: { id: number; code: string; reason: string }[]; failed: { id: number; message: string }[] }
 type ReadyList = { ready: Item[]; skipped: { item: Item; reason: string }[] }
 
 const MAX_EDGE = 2560
+// #287: while a card says "Yapay zekâ hazırlıyor", its state is re-read this often (only while the tab is visible).
+const POLL_MS = 5_000
+const READY_FLASH_MS = 4_000
 const percent = new Intl.NumberFormat('tr', { style: 'percent' })
 const STORE_KEY = 'galeri.secim'
 const APPROVE_ALL_MODAL = 'galeri-approve-all'
-const NETWORK_ERROR = 'Bağlantı kurulamadı. İnternetinizi kontrol edip tekrar deneyin.'
 // #284: pill, label, empty-state text. Labels follow the Kolay Panel state table (surface brief).
 const FILTERS: [PhotoFilter, string, string][] = [
   ['all', 'Tümü', 'Henüz fotoğraf yok.'],
@@ -41,20 +46,6 @@ const FILTERS: [PhotoFilter, string, string][] = [
 ]
 // #286: "Geri al" stays well past the 10 s an older user needs to find it, and until closed (Payload's default is 4 s).
 const UNDO_MS = 30_000
-
-/** fetch + Payload error unwrapping; throws an Error with a Turkish, user-facing message. */
-async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  let res: Response
-  try {
-    res = await fetch(path, { credentials: 'include', ...init })
-  } catch {
-    throw new Error(NETWORK_ERROR)
-  }
-  const body = await res.json().catch(() => ({}))
-  // Payload errors, then our endpoints' `{ message }` (replace-hero's 409 on a pending homepage draft).
-  if (!res.ok) throw new Error(body?.errors?.[0]?.message || body?.error || body?.message || 'İşlem tamamlanamadı. Tekrar deneyin.')
-  return body as T
-}
 
 // #286: Payload leaves trashed photos out of every read unless trash=true (Çöp kutusu).
 const trashParam = (filter: PhotoFilter) => (filter === 'trash' ? 'trash=true' : '')
@@ -101,6 +92,30 @@ async function prepare(file: File): Promise<File> {
   return new File([blob], `${file.name.replace(/\.[^.]+$/, '') || 'foto'}.${ext}`, { type: blob.type })
 }
 
+const nameOf = (m: Item) => m.title || m.filename || `Görsel ${m.id}`
+
+function readLeftover(): string[] {
+  try {
+    return parseLeftover(localStorage.getItem(LEFTOVER_KEY))
+  } catch {
+    return []
+  }
+}
+
+/**
+ * #288: localStorage holds the names of files whose upload has not finished. Written at each step, not from an effect:
+ * an upload that finishes after the editor left the screen must still take its name off the list.
+ */
+function updateLeftover(update: (names: string[]) => string[]) {
+  try {
+    const names = update(readLeftover())
+    if (names.length) localStorage.setItem(LEFTOVER_KEY, JSON.stringify(names))
+    else localStorage.removeItem(LEFTOVER_KEY)
+  } catch {
+    // Private mode / blocked storage: the list is a convenience only.
+  }
+}
+
 function readStored(): { category?: number; project?: number } {
   try {
     return JSON.parse(localStorage.getItem(STORE_KEY) ?? '{}')
@@ -124,7 +139,7 @@ export function GaleriClient({
   projects: Option[]
   tags: TagRef[]
 }) {
-  // #216: re-read every minute so a card whose job vanished flips to the failed state without a reload.
+  // #216: the clock moves on every minute, so a card whose job is stuck past 15 minutes flips to the failed state.
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 60_000)
@@ -137,6 +152,10 @@ export function GaleriClient({
   const [query, setQuery] = useState('')
   const [reloads, setReloads] = useState(0)
   const [items, setItems] = useState<Item[]>([])
+  // #287: per photo, whether a tagImage job is still queued (from /api/media/ai-status); unknown until the first poll.
+  const [jobs, setJobs] = useState<Record<number, boolean>>({})
+  const [ready, setReady] = useState<number[]>([])
+  const [announcement, setAnnouncement] = useState('')
   const [hasMore, setHasMore] = useState(false)
   const [counts, setCounts] = useState<Record<PhotoFilter, number> | null>(null)
   const [loading, setLoading] = useState(false)
@@ -181,12 +200,21 @@ export function GaleriClient({
   const depth = useRef(PAGE_SIZE)
   const dragFrom = useRef<number | null>(null)
   const thumbs = useRef(new Map<number, HTMLButtonElement>())
-  // Files picked while a run is in progress join the same strictly sequential run.
-  const pending = useRef<{ file: File; key: string; target: { category: number; project?: number } }[]>([])
-  const uploading = useRef(false)
+  // #288: up to UPLOAD_CONCURRENCY uploads at once; files picked mid-run join the same run. A file stays here until it
+  // is uploaded or the list is closed, so "Tekrar dene" can send it again.
+  const uploads = useRef(new Map<string, Upload>())
+  const pool = useRef<{ push: (...u: Upload[]) => void } | null>(null)
+  // Decoding a phone photo takes full-resolution memory: the downscale runs one at a time, only the sending is parallel.
+  const prepareOne = useRef(serial())
+  const active = useRef(0)
+  /** Run number of the current count (see runProgress). */
+  const run = useRef(0)
+  // Names of files the last screen did not upload (a closed tab cannot keep the files themselves).
+  const [leftover, setLeftover] = useState<string[]>([])
 
   // Restore the last choice after hydration (localStorage is client-only).
   useEffect(() => {
+    setLeftover(readLeftover())
     const stored = readStored()
     if (categories.some((c) => c.id === stored.category)) setCategory(stored.category)
     if (projects.some((p) => p.id === stored.project)) setProject(stored.project)
@@ -213,6 +241,7 @@ export function GaleriClient({
       .then(([page, totals]) => {
         if (!live) return
         setItems(page.docs)
+        setJobs(stillQueued)
         setHasMore(page.hasNextPage)
         setCounts(totals)
       })
@@ -259,6 +288,50 @@ export function GaleriClient({
       })
   }, [])
 
+  // #287: the cards still waiting for the AI; polling runs only while there is one. A job writes TR first and the
+  // suggestion last, without a transaction: a card with text whose job is still queued keeps polling until it is done.
+  // A trashed photo shows "Çöp kutusunda", never an AI state, so the trash view does not poll.
+  const busyIds = items
+    .filter((m) => {
+      if (view.filter === 'trash') return false
+      const tone = mediaBadge(m, now, aiEnabled, jobs[m.id]).tone
+      return tone === 'busy' || (tone === 'wait' && jobs[m.id] === true)
+    })
+    .map((m) => m.id)
+    .join(',')
+  useEffect(() => {
+    if (!busyIds) return
+    let live = true
+    const poll = async () => {
+      if (document.visibilityState !== 'visible') return
+      try {
+        const { docs } = await api<{ docs: (Item & { jobQueued: boolean })[] }>(`/api/media/ai-status?ids=${busyIds}`)
+        if (!live) return
+        setJobs((j) => ({ ...j, ...Object.fromEntries(docs.map((d) => [d.id, d.jobQueued])) }))
+        // Only a changed photo is replaced: a new i18nSync object would restart its card's translation polling.
+        setItems((list) => list.map((m) => docs.find((d) => d.id === m.id && d.updatedAt !== m.updatedAt) ?? m))
+        const done = docs.filter((d) => !d.jobQueued && mediaBadge(d, Date.now(), aiEnabled, false).tone === 'wait')
+        if (!done.length) return
+        const ids = done.map((d) => d.id)
+        setReady((r) => [...r, ...ids])
+        // Not cleared on cleanup: busyIds shrinking as this card finishes re-runs the effect, and the flash must still end.
+        setTimeout(() => setReady((r) => r.filter((id) => !ids.includes(id))), READY_FLASH_MS)
+        setAnnouncement(`${done.map(nameOf).join(', ')}: yapay zekâ önerisi hazır, onayınızı bekliyor.`)
+      } catch {
+        // Offline for a moment: the next tick tries again.
+      }
+    }
+    // Right away too: a new upload's job is committed by now, and this request kicks the job runner (see the endpoint).
+    void poll()
+    const timer = setInterval(poll, POLL_MS)
+    document.addEventListener('visibilitychange', poll)
+    return () => {
+      live = false
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', poll)
+    }
+  }, [busyIds, aiEnabled])
+
   /** "Daha fazla göster": the next page, minus what is already on screen (see mediaWhere `exclude`). */
   async function showMore() {
     const v = view
@@ -279,37 +352,62 @@ export function GaleriClient({
   const setEntry = (key: string, patch: Partial<QueueEntry>) =>
     setQueue((q) => q.map((e) => (e.key === key ? { ...e, ...patch } : e)))
 
-  async function upload(files: FileList | null) {
+  async function send({ file, key, target }: Upload) {
+    try {
+      const form = new FormData()
+      form.append('file', await prepareOne.current(() => prepare(file)))
+      setEntry(key, { state: 'working' })
+      form.append('_payload', JSON.stringify(target))
+      const { doc } = await api<{ doc: Item }>('/api/media?depth=0&locale=tr', { method: 'POST', body: form })
+      uploads.current.delete(key)
+      setEntry(key, { state: 'done' })
+      updateLeftover((names) => dropNames(names, [file.name]))
+      setLeftover((names) => dropNames(names, [file.name]))
+      // A new photo is pending in its category: show it if the grid's view takes it.
+      const v = viewRef.current
+      if ((v.filter === 'all' || v.filter === 'pending') && !v.q.trim() && (!v.category || v.category === target.category))
+        setItems((list) => (v.category ? [...list, doc] : [doc, ...list]))
+      refreshCounts()
+    } catch (e) {
+      setEntry(key, { state: 'error', message: (e as Error).message })
+    } finally {
+      active.current--
+    }
+  }
+
+  function enqueue(list: Upload[]) {
+    active.current += list.length
+    ;(pool.current ??= createPool(UPLOAD_CONCURRENCY, send)).push(...list)
+  }
+
+  function upload(files: FileList | null) {
     if (!files?.length || !category) return
     const target = { category, project, ...(skipWatermark && { skipWatermark }) }
     const entries = Array.from(files).map((file, i) => ({ file, key: `${Date.now()}-${i}`, target }))
-    setQueue((q) => [
-      ...(uploading.current ? q : q.filter((e) => e.state !== 'done')),
-      ...entries.map(({ key, file }) => ({ key, name: file.name, state: 'waiting' as const })),
-    ])
-    pending.current.push(...entries)
-    if (uploading.current) return
-    uploading.current = true
-    // One at a time keeps phones responsive and memory bounded.
-    for (let next = pending.current.shift(); next; next = pending.current.shift()) {
-      const { file, key, target } = next
-      setEntry(key, { state: 'working' })
-      try {
-        const form = new FormData()
-        form.append('file', await prepare(file))
-        form.append('_payload', JSON.stringify(target))
-        const { doc } = await api<{ doc: Item }>('/api/media?depth=0&locale=tr', { method: 'POST', body: form })
-        setEntry(key, { state: 'done' })
-        // A new photo is pending in its category: show it if the grid's view takes it.
-        const v = viewRef.current
-        if ((v.filter === 'all' || v.filter === 'pending') && !v.q.trim() && (!v.category || v.category === target.category))
-          setItems((list) => (v.category ? [...list, doc] : [doc, ...list]))
-        refreshCounts()
-      } catch (e) {
-        setEntry(key, { state: 'error', message: (e as Error).message })
-      }
-    }
-    uploading.current = false
+    // A new pick after the last run finished starts a new count; a pick during a run adds to it.
+    const fresh = active.current === 0
+    if (fresh) run.current++
+    const r = run.current
+    setQueue((q) => [...(fresh ? q.filter((e) => e.state !== 'done') : q), ...entries.map(({ key, file }) => ({ key, name: file.name, run: r, state: 'waiting' as const }))])
+    for (const u of entries) uploads.current.set(u.key, u)
+    updateLeftover((names) => [...names, ...entries.map((u) => u.file.name)])
+    enqueue(entries)
+  }
+
+  function retry(key: string) {
+    const u = uploads.current.get(key)
+    if (!u) return
+    if (active.current === 0) run.current++
+    setEntry(key, { state: 'waiting', message: undefined, run: run.current })
+    enqueue([u])
+  }
+
+  function closeQueue() {
+    // Only failed files are left here (the list closes when nothing runs): the editor has seen them fail.
+    const failed = [...uploads.current.values()].map((u) => u.file.name)
+    updateLeftover((names) => dropNames(names, failed))
+    uploads.current.clear()
+    setQueue([])
   }
 
   function closeEditor(id: number) {
@@ -346,6 +444,7 @@ export function GaleriClient({
     setCardError((errs) => ({ ...errs, [id]: '' }))
     try {
       await api('/api/ai/tag-media', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) })
+      setJobs((j) => ({ ...j, [id]: true }))
       await refresh(id)
     } catch (e) {
       setCardError((errs) => ({ ...errs, [id]: (e as Error).message }))
@@ -538,7 +637,8 @@ export function GaleriClient({
   }
 
   const activeQueue = queue.filter((e) => e.state !== 'done')
-  const doneCount = queue.filter((e) => e.state === 'done').length
+  const { done: doneCount, total } = runProgress(queue)
+  const running = activeQueue.some((e) => e.state !== 'error')
   const dragProps = (m: Item, i: number) => ({
     draggable: !moving,
     onDragStart: (e: React.DragEvent) => {
@@ -554,7 +654,6 @@ export function GaleriClient({
       dragFrom.current = null
     },
   })
-  const nameOf = (m: Item) => m.title || m.filename || `Görsel ${m.id}`
   // #289: the photo whose edit panel is open; it closes if the photo leaves the grid (a filter change, the trash).
   const editingItem = editing === null ? undefined : items.find((m) => m.id === editing)
   const trashPhoto = (m: Item): TrashPhoto => ({ id: m.id, name: nameOf(m), thumb: m.sizes?.w320?.url || m.url || '' })
@@ -611,7 +710,7 @@ export function GaleriClient({
               accept="image/*"
               multiple
               onChange={(e) => {
-                void upload(e.target.files)
+                upload(e.target.files)
                 e.target.value = ''
               }}
             />
@@ -626,13 +725,37 @@ export function GaleriClient({
 
       {/* Always mounted so screen readers announce updates. */}
       <section className="galeri__queue" aria-live="polite" aria-label="Yükleme durumu">
+        {leftover.length > 0 && (
+          <div className="galeri__leftover">
+            <p>
+              Sayfa kapandığında şu fotoğrafların yüklenmesi bitmemişti: <span className="galeri__queue-name">{leftover.join(', ')}</span>. Listede görmüyorsanız yeniden seçin.
+            </p>
+            <button
+              type="button"
+              className="galeri__btn"
+              onClick={() => {
+                updateLeftover((names) => dropNames(names, leftover))
+                setLeftover([])
+              }}
+            >
+              Listeyi kapat
+            </button>
+          </div>
+        )}
         {queue.length > 0 && (
           <>
-            {doneCount > 0 && (
-              <p className="galeri__queue-ok">
-                {doneCount} fotoğraf yüklendi. <span>Sitede görünmesi için “Onay bekleyen” listesinden onaylayın.</span>
+            {running ? (
+              <p className="galeri__queue-status">
+                Yükleniyor… {doneCount}/{total}
               </p>
+            ) : (
+              doneCount > 0 && (
+                <p className="galeri__queue-ok">
+                  {doneCount} fotoğraf yüklendi. <span>Sitede görünmesi için “Onay bekleyen” listesinden onaylayın.</span>
+                </p>
+              )
             )}
+            <progress className="galeri__progress" value={doneCount} max={total} aria-label={`${total} fotoğraftan ${doneCount} tanesi yüklendi`} />
             <ul>
               {activeQueue.map((e) => (
                 <li key={e.key} data-state={e.state}>
@@ -642,10 +765,15 @@ export function GaleriClient({
                     {e.state === 'working' && 'Yükleniyor…'}
                     {e.state === 'error' && `Yüklenemedi: ${e.message}`}
                   </span>
+                  {e.state === 'error' && (
+                    <button type="button" className="galeri__btn" aria-label={`Tekrar dene: ${e.name}`} onClick={() => retry(e.key)}>
+                      Tekrar dene
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>
-            {activeQueue.length === 0 && (
+            {!running && (
               <div className="galeri__actions">
                 {doneCount > 0 && (
                   <button
@@ -654,13 +782,13 @@ export function GaleriClient({
                     onClick={() => {
                       setView((v) => ({ ...v, filter: 'pending' }))
                       setSortCat(null)
-                      setQueue([])
+                      closeQueue()
                     }}
                   >
                     Onay bekleyenleri göster
                   </button>
                 )}
-                <button type="button" className="galeri__btn" onClick={() => setQueue([])}>
+                <button type="button" className="galeri__btn" onClick={closeQueue}>
                   Tamam
                 </button>
               </div>
@@ -668,6 +796,11 @@ export function GaleriClient({
           </>
         )}
       </section>
+
+      {/* #287: one region for every card that turns ready, so a screen reader hears it once. */}
+      <p className="galeri__sr" role="status" aria-live="polite">
+        {announcement}
+      </p>
 
       {loadError && <p className="galeri__error">{loadError}</p>}
 
@@ -685,7 +818,7 @@ export function GaleriClient({
           <ol className="galeri__sortlist">
             {sortItems.map((m, i) => {
               const label = nameOf(m)
-              const badge = mediaBadge(m, now, aiEnabled)
+              const badge = mediaBadge(m, now, aiEnabled, jobs[m.id])
               const src = m.sizes?.w320?.url || m.url || ''
               const last = sortItems.length - 1
               return (
@@ -897,12 +1030,12 @@ export function GaleriClient({
           )}
           <ol className="galeri__grid">
             {items.map((m) => {
-              const badge = inTrash ? { tone: 'muted' as const, label: 'Çöp kutusunda' } : mediaBadge(m, now, aiEnabled)
+              const badge = inTrash ? { tone: 'muted' as const, label: 'Çöp kutusunda' } : mediaBadge(m, now, aiEnabled, jobs[m.id])
               const src = m.sizes?.w640?.url || m.url || ''
               const label = nameOf(m)
               const cat = typeof m.category === 'number' ? m.category : m.category?.id
               return (
-                <li key={m.id} className="galeri__card" data-id={m.id} data-selected={(selecting && selected.includes(m.id)) || undefined}>
+                <li key={m.id} className="galeri__card" data-id={m.id} data-selected={(selecting && selected.includes(m.id)) || undefined} data-ready={ready.includes(m.id) || undefined}>
                   <button
                     type="button"
                     className="galeri__thumb"
@@ -972,7 +1105,7 @@ export function GaleriClient({
 
                       {/* #284/#286 (decision 91): primary Onayla, secondary Sil (red outline, after it), the rest under "Daha fazla". */}
                       <div className="galeri__actions">
-                        {aiStalled(m, now, aiEnabled) && (
+                        {aiStalled(m, now, aiEnabled, jobs[m.id]) && (
                           <button type="button" className="galeri__btn" disabled={busy === m.id} onClick={() => void retryAi(m.id)}>
                             {busy === m.id ? 'Sıraya alınıyor…' : 'Tekrar dene'}
                           </button>

@@ -7,7 +7,7 @@ export type ShellTab = { key: TabKey; label: string; href: string | null; items:
 export type AdminViews = Record<string, { path?: string } | undefined>
 
 /** The route of the first registered view among `keys`, under the admin route. */
-const viewHref = (views: AdminViews, keys: string[], admin: string) => {
+export const viewHref = (views: AdminViews, keys: string[], admin: string) => {
   const path = keys.map((k) => views[k]?.path).find(Boolean)
   return path ? `${admin}${path}` : undefined
 }
@@ -24,7 +24,8 @@ export function shellTabs(user: unknown, views: AdminViews, admin = '/admin'): S
   const items: SheetItem[] = [
     ...(photos ? [{ label: 'Fotoğraf ekle', href: photos }] : []),
     { label: 'Yeni proje', href: `${admin}/collections/projects/create` },
-    { label: 'Yeni yazı', href: `${admin}/collections/guides/create` },
+    // #297: the guide wizard once registered; the Payload form until then.
+    { label: 'Yeni yazı', href: viewHref(views, ['yeni-yazi'], admin) ?? `${admin}/collections/guides/create` },
   ]
   const tabs: (ShellTab | false)[] = [
     { key: 'home', label: 'Ana sayfa', href: admin, items: [] },

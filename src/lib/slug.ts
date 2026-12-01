@@ -1,4 +1,5 @@
-import { Result } from 'tsentials/result'
+import type { CollectionSlug, PayloadRequest } from 'payload'
+import { Result, ResultAsync } from 'tsentials/result'
 import { Err } from 'tsentials/errors'
 
 import { routing } from '@/i18n/routing'
@@ -59,4 +60,39 @@ export function slugify(input: string, maxLength = 80, locale?: string): Result<
   // A single word longer than maxLength is truncated rather than dropped.
   if (!out && words[0]) out = words[0].slice(0, maxLength)
   return Result.successIf(out.length > 0, out, Err.validation('Slug.Empty', 'Text produced an empty slug'))
+}
+
+/** #283: `base`, or the first of `base-2`, `base-3`… that is not in `taken`, cut to `maxLength`. */
+export function nextFreeSlug(base: string, taken: Iterable<string>, maxLength = 80): string {
+  const used = new Set(taken)
+  if (!used.has(base)) return base
+  for (let n = 2; ; n++) {
+    const suffix = `-${n}`
+    const candidate = `${base.slice(0, maxLength - suffix.length).replace(/-+$/, '')}${suffix}`
+    if (!used.has(candidate)) return candidate
+  }
+}
+
+/**
+ * #283: the slug a new doc can take in `locale`. Counts docs in the trash too (`trash: true`): the unique index keeps a
+ * trashed doc's slug for its 7 days. The wizard and the agent suggest the result (`-2`) instead of failing on save.
+ */
+export function availableSlug(a: { req: PayloadRequest; collection: CollectionSlug; locale: string; base: string }): ResultAsync<string> {
+  return ResultAsync.try(
+    async () => {
+      const { docs } = await a.req.payload.find({
+        collection: a.collection,
+        locale: a.locale as never,
+        fallbackLocale: false,
+        trash: true,
+        pagination: false,
+        depth: 0,
+        select: { slug: true } as never,
+        where: { slug: { like: a.base } },
+        req: { ...a.req }, // the Local API writes locale/fallbackLocale onto req
+      })
+      return nextFreeSlug(a.base, docs.map((d) => (d as { slug?: string | null }).slug ?? ''))
+    },
+    (e) => Err.unexpected('Slug.LookupFailed', String((e as Error)?.message ?? e)),
+  )
 }

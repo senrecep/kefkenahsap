@@ -1,30 +1,10 @@
-import type { CollectionAfterChangeHook, CollectionBeforeChangeHook, PayloadRequest } from 'payload'
+import type { CollectionAfterChangeHook, CollectionBeforeChangeHook } from 'payload'
 
-import { routing } from '@/i18n/routing'
-import { cmsPagePath } from '@/lib/i18n/cms-pages'
-import { localizedPathname } from '@/lib/i18n/pathname'
-import { liveLocales, newlyLive, notifyPublished } from '@/lib/publish/notify'
+import { liveLocales, newlyLive } from '@/lib/publish/notify'
+import { notifyLocales, readMain } from '@/lib/publish/notifyLocales'
 import type { PublishCollection } from '@/lib/publish/publishDoc'
 
-// Not @/i18n/navigation: payload.config also loads under plain Node ESM, where next-intl/server and next/link fail.
-const route = (pathname: '/rehber/[slug]' | '/projeler/[slug]' | '/bolgeler/[slug]') => (locale: string, slug: string) =>
-  localizedPathname(routing, { locale, href: { pathname, params: { slug } } })
-const PAGE_PATH: Record<PublishCollection, (locale: string, slug: string) => string> = {
-  guides: route('/rehber/[slug]'),
-  projects: route('/projeler/[slug]'),
-  regions: route('/bolgeler/[slug]'),
-  categories: (locale, category) => localizedPathname(routing, { locale, href: { pathname: '/[category]', params: { category } } }),
-  pages: cmsPagePath,
-}
-
 const key = (slug: string, id: unknown) => `publishNotify:${slug}:${String(id)}`
-/**
- * The main (published) doc in every language, inside the publish transaction (same transactionID). A shallow copy of
- * `req`: the Local API overwrites req.locale ('all' here) and req.context, which the ongoing save still uses.
- */
-const readMain = (req: PayloadRequest, collection: PublishCollection, id: number | string) =>
-  req.payload.findByID({ collection, id, locale: 'all', draft: false, depth: 0, overrideAccess: true, req: { ...req } }) as unknown as Promise<Record<string, unknown>>
-
 /**
  * #266 part 1: before a non-draft save by a user, remember which languages are live. `previousDoc` can't tell: it is
  * the latest version (maybe a draft) in one language. Draft saves are skipped (Payload marks them before this hook).
@@ -49,22 +29,7 @@ export const notifyOnPublish: CollectionAfterChangeHook = async ({ collection, d
   const before = operation === 'create' ? [] : (req.context[key(slug, doc.id)] as string[] | undefined)
   if (!before) return doc
   try {
-    const main = await readMain(req, slug, doc.id)
-    const titleKey = collection.admin.useAsTitle ?? 'title'
-    const locales = newlyLive(before, liveLocales(main, titleKey))
-    if (!locales.length) return doc
-    const field = (name: string, l: string) => String((main[name] as Record<string, unknown> | undefined)?.[l] ?? '')
-    const label = collection.labels.singular
-    void notifyPublished({
-      req,
-      kind: typeof label === 'string' ? label : slug,
-      title: field(titleKey, locales[0]!),
-      locales,
-      paths: Object.fromEntries(locales.map((l) => [l, PAGE_PATH[slug](l, field('slug', l))])),
-      adminPath: `/admin/collections/${slug}/${doc.id}`,
-    }).then((result) => {
-      if (!result.ok) req.payload.logger.error({ err: result.errors[0]?.description, collection: slug, id: doc.id }, 'publish notification failed')
-    })
+    await notifyLocales(req, slug, doc.id, (main, titleKey) => newlyLive(before, liveLocales(main, titleKey)))
   } catch (err) {
     req.payload.logger.error({ err, collection: slug, id: doc.id }, 'publish notification failed')
   }
