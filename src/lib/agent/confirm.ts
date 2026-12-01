@@ -188,6 +188,7 @@ export function recordAgentWrite(a: {
           user: usageUser(a.req),
           conversationId: a.conversationId,
           usage: a.usageId,
+          // placeholder: the field is required but a finished row never awaits confirmation (label/optional field → #310, needs a migration)
           expiresAt: a.clock.utcNow().toISOString(),
         },
         select: {},
