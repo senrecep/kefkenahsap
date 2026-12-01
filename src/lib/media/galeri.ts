@@ -1,7 +1,7 @@
 import type { Where } from 'payload'
 
 import { routing } from '@/i18n/routing'
-import { TRASH_DAYS } from '@/lib/trash/time'
+import { TRASH_DAYS } from '@/lib/trash/purge'
 
 import type { I18nSync } from './i18nSync'
 import type { MediaStatus } from './publish'
@@ -23,12 +23,13 @@ type AiState = { status?: MediaStatus | null; aiSuggestion?: unknown; alt?: stri
 
 /**
  * #216: a pending photo with nothing to review (no suggestion, no alt text) whose tagImage job failed (aiFailure, written
- * by the job) or is gone (the row is deleted on completion, so only the clock can tell): shows "AI önerisi alınamadı"
- * and the retry button instead of waiting forever.
+ * by the job) or is gone: shows "Hazırlanamadı" and the retry button instead of waiting forever. #287: `jobQueued` is
+ * whether a tagImage job row is still queued or running (a success deletes the row); when nobody asked, only the clock
+ * can tell. A photo untouched for 15 minutes is stuck even with a job row left (its process died).
  */
-export function aiStalled(doc: AiState, nowMs: number, aiEnabled: boolean): boolean {
+export function aiStalled(doc: AiState, nowMs: number, aiEnabled: boolean, jobQueued?: boolean): boolean {
   if (!aiEnabled || doc.status === 'approved' || doc.status === 'hidden' || doc.aiSuggestion || doc.alt?.trim()) return false
-  if (doc.aiFailure) return true
+  if (doc.aiFailure || jobQueued === false) return true
   const touched = doc.updatedAt ? Date.parse(doc.updatedAt) : NaN
   return nowMs - touched >= AI_STALL_MS
 }
@@ -37,15 +38,21 @@ export function aiStalled(doc: AiState, nowMs: number, aiEnabled: boolean): bool
  * Status badge shown on each Fotoğraflar card, worded as in the Kolay Panel state table (surface brief). A pending image
  * is "ready to review" once it has an AI suggestion or alt text.
  */
-export function mediaBadge(doc: AiState, nowMs: number, aiEnabled: boolean): { tone: BadgeTone; label: string } {
+export function mediaBadge(doc: AiState, nowMs: number, aiEnabled: boolean, jobQueued?: boolean): { tone: BadgeTone; label: string } {
   if (doc.status === 'approved') return { tone: 'ok', label: 'Sitede' }
   if (doc.status === 'hidden') return { tone: 'muted', label: 'Gizli' }
   if (doc.aiSuggestion || doc.alt?.trim()) return { tone: 'wait', label: 'Onayınızı bekliyor' }
   // AI is off (setting or no key): no job is coming, so neither "hazırlıyor" nor an error is true.
   if (!aiEnabled) return { tone: 'muted', label: 'Yapay zekâ kapalı' }
-  if (aiStalled(doc, nowMs, true)) return { tone: 'bad', label: 'Hazırlanamadı' }
+  if (aiStalled(doc, nowMs, true, jobQueued)) return { tone: 'bad', label: 'Hazırlanamadı' }
   return { tone: 'busy', label: 'Yapay zekâ hazırlıyor' }
 }
+
+/**
+ * #287: the per-photo job reads to keep when the grid reloads in full. A "no job" read may be stale (retried from another
+ * tab), so it is dropped and the card falls back to the clock; a "queued" read only keeps the card polling until corrected.
+ */
+export const stillQueued = (jobs: Record<number, boolean>): Record<number, boolean> => Object.fromEntries(Object.entries(jobs).filter(([, queued]) => queued))
 
 type Orderable = { id: number | string; _media_media_order?: string | null }
 
@@ -108,6 +115,22 @@ export function whereParams(where: Where): string {
   }
   add(where, 'where')
   return params.toString()
+}
+
+/** #291: the `?durum=` value for each pill (Turkish, as the surface brief names the URL state). */
+export const FILTER_PARAM: Record<PhotoFilter, string> = {
+  all: 'tumu',
+  pending: 'onay-bekleyen',
+  approved: 'sitede',
+  hidden: 'gizli',
+  uncategorized: 'kategorisiz',
+  trash: 'cop',
+}
+
+/** #291: a `?durum=` search param → its pill; anything unknown (or repeated) → undefined, so the opening rule applies. */
+export function filterFromParam(value: string | string[] | undefined): PhotoFilter | undefined {
+  if (typeof value !== 'string') return undefined
+  return (Object.keys(FILTER_PARAM) as PhotoFilter[]).find((f) => FILTER_PARAM[f] === value)
 }
 
 const DAY_MS = 86_400_000

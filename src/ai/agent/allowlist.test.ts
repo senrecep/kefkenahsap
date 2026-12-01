@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { ALWAYS_DROPPED, allowWrite, writeRule } from './allowlist'
+import { ALWAYS_DROPPED, allowWrite, DRAFT_COLLECTIONS, writeRule } from './allowlist'
 
 // Expected values come from the issue (#307), PLAN §15.3 (Agent and AI rules: no year or other project facts from AI)
 // and decisions 34 / 86 / 91, not from the module.
@@ -48,6 +48,10 @@ describe('agent write allowlist (#307)', () => {
     for (const k of ['_status', 'deletedAt', 'priceGuide', 'testimonial']) expect(ALWAYS_DROPPED).toContain(k)
     const r = allowWrite(collection, { _status: 'published', deletedAt: '2026-01-01', priceGuide: { min: 1 }, testimonial: { quote: 'q' } })
     expect(r.ok && r.value.data).toEqual({})
+  })
+
+  it('only projects, guides, pages and categories take a free draft write', () => {
+    expect([...DRAFT_COLLECTIONS].sort()).toEqual(['categories', 'guides', 'pages', 'projects'])
   })
 
   it('media, tags and references are written only through a card', () => {

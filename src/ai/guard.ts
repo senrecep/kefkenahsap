@@ -65,7 +65,6 @@ export const AI_MESSAGES: Record<string, { status: number; message: string }> = 
   'Draft.NotFound': { status: 404, message: 'Kayıt bulunamadı. Önce kaydedin.' },
   'Draft.NotesRequired': { status: 400, message: 'En az bir not yazın (her satıra bir madde).' },
   'Draft.NotesTooLong': { status: 400, message: 'Notlar çok uzun: en çok 40 madde ve 4.000 karakter.' },
-  'Draft.NotEmpty': { status: 400, message: 'Bu alan dolu; taslak yalnızca boş alana yazılır.' },
   'Draft.TitleRequired': { status: 400, message: 'Önce Türkçe başlığı yazıp kaydedin.' },
   'Draft.SaveFailed': { status: 500, message: 'Taslak kaydedilemedi. Tekrar deneyin.' },
   'Tag.NameRequired': { status: 400, message: 'Etiketin adını yazın.' },

@@ -29,6 +29,10 @@ const WRITE = {
   references: { rule: 'card', fields: ['name', 'location', 'logo'] satisfies (keyof Reference)[] },
 } as const satisfies Record<string, { rule: Exclude<WriteRule, 'never'>; fields: readonly string[] }>
 
+type DraftCollection = { [K in keyof typeof WRITE]: (typeof WRITE)[K]['rule'] extends 'draft' ? K : never }[keyof typeof WRITE]
+/** The collections an agent write may land in freely, as drafts (#308 `updateFields`). */
+export const DRAFT_COLLECTIONS = (Object.keys(WRITE) as (keyof typeof WRITE)[]).filter((c): c is DraftCollection => WRITE[c].rule === 'draft')
+
 const entry = (collection: string) => (Object.hasOwn(WRITE, collection) ? WRITE[collection as keyof typeof WRITE] : undefined)
 
 export const writeRule = (collection: string): WriteRule => entry(collection)?.rule ?? 'never'

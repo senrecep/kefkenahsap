@@ -1,6 +1,7 @@
 import type { PayloadRequest } from 'payload'
 
 import { routing, type Locale } from '@/i18n/routing'
+import { slugify } from '@/lib/slug'
 
 import { findSimilarTag, type NewTag } from './tagCreate'
 import type { TagRef } from './taxonomy'
@@ -20,7 +21,11 @@ export async function findOrCreateTag(req: PayloadRequest, { name, axis, names }
   )
   if (similar.hasValue) return { tag: similar.value, created: false }
   const doc = await payload.create({ collection: 'tags', locale: routing.defaultLocale, data: { name, axis }, depth: 0, overrideAccess: false, req })
-  for (const [locale, value] of Object.entries(names))
-    await payload.update({ collection: 'tags', id: doc.id, locale: locale as Locale, data: { name: value }, depth: 0, overrideAccess: false, req })
+  for (const [locale, value] of Object.entries(names)) {
+    // The slug is passed explicitly: #293's slugFrom would give a generated slug a silent -2, but a name another tag
+    // already has in this language must be refused (unique index → Tag.Clash), not become a second tag of that name.
+    const slug = slugify(value, undefined, locale)
+    await payload.update({ collection: 'tags', id: doc.id, locale: locale as Locale, data: { name: value, ...(slug.ok ? { slug: slug.value } : {}) }, depth: 0, overrideAccess: false, req })
+  }
   return { tag: { id: doc.id, axis: doc.axis, slug: doc.slug ?? '', name: doc.name }, created: true }
 }

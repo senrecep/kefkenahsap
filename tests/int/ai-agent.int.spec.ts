@@ -1,4 +1,4 @@
-// #306: POST /api/ai/agent with the fake provider and the six read-only tools. Pins: tools read as the signed-in user
+// #306: POST /api/ai/agent with the fake provider and the six read-only tools (the draft tools, #308, have their own spec). Pins: tools read as the signed-in user
 // and never see the trash (only listTrash does), the 7th step never runs, a full agent cap stops the message (before it
 // starts, or between steps), and no tool writes anything. One ai_usage row per message.
 import { sql } from '@payloadcms/db-postgres'
@@ -7,7 +7,7 @@ import type { PostgresAdapter } from '@payloadcms/db-postgres'
 import { createLocalReq, getPayload, handleEndpoints, type Payload, type PayloadRequest } from 'payload'
 import sharp from 'sharp'
 import { SystemDateTimeProvider } from 'tsentials/time'
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { RESULT_CLOSE, RESULT_OPEN } from '@/ai/agent/result'
 import { AGENT_MAX_STEPS } from '@/ai/agent/run'
@@ -15,6 +15,7 @@ import { agentTools } from '@/ai/agent/tools'
 import { GetDocInput } from '@/ai/agent/tools/getDoc'
 import { FAKE_COST_USD, fakeAgent } from '@/ai/fake'
 import { resolveChain } from '@/ai/models'
+import { alertKey } from '@/ai/budget'
 import { monthSpentUsd } from '@/ai/reserve'
 import config from '@/payload.config'
 
@@ -265,6 +266,41 @@ describe('POST /api/ai/agent (#306)', () => {
     const stream = await res.text()
     expect(fakeAgent.calls).toBe(1)
     expect(stream).toContain('"stoppedBy":"AI.BudgetExceeded"')
+  })
+
+  it('#271: an agent message that takes the month past 80 % of the budget e-mails the owner; one refused for too little budget sends the 100 % alert', async () => {
+    vi.stubEnv('RESEND_API_KEY', 're_test')
+    vi.stubEnv('LEADS_NOTIFY_EMAIL', 'sahip@test.local')
+    const send = vi.spyOn(payload, 'sendEmail').mockResolvedValue(undefined as never)
+    const keys: string[] = []
+    try {
+      // Another source spends 100 $; the budget leaves this message ~(spent+100)/9 $ (far above a step's worst case), and 90 % is used.
+      await db().execute(sql`
+        INSERT INTO "ai_usage" ("task", "cost_usd", "state", "source", "doc_ref", "created_at", "updated_at")
+        VALUES ('tagImage', 100, 'settled', 'job', ${key}, now(), now())`)
+      const budget = Math.round(((await monthSpent()) / 0.9) * 100) / 100 + 0.01
+      await payload.updateGlobal({ slug: 'aiSettings', data: { monthlyBudgetUsd: budget } })
+      keys.push(alertKey(SystemDateTimeProvider, 80, budget), alertKey(SystemDateTimeProvider, 100, budget))
+      expect(send).not.toHaveBeenCalled()
+      await (await post(say(conv('alert80'), 'Merhaba'))).text()
+      await usageRows(conv('alert80'))
+      await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+      expect((send.mock.calls[0]![0] as { subject: string }).subject).toContain('%80')
+
+      // Not enough budget left for this message (a full one is refused earlier, by the gate): the refusal sends the 100 % alert.
+      const full = (await monthSpent()) + 0.000001
+      await payload.updateGlobal({ slug: 'aiSettings', data: { monthlyBudgetUsd: full } })
+      keys.push(alertKey(SystemDateTimeProvider, 80, full), alertKey(SystemDateTimeProvider, 100, full))
+      send.mockClear()
+      const refused = await post(say(conv('alert100'), 'Merhaba'))
+      expect(refused.status).toBe(403)
+      expect(((await refused.json()) as { code: string }).code).toBe('AI.BudgetInsufficient')
+      expect(send.mock.calls.map(([m]) => (m as { subject: string }).subject).some((t) => t.startsWith('AI bütçesi doldu'))).toBe(true)
+    } finally {
+      send.mockRestore()
+      vi.unstubAllEnvs()
+      for (const k of keys) await db().execute(sql`UPDATE "ai_settings" SET "alerts_sent" = "alerts_sent" - ${k}::text`)
+    }
   })
 
   it('a step every model fails is tried once per chain model (no SDK retry) and stays counted at its reservation', async () => {

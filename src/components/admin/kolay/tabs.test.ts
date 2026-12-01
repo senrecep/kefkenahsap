@@ -45,6 +45,14 @@ describe('shellTabs (phone bottom bar, brief §1)', () => {
     ])
   })
 
+  it('points Yeni yazı at the guide wizard once its view is registered (#297)', () => {
+    const items = shellTabs(editor, { ...today, 'yeni-yazi': { path: '/yeni-yazi' } }).find((t) => t.key === 'add')?.items
+    expect(items?.find((i) => i.label === 'Yeni yazı')?.href).toBe('/admin/yeni-yazi')
+    // #301: the project wizard, once registered.
+    const withProject = shellTabs(editor, { ...today, 'yeni-proje': { path: '/yeni-proje' } }).find((t) => t.key === 'add')?.items
+    expect(withProject?.find((i) => i.label === 'Yeni proje')?.href).toBe('/admin/yeni-proje')
+  })
+
   it('gives the admin and a signed-out visitor no bar (editor-only shell)', () => {
     expect(shellTabs(admin, today)).toEqual([])
     expect(shellTabs(null, today)).toEqual([])

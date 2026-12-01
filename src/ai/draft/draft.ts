@@ -8,10 +8,13 @@ import type { GuideDraft, StoryDraft } from '../prompts/draft'
 export const DRAFT_TASKS = { guides: 'draftGuide', projects: 'draftProjectStory' } as const satisfies Record<string, AiTask>
 export type DraftCollection = keyof typeof DRAFT_TASKS
 export const isDraftable = (c: string): c is DraftCollection => Object.hasOwn(DRAFT_TASKS, c)
-/** The rich text field the draft writes; it must be empty (a person's text is never overwritten). */
+/** The rich text field the draft writes. A filled one is rewritten as a draft ("AI ile yeniden yaz", decision 81). */
 export const DRAFT_BODY: Record<DraftCollection, 'body' | 'story'> = { guides: 'body', projects: 'story' }
+/** True when a Lexical value has any non-blank text node. */
+export const hasText = (v: unknown): boolean =>
+  !!v && typeof v === 'object' && (('text' in v && typeof v.text === 'string' && v.text.trim() !== '') || Object.values(v).some(hasText))
 
-const MAX_NOTES = 40
+export const MAX_NOTES = 40
 export const MAX_NOTES_CHARS = 4000
 const MAX_CHARS = MAX_NOTES_CHARS
 

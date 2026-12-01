@@ -95,17 +95,18 @@ describe('purgeTrash', () => {
 
   it('finds every trash collection with trash: true and a deletedAt cutoff, media last, and deletes each doc by id', async () => {
     const doc = await photo()
-    await trash(doc.id)
+    const t = await trash(doc.id)
     const find = vi.spyOn(payload, 'find')
     const del = vi.spyOn(payload, 'delete')
     try {
-      const now = Date.parse('2026-12-08T03:30:00.000Z')
+      // Relative to the real trash time: a fixed date stops covering the doc once the wall clock passes it.
+      const now = t + 7 * DAY + HOUR
       await runPurgeTrash(payload, at(now))
       const finds = find.mock.calls.map(([a]) => a as { collection: string; trash?: boolean; where?: unknown })
       expect(finds.map((c) => c.collection)).toEqual(purgeOrder(payload.config.collections))
       for (const c of finds) {
         expect(c.trash).toBe(true)
-        expect(c.where).toEqual({ deletedAt: { less_than: '2026-12-01T03:30:00.000Z' } })
+        expect(c.where).toEqual({ deletedAt: { less_than: new Date(t + HOUR).toISOString() } })
       }
       const dels = del.mock.calls.map(([a]) => a as { collection: string; id?: unknown; trash?: boolean })
       expect(dels).toContainEqual(expect.objectContaining({ collection: 'media', id: doc.id, trash: true }))

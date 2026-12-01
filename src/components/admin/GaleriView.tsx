@@ -3,15 +3,15 @@ import { DefaultTemplate } from '@payloadcms/next/templates'
 import { redirect } from 'next/navigation'
 
 import { aiAvailable } from '@/ai/models'
-import { mediaWhere, openingFilter } from '@/lib/media/galeri'
+import { MAX_WIZARD_PHOTOS } from '@/ai/wizard/runs'
+import { filterFromParam, mediaWhere, openingFilter } from '@/lib/media/galeri'
 import { GaleriClient } from './GaleriClient'
+import { viewHref } from './kolay/tabs'
 
 /** /admin/galeri — Fotoğraflar: mobile-first upload, review and ordering of all media (PLAN §4 "Admin deneyimi", karar 68). */
 export async function GaleriView({ initPageResult, params, searchParams }: AdminViewServerProps) {
   const { req, locale, permissions, visibleEntities } = initPageResult
   const user = req.user as { role?: string } | null
-  // #286/#289: the editor's redirect from Payload's media trash URLs lands on Çöp kutusu.
-  const trashFirst = searchParams?.durum === 'cop'
   if (!user?.role) redirect(`${req.payload.config.routes.admin}/login`)
 
   const query = { depth: 0, limit: 200, locale: 'tr', overrideAccess: false, pagination: false, req } as const
@@ -24,6 +24,8 @@ export async function GaleriView({ initPageResult, params, searchParams }: Admin
     // Karar 91: the opening pill is decided here, so the first paint already shows it.
     req.payload.count({ collection: 'media', where: mediaWhere({ filter: 'pending' }), overrideAccess: false, req }),
   ])
+
+  const projectHref = viewHref(req.payload.config.admin.components?.views ?? {}, ['yeni-proje'], req.payload.config.routes.admin)
 
   return (
     <DefaultTemplate
@@ -40,7 +42,9 @@ export async function GaleriView({ initPageResult, params, searchParams }: Admin
       <GaleriClient
         aiEnabled={aiAvailable(aiSettings.enabled)}
         isAdmin={user.role === 'admin'}
-        initialFilter={trashFirst ? 'trash' : openingFilter(pending.totalDocs)}
+        projectWizard={projectHref ? { href: projectHref, max: MAX_WIZARD_PHOTOS } : undefined}
+        // #291: a ?durum= link (editor home cards; ?durum=cop from Payload's media trash URLs, #286/#289) picks the pill; otherwise karar 91's opening rule.
+        initialFilter={filterFromParam(searchParams?.durum) ?? openingFilter(pending.totalDocs)}
         categories={categories.docs.map((c) => ({ id: c.id, name: c.name || `#${c.id}` }))}
         projects={projects.docs.map((p) => ({ id: p.id, name: p.title || `#${p.id}` }))}
         tags={tags.docs.map((t) => ({ id: t.id, axis: t.axis, slug: t.slug ?? '', name: t.name }))}
