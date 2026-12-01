@@ -5,6 +5,7 @@ import { Err } from 'tsentials/errors'
 import { Result } from 'tsentials/result'
 import type { DateTimeProvider } from 'tsentials/time'
 
+import { roleOf } from '@/access'
 import { writeRule } from '@/ai/agent/allowlist'
 import { usageUser } from '@/ai/reserve'
 import { TRASH_WARNINGS } from '@/endpoints/trash'
@@ -43,6 +44,24 @@ const targetCollection = (call: Exclude<AgentCall, { tool: 'createTag' }>): Coll
 const isDrafted = (collection: string): collection is PublishCollection => writeRule(collection) === 'draft'
 const titleOf = (doc: unknown, key: string) => String((doc as Record<string, unknown>)[key] ?? '')
 
+/** The category or tags a photo card links, as the user sees them (trashed ones are not found); at open and again at "Evet". */
+async function readLinked(req: PayloadRequest, call: AgentCall): Promise<Result<CardDetails>> {
+  const { payload } = req
+  const locale = routing.defaultLocale
+  if (call.tool === 'setCategory') {
+    const cat = await payload.findByID({ collection: 'categories', id: call.args.category, locale, draft: true, depth: 0, disableErrors: true, overrideAccess: false, req })
+    if (!cat) return Result.failure(Err.notFound('Agent.TargetNotFound', `Kategori bulunamadı: ${call.args.category}`))
+    return Result.success({ category: { id: cat.id, title: cat.name ?? '' } })
+  }
+  if (call.tool === 'addTags') {
+    const tags = await payload.find({ collection: 'tags', where: { id: { in: call.args.tags } }, locale, depth: 0, pagination: false, overrideAccess: false, req })
+    const lost = call.args.tags.filter((id) => !tags.docs.some((t) => t.id === id))
+    if (lost.length) return Result.failure(Err.notFound('Agent.TargetNotFound', `Bulunamayan etiket: ${lost.join(', ')}`))
+    return Result.success({ tags: call.args.tags.map((id) => ({ id, title: tags.docs.find((t) => t.id === id)!.name ?? '' })) })
+  }
+  return Result.success({})
+}
+
 /** The targets as the user sees them (their access): every id must be there, or the card does not open. */
 async function readTargets(req: PayloadRequest, call: AgentCall): Promise<Result<{ targets: Target[]; details: CardDetails }>> {
   const { payload } = req
@@ -58,6 +77,9 @@ async function readTargets(req: PayloadRequest, call: AgentCall): Promise<Result
           return Result.failure(Err.conflict('Agent.TagExists', `“${similar.value.name}” etiketi zaten var (#${similar.value.id}). Fotoğrafa eklemek için addTags kullanın.`))
         return Result.success({ targets: [], details: {} })
       }
+      // Decisions 72/86: an editor's publish of another language is refused at "Evet" (editorPublishesDefaultLocaleOnly), so no card.
+      if (call.tool === 'publish' && call.args.locale !== tr && roleOf(req.user) === 'editor')
+        return Result.failure(Err.forbidden('Agent.LocaleNotAllowed', 'Türkçe dışındaki dilleri yalnızca yönetici yayınlayabilir.'))
       const collection = targetCollection(call)
       const { ids } = call.args
       const restore = call.tool === 'restoreFromTrash'
@@ -87,19 +109,9 @@ async function readTargets(req: PayloadRequest, call: AgentCall): Promise<Result
       const warn = call.tool === 'trashDocs' && isDrafted(collection) ? TRASH_WARNINGS[collection] : undefined
       if (warn) for (const t of targets) t.warnings = await warn(req, { id: t.id, slug: byId.get(t.id)!.slug as string | null })
 
-      const details: CardDetails = {}
-      if (call.tool === 'setCategory') {
-        const cat = await payload.findByID({ collection: 'categories', id: call.args.category, locale: tr, draft: true, depth: 0, disableErrors: true, overrideAccess: false, req })
-        if (!cat) return Result.failure(Err.notFound('Agent.TargetNotFound', `Kategori bulunamadı: ${call.args.category}`))
-        details.category = { id: cat.id, title: cat.name ?? '' }
-      }
-      if (call.tool === 'addTags') {
-        const tags = await payload.find({ collection: 'tags', where: { id: { in: call.args.tags } }, locale: tr, ...as })
-        const lost = call.args.tags.filter((id) => !tags.docs.some((t) => t.id === id))
-        if (lost.length) return Result.failure(Err.notFound('Agent.TargetNotFound', `Bulunamayan etiket: ${lost.join(', ')}`))
-        details.tags = call.args.tags.map((id) => ({ id, title: tags.docs.find((t) => t.id === id)!.name ?? '' }))
-      }
-      return Result.success({ targets, details })
+      const details = await readLinked(req, call)
+      if (!details.ok) return details
+      return Result.success({ targets, details: details.value })
     },
     (e) => readFailed(payload, e),
   ).then((r) => (r.ok ? r.value : r))
@@ -135,7 +147,7 @@ export async function openAgentAction(a: {
       tool: call.value.tool,
       args: call.value.args,
       argsHash: argsHash(call.value.tool, call.value.args),
-      preview,
+      preview: { targets: preview, details },
       user,
       conversationId: a.conversationId,
       usage: a.usageId,
@@ -156,10 +168,15 @@ async function leavePending(payload: Payload, id: number, to: string, now: Date,
   return res.rows.length === 1
 }
 
-/** Rules checked again at "Evet", on the current data: the homepage hero photo never goes to the trash (decisions 70/91). */
-async function recheck(payload: Payload, call: AgentCall): Promise<Result<void>> {
+/**
+ * Rules checked again at "Evet", on the current data: the homepage hero photo never goes to the trash (decisions 70/91);
+ * the category or tags a photo card links must still be there (not trashed since the card opened).
+ */
+async function recheck(req: PayloadRequest, call: AgentCall): Promise<Result<void>> {
+  const linked = await readLinked(req, call)
+  if (!linked.ok) return linked
   if (call.tool !== 'trashDocs' || call.args.collection !== 'media') return Result.success(undefined)
-  const heroes = await homeHeroPhotoIds(payload)
+  const heroes = await homeHeroPhotoIds(req.payload)
   if (!heroes.ok) return heroes
   return call.args.ids.some((id) => heroes.value.has(id))
     ? Result.failure(Err.conflict('Agent.HeroPhoto', 'Ana sayfa fotoğrafı çöpe atılamaz. Önce yeni ana sayfa fotoğrafı seçin.'))
@@ -270,7 +287,7 @@ export async function confirmAgentAction(a: { req: PayloadRequest; id: number; c
     if (code === 'Agent.ArgsChanged') await leavePending(payload, a.id, 'rejected', now, { error: code })
     return checked
   }
-  const rules = await recheck(payload, checked.value)
+  const rules = await recheck(a.req, checked.value)
   if (!rules.ok) {
     // Only a broken rule closes the card; a failed read (e.g. Hero.ReadFailed) leaves it pending so a retry can work.
     if (rules.errors[0]!.type === 'Conflict') await leavePending(payload, a.id, 'rejected', now, { error: rules.errors[0]!.code })

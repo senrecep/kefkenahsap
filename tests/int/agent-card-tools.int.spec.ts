@@ -114,6 +114,9 @@ beforeAll(async () => {
   await payload.updateGlobal({ slug: 'aiSettings', data: { monthlyBudgetUsd: 1000, agentMonthlyCapUsd: 1000 } })
   const email = `card-editor-${stamp}@example.test`
   const password = `P-${stamp}-editor`
+  // On an empty users table the first account becomes admin (firstUserIsAdmin): make that one first, so the editor stays one.
+  const owner = await payload.create({ collection: 'users', data: { email: `card-owner-${stamp}@example.test`, password, role: 'admin' } as never })
+  created.push({ collection: 'users', id: owner.id })
   const u = await payload.create({ collection: 'users', data: { email, password, role: 'editor' } as never })
   created.push({ collection: 'users', id: u.id })
   editor = { id: u.id, doc: { ...u, collection: 'users' }, token: (await payload.login({ collection: 'users', data: { email, password } })).token! }
@@ -200,6 +203,15 @@ describe('the card the model and the chat get', () => {
 
     const setCard = await tool('setCategory', { ids: [p], category })
     expect(setCard.kart!.ayrintilar).toEqual({ category: { id: category, title: `Kapak ${key}` } })
+    // The row keeps the server-read names too, so a card drawn from it shows them.
+    const row = await payload.findByID({ collection: 'agent-actions', id: setCard.kart!.id, depth: 0 })
+    expect(row.preview).toEqual({ targets: setCard.kart!.hedefler, details: { category: { id: category, title: `Kapak ${key}` } } })
+  })
+
+  it('an editor gets no publish card for another language (decisions 72/86): it could never succeed', async () => {
+    const g = await guide('draft')
+    expect((await tool('publish', { collection: 'guides', ids: [g], locale: other })).hata).toMatch(/yalnızca yönetici/)
+    expect((await payload.count({ collection: 'agent-actions', where: { conversationId: { equals: `card-${stamp}` }, tool: { equals: 'publish' }, 'args.locale': { equals: other } } })).totalDocs).toBe(0)
   })
 
   it('51 targets are refused through the tool and no card opens; so is a tag that already exists', async () => {
@@ -282,6 +294,26 @@ describe('"Evet" runs each card', () => {
     expect([...(doc.tags as number[])].sort()).toEqual([t1.id, t2.id].sort())
     expect(doc.caption).toBe(`Açıklama ${key}`)
     expect(doc.status).toBe('approved')
+  })
+
+  it('a category or tag trashed after the card opened is refused at "Evet"; the photo is not linked to it', async () => {
+    const p = await photo()
+    const category = (await payload.create({ collection: 'categories', locale: tr, draft: true, data: { name: `Gidecek yer ${key}` } as never })).id
+    created.push({ collection: 'categories', id: category })
+    const tag = await payload.create({ collection: 'tags', locale: tr, data: { name: `Gidecek ${key}`, axis: 'setting' } })
+    const setCard = await tool('setCategory', { ids: [p], category })
+    const tagCard = await tool('addTags', { ids: [p], tags: [tag.id] })
+    const r = await moveToTrash({ req: await createLocalReq({}, payload), collection: 'categories', id: category })
+    expect(r.ok).toBe(true)
+    await payload.update({ collection: 'tags', id: tag.id, data: { deletedAt: new Date().toISOString() } })
+    for (const id of [setCard.kart!.id, tagCard.kart!.id]) {
+      const c = await confirm(id)
+      expect(c.status).toBe(404)
+      expect(JSON.stringify(c.json)).toContain('Agent.TargetNotFound')
+    }
+    const doc = await media(p)
+    expect(doc.category ?? null).toBeNull()
+    expect(doc.tags ?? []).toEqual([])
   })
 
   it('createTag makes the Turkish tag with the confirmed English name', async () => {
