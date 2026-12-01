@@ -32,20 +32,18 @@ export async function up({ db, payload, req }: MigrateUpArgs): Promise<void> {
 
 export async function down({ db, payload, req }: MigrateDownArgs): Promise<void> {
   await db.execute(sql`
-   ALTER TABLE "ai_runs" DISABLE ROW LEVEL SECURITY;
-  DROP TABLE "ai_runs" CASCADE;
-  ALTER TABLE "payload_locked_documents_rels" DROP CONSTRAINT IF EXISTS "payload_locked_documents_rels_ai_runs_fk";
-  
+   ALTER TABLE "payload_locked_documents_rels" DROP CONSTRAINT "payload_locked_documents_rels_ai_runs_fk";
+  DROP INDEX "payload_locked_documents_rels_ai_runs_id_idx";
+  ALTER TABLE "payload_locked_documents_rels" DROP COLUMN "ai_runs_id";
+  DROP TABLE "ai_runs";
   ALTER TABLE "payload_jobs_log" ALTER COLUMN "task_slug" SET DATA TYPE text;
   DROP TYPE "public"."enum_payload_jobs_log_task_slug";
-  CREATE TYPE "public"."enum_payload_jobs_log_task_slug" AS ENUM('inline', 'purgeExpiredLeads', 'tagImage', 'translateMedia', 'seoRename');
+  CREATE TYPE "public"."enum_payload_jobs_log_task_slug" AS ENUM('inline', 'purgeExpiredLeads', 'purgeTrash', 'tagImage', 'translateMedia', 'seoRename');
   ALTER TABLE "payload_jobs_log" ALTER COLUMN "task_slug" SET DATA TYPE "public"."enum_payload_jobs_log_task_slug" USING "task_slug"::"public"."enum_payload_jobs_log_task_slug";
   ALTER TABLE "payload_jobs" ALTER COLUMN "task_slug" SET DATA TYPE text;
   DROP TYPE "public"."enum_payload_jobs_task_slug";
-  CREATE TYPE "public"."enum_payload_jobs_task_slug" AS ENUM('inline', 'purgeExpiredLeads', 'tagImage', 'translateMedia', 'seoRename');
+  CREATE TYPE "public"."enum_payload_jobs_task_slug" AS ENUM('inline', 'purgeExpiredLeads', 'purgeTrash', 'tagImage', 'translateMedia', 'seoRename');
   ALTER TABLE "payload_jobs" ALTER COLUMN "task_slug" SET DATA TYPE "public"."enum_payload_jobs_task_slug" USING "task_slug"::"public"."enum_payload_jobs_task_slug";
-  DROP INDEX IF EXISTS "payload_locked_documents_rels_ai_runs_id_idx";
-  ALTER TABLE "payload_locked_documents_rels" DROP COLUMN "ai_runs_id";
   DROP TYPE "public"."enum_ai_runs_kind";
   DROP TYPE "public"."enum_ai_runs_status";`)
 }
