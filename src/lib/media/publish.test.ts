@@ -46,6 +46,10 @@ describe('changeIsPublic (#211)', () => {
   it('an AI job writing only its own bookkeeping does not', () => {
     expect(changeIsPublic({ ...approved, aiSuggestion: { alt: 'öneri' }, i18nSync: { en: {} }, updatedAt: '2026-10-18T10:05:00Z' }, approved)).toBe(false)
   })
+  it('trashing or restoring an approved photo does (#277)', () => {
+    expect(changeIsPublic({ ...approved, deletedAt: '2026-11-30T09:00:00.000Z' }, { ...approved, deletedAt: null })).toBe(true)
+    expect(changeIsPublic({ ...approved, deletedAt: null }, { ...approved, deletedAt: '2026-11-30T09:00:00.000Z' })).toBe(true)
+  })
   it('a create (no previous doc) counts when approved', () => {
     expect(changeIsPublic(approved, undefined)).toBe(true)
     expect(changeIsPublic({ ...approved, status: 'pending' }, undefined)).toBe(false)

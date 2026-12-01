@@ -108,7 +108,8 @@ for (const [index, cat] of SEED_CATEGORIES.entries()) {
     const uploads = uploadsForPhoto(wpByKey.get(fileKey(file)) ?? [], { w: width, h: height, category: cat.key }, seededSlugs)
     const wp = uploads[0]
 
-    const found = await payload.find({ collection: 'media', locale: 'en', fallbackLocale: false, where: { seedKey: { equals: seedKey } }, limit: 1, depth: 0 })
+    // trash: a trashed photo still holds the (unique) seedKey; it is left alone, never recreated (#277).
+    const found = await payload.find({ collection: 'media', locale: 'en', fallbackLocale: false, where: { seedKey: { equals: seedKey } }, limit: 1, depth: 0, trash: true })
     let stored = found.docs[0]?.filename ?? undefined
     // The gallery slug; a replaced file (taxonomy-remedy.ts) is stored as `<slug>-1.webp`, so it can differ from `stored`.
     let slug = found.docs[0]?.seoFilename ?? undefined
@@ -150,7 +151,7 @@ for (const [index, cat] of SEED_CATEGORIES.entries()) {
     } else {
       skipped++
       // Repair a run that died between the TR create and the other locales: empty fields only (#192).
-      await fillLocales(payload, 'media', found.docs[0]!.id, mediaMetaTexts(meta), { label: seedKey })
+      if (!found.docs[0]!.deletedAt) await fillLocales(payload, 'media', found.docs[0]!.id, mediaMetaTexts(meta), { label: seedKey })
     }
 
     for (const m of stored ? uploads : []) {

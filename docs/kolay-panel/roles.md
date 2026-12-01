@@ -12,15 +12,17 @@ Tablo erişim katmanını (Payload access) anlatır, menüde görünüp görünm
 |---|---|---|---|
 | Türkçe içeriği yayınla | editör + admin | editör + admin | — (karar 72) |
 | Diğer dilleri yayınla | yalnızca admin | yalnızca admin | — (#265: `src/access/publish.ts` editörün TR dışı ve tüm dilleri yayınını, sürümü yayında olarak geri yüklemesini 403 ile reddeder (“taslak olarak geri yükle” açık); editör “Tüm dilleri yayınla”yı ve başka dil sekmesinde yayın butonunu görmez) |
-| Çöpe at | editör + admin | çöp kutusu yok | #277 (fotoğraf), #281 (kategori, etiket), #282 (proje, yazı, sayfa, bölge, referans) |
-| Çöpten geri yükle | editör + admin | çöp kutusu yok | aynı issue'lar, #283 |
-| Kalıcı sil | yalnızca admin | editör de kalıcı siliyor (`delete: isStaff`) | aynı issue'lar (`delete` ikiye ayrılır) |
+| Çöpe at | editör + admin | fotoğraflarda editör + admin (#277); diğerlerinde çöp kutusu yok | #281 (kategori, etiket), #282 (proje, yazı, sayfa, bölge, referans) |
+| Çöpten geri yükle | editör + admin | fotoğraflarda editör + admin (#277); diğerlerinde çöp kutusu yok | aynı issue'lar, #283 |
+| Kalıcı sil | yalnızca admin | fotoğraflarda yalnızca admin (#277, `tests/int/media-trash.int.spec.ts`); diğerlerinde editör de kalıcı siliyor (`delete: isStaff`) | aynı issue'lar (`delete` ikiye ayrılır) |
 | Çöpü boşalt | yalnızca admin | çöp kutusu yok | #292 (Çöp kutusu ekranı; buton yalnızca admin'de) |
 | Etiket oluştur | editör + admin | editör + admin | — |
 | Kategori metni | editör + admin | editör + admin | — |
 | Site Bilgileri | editör + admin; teknik alanlar (koordinat, posta kodu, GA kimliği…) yalnızca admin | aynı | — |
 | AI ayarları, AI kullanımı | yalnızca admin | yalnızca admin | — |
 | Kullanıcılar | yalnızca admin; editör yalnızca kendi hesabını görür, rolünü değiştiremez | aynı | — |
+
+E-posta şablonlarının çöp kutusu: karar 91 kendi içinde çelişiyor; karar 69'un "Kesin" notu geçerli, e-posta şablonları çöp kutusu dışında kalır (`docs/PLAN.md` §13 madde 18). Sahip aksini isterse #281/#282'ye eklenir.
 
 "Ayarlar" (karar 86) burada AI ayarları ve Site Bilgileri'ndeki admin'e ait teknik alanlar olarak okunur; Site Bilgileri'nin kendisi PLAN §4 ve karar 67 gereği editör menüsündedir.
 
