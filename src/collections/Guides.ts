@@ -2,6 +2,8 @@ import { BlocksFeature, EXPERIMENTAL_TableFeature, FixedToolbarFeature, HeadingF
 import type { Block, CollectionConfig } from 'payload'
 
 import { isStaff, publishedOrStaff } from '@/access'
+import { editorPublishesDefaultLocaleOnly } from '@/access/publish'
+import { notifyOnPublish, rememberLiveLocales } from '@/hooks/publishNotify'
 import { slugFrom, validSlug } from '@/hooks/slug'
 import { revalidateAfterChange, revalidateAfterDelete } from '@/hooks/revalidate'
 import { type Locale, routing } from '@/i18n/routing'
@@ -35,6 +37,8 @@ export const Guides: CollectionConfig = {
     defaultColumns: ['title', '_status', 'updatedAt'],
     listSearchableFields: ['title', 'slug'],
     hideAPIURL: true,
+    // #265: the editor gets a Turkish-only publish button (no "Tüm dilleri yayınla"); the admin keeps Payload's.
+    components: { edit: { PublishButton: '/components/admin/PublishAllButton#LocalePublishButton' } },
     group: 'İçerik',
     livePreview: {
       url: ({ data, locale }) => {
@@ -44,7 +48,7 @@ export const Guides: CollectionConfig = {
       },
     },
   },
-  hooks: { afterChange: [revalidateAfterChange('guides')], afterDelete: [revalidateAfterDelete('guides')] },
+  hooks: { beforeOperation: [editorPublishesDefaultLocaleOnly], beforeChange: [rememberLiveLocales], afterChange: [revalidateAfterChange('guides'), notifyOnPublish], afterDelete: [revalidateAfterDelete('guides')] },
   access: { read: publishedOrStaff, create: isStaff, update: isStaff, delete: isStaff },
   versions: { drafts: true },
   fields: [
