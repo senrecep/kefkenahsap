@@ -1,5 +1,6 @@
 import { MediaDownloadField as MediaDownloadField_a502e1952b0dec6807f92727589f6d7f } from '../../../components/admin/MediaDownload'
 import { MediaLocalesSyncField as MediaLocalesSyncField_70c91c50f4bc017b487276e277377966 } from '../../../components/admin/ai/MediaLocalesSync'
+import { EditorTrashRedirect as EditorTrashRedirect_d2124f04d5fe13b94418ef60c4722096 } from '../../../components/admin/EditorTrashRedirect'
 import { LocaleStatus as LocaleStatus_d148a0381d704b50bc93bb508ae88af8 } from '../../../components/admin/ai/LocaleStatus'
 import { AiTranslateButton as AiTranslateButton_c9c5e6e6492096d68d426c279d267e9f } from '../../../components/admin/ai/AiTranslateButton'
 import { RscEntryLexicalCell as RscEntryLexicalCell_44fe37237e0ebf4470c9990d8cb7b07e } from '@payloadcms/richtext-lexical/rsc'
@@ -26,6 +27,7 @@ import { StrikethroughFeatureClient as StrikethroughFeatureClient_e70f5e05f09f93
 import { UnderlineFeatureClient as UnderlineFeatureClient_e70f5e05f09f93e00b997edb1ef0c864 } from '@payloadcms/richtext-lexical/client'
 import { BoldFeatureClient as BoldFeatureClient_e70f5e05f09f93e00b997edb1ef0c864 } from '@payloadcms/richtext-lexical/client'
 import { ItalicFeatureClient as ItalicFeatureClient_e70f5e05f09f93e00b997edb1ef0c864 } from '@payloadcms/richtext-lexical/client'
+import { LocalePublishButton as LocalePublishButton_f258357479afd45f9a0ad2bc3e830eeb } from '../../../components/admin/PublishAllButton'
 import { AiDraftButton as AiDraftButton_74b3403b486755396cc9d93394c1a645 } from '../../../components/admin/ai/AiDraftButton'
 import { BlocksFeatureClient as BlocksFeatureClient_e70f5e05f09f93e00b997edb1ef0c864 } from '@payloadcms/richtext-lexical/client'
 import { TableFeatureClient as TableFeatureClient_e70f5e05f09f93e00b997edb1ef0c864 } from '@payloadcms/richtext-lexical/client'
@@ -49,6 +51,7 @@ import { S3ClientUploadHandler as S3ClientUploadHandler_f97aa6c64367fa259c5bc056
 export const importMap = {
   "/components/admin/MediaDownload#MediaDownloadField": MediaDownloadField_a502e1952b0dec6807f92727589f6d7f,
   "/components/admin/ai/MediaLocalesSync#MediaLocalesSyncField": MediaLocalesSyncField_70c91c50f4bc017b487276e277377966,
+  "/components/admin/EditorTrashRedirect#EditorTrashRedirect": EditorTrashRedirect_d2124f04d5fe13b94418ef60c4722096,
   "/components/admin/ai/LocaleStatus#LocaleStatus": LocaleStatus_d148a0381d704b50bc93bb508ae88af8,
   "/components/admin/ai/AiTranslateButton#AiTranslateButton": AiTranslateButton_c9c5e6e6492096d68d426c279d267e9f,
   "@payloadcms/richtext-lexical/rsc#RscEntryLexicalCell": RscEntryLexicalCell_44fe37237e0ebf4470c9990d8cb7b07e,
@@ -75,6 +78,7 @@ export const importMap = {
   "@payloadcms/richtext-lexical/client#UnderlineFeatureClient": UnderlineFeatureClient_e70f5e05f09f93e00b997edb1ef0c864,
   "@payloadcms/richtext-lexical/client#BoldFeatureClient": BoldFeatureClient_e70f5e05f09f93e00b997edb1ef0c864,
   "@payloadcms/richtext-lexical/client#ItalicFeatureClient": ItalicFeatureClient_e70f5e05f09f93e00b997edb1ef0c864,
+  "/components/admin/PublishAllButton#LocalePublishButton": LocalePublishButton_f258357479afd45f9a0ad2bc3e830eeb,
   "/components/admin/ai/AiDraftButton#AiDraftButton": AiDraftButton_74b3403b486755396cc9d93394c1a645,
   "@payloadcms/richtext-lexical/client#BlocksFeatureClient": BlocksFeatureClient_e70f5e05f09f93e00b997edb1ef0c864,
   "@payloadcms/richtext-lexical/client#TableFeatureClient": TableFeatureClient_e70f5e05f09f93e00b997edb1ef0c864,

@@ -140,22 +140,17 @@ export async function down({ db, payload, req }: MigrateDownArgs): Promise<void>
   ALTER TABLE "_categories_v_version_faq" DISABLE ROW LEVEL SECURITY;
   ALTER TABLE "tags" DISABLE ROW LEVEL SECURITY;
   ALTER TABLE "tags_locales" DISABLE ROW LEVEL SECURITY;
+  ALTER TABLE "categories" DROP CONSTRAINT "categories_cover_id_media_id_fk";
+  ALTER TABLE "categories" DROP CONSTRAINT "categories_seo_og_image_id_media_id_fk";
+  ALTER TABLE "_categories_v" DROP CONSTRAINT "_categories_v_version_cover_id_media_id_fk";
+  ALTER TABLE "_categories_v" DROP CONSTRAINT "_categories_v_version_seo_og_image_id_media_id_fk";
+  ALTER TABLE "payload_locked_documents_rels" DROP CONSTRAINT "payload_locked_documents_rels_tags_fk";
   DROP TABLE "media_legacy_urls" CASCADE;
   DROP TABLE "media_rels" CASCADE;
   DROP TABLE "categories_faq" CASCADE;
   DROP TABLE "_categories_v_version_faq" CASCADE;
   DROP TABLE "tags" CASCADE;
   DROP TABLE "tags_locales" CASCADE;
-  ALTER TABLE "categories" DROP CONSTRAINT "categories_cover_id_media_id_fk";
-  
-  ALTER TABLE "categories" DROP CONSTRAINT "categories_seo_og_image_id_media_id_fk";
-  
-  ALTER TABLE "_categories_v" DROP CONSTRAINT "_categories_v_version_cover_id_media_id_fk";
-  
-  ALTER TABLE "_categories_v" DROP CONSTRAINT "_categories_v_version_seo_og_image_id_media_id_fk";
-  
-  ALTER TABLE "payload_locked_documents_rels" DROP CONSTRAINT "payload_locked_documents_rels_tags_fk";
-  
   DROP INDEX "media_status_idx";
   DROP INDEX "media_seo_filename_idx";
   DROP INDEX "categories_cover_idx";

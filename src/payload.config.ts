@@ -20,12 +20,14 @@ import { LeadPhotos } from './collections/LeadPhotos'
 import { EmailTemplates } from './collections/EmailTemplates'
 import { OutgoingEmails } from './collections/OutgoingEmails'
 import { purgeExpiredLeads } from './jobs/purgeExpiredLeads'
+import { purgeTrash } from './jobs/purgeTrash'
 import { tagImageTask } from './jobs/tagImage'
 import { startJobKick } from './jobs/kick'
 import { releaseStuckJobs } from './jobs/releaseStuck'
 import { releaseStuckReservations } from './ai/reserve'
 import { translateMediaTask } from './jobs/translateMedia'
 import { seoRenameTask } from './jobs/seoRename'
+import { LegacyTombstones } from './collections/LegacyTombstones'
 import { AiUsage } from './collections/AiUsage'
 import { AiSettings } from './globals/AiSettings'
 import { isFakeAi } from './ai/models'
@@ -82,7 +84,7 @@ export default buildConfig({
   csrf: process.env.SITE_ENV && process.env.NEXT_PUBLIC_SITE_URL ? [new URL(process.env.NEXT_PUBLIC_SITE_URL).origin] : [],
   // Nothing uses GraphQL (the site reads through the Local API); off, scanners get a 404 and the duplicate-type schema build never runs.
   graphQL: { disable: true },
-  collections: [Users, Media, Categories, Tags, Projects, References, Pages, Guides, Regions, Leads, LeadPhotos, OutgoingEmails, EmailTemplates, AiUsage],
+  collections: [Users, Media, Categories, Tags, Projects, References, Pages, Guides, Regions, Leads, LeadPhotos, OutgoingEmails, EmailTemplates, AiUsage, LegacyTombstones],
   // Real e-mail only outside tests; without a key Payload logs e-mails to the console.
   email:
     process.env.RESEND_API_KEY && process.env.NODE_ENV !== 'test'
@@ -121,6 +123,21 @@ export default buildConfig({
     translations: {
       tr: {
         version: { publishIn: 'Yayınla: {{locale}}', publishAllLocales: 'Tüm dilleri yayınla' },
+        // #277: Payload's trash/restore Turkish ("taşımayı düşünüyorsunuz", "Onarımı onaylayın") reads as machine translation.
+        general: {
+          // Count strings say "kayıt": Payload passes the plural label, and Turkish takes the singular after a number.
+          aboutToTrash: '{{label}} <1>{{title}}</1> çöp kutusuna taşınacak. Emin misiniz?',
+          aboutToTrashCount: 'Seçilen {{count}} kayıt çöp kutusuna taşınacak.',
+          aboutToRestore: '{{label}} <1>{{title}}</1> geri yüklenecek. Emin misiniz?',
+          aboutToRestoreCount: 'Seçilen {{count}} kayıt geri yüklenecek.',
+          aboutToRestoreAsDraft: '{{label}} <1>{{title}}</1> taslak olarak geri yüklenecek. Emin misiniz?',
+          aboutToRestoreAsDraftCount: 'Seçilen {{count}} kayıt taslak olarak geri yüklenecek.',
+          aboutToPermanentlyDeleteTrash: 'Çöp kutusundaki <0>{{count}}</0> kayıt (<1>{{label}}</1>) kalıcı olarak silinecek. Emin misiniz?',
+          confirmRestoration: 'Geri yüklemeyi onayla',
+          deletePermanently: 'Çöp kutusuna atmadan kalıcı olarak sil',
+          documentIsTrashed: 'Bu {{label}} çöp kutusunda; yalnızca görüntülenebilir.',
+          trash: 'Çöp kutusu',
+        },
         // The redirects plugin ships no Turkish.
         'plugin-redirects': {
           customUrl: 'Adres (URL)',
@@ -160,7 +177,7 @@ export default buildConfig({
     if (expired) payload.logger.warn(`ai: closed ${expired} expired budget reservation(s)`)
   },
   jobs: {
-    tasks: [purgeExpiredLeads, tagImageTask, translateMediaTask, seoRenameTask],
+    tasks: [purgeExpiredLeads, purgeTrash, tagImageTask, translateMediaTask, seoRenameTask],
     // #272: no Payload crons. This hook only starts the in-process job kick (src/jobs/kick.ts): handleSchedules, then each
     // queue with its own limit, every 10 s. Payload calls it exactly where it would
     // start its crons (first admin/REST request after a start; not next build, migrations or scripts). Assumes one app replica (docs/RUNBOOK.md).
