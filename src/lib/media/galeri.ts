@@ -1,7 +1,7 @@
 import type { Where } from 'payload'
 
 import { routing } from '@/i18n/routing'
-import { TRASH_DAYS } from '@/lib/trash/time'
+import { TRASH_DAYS } from '@/lib/trash/purge'
 
 import type { I18nSync } from './i18nSync'
 import type { MediaStatus } from './publish'
