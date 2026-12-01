@@ -116,15 +116,19 @@ describe('category text wizard (#302)', () => {
     const again = await save(editor, id)
     expect(again.status).toBe(409)
     expect(((await again.json()) as { error: string }).error).toBe('Bu metin zaten taslak olarak kaydedildi.')
-    // A run of another kind is not a category run: "wait" would never help.
+    // One save endpoint for every kind (#297/#301): a guide run takes the guide path, never the category one. This one has
+    // no guide draft (resultRef), so it is refused as not ready and no category is written.
     const guide = await payload.create({ collection: 'ai-runs', depth: 0, data: { kind: 'wizardGuide', status: 'ready', input: { topic: 'x', notes: [], mediaIds: [] }, output: {}, user: editor.id } })
     runIds.push(guide.id)
-    expect((await save(editor, guide.id)).status).toBe(404)
+    const before = await payload.findByID({ collection: 'categories', id: c.id, locale: tr, draft: true, depth: 0 })
+    const g = await save(editor, guide.id)
+    expect([g.status, ((await g.json()) as { code: string }).code]).toEqual([409, 'Run.NotReady'])
+    expect((await payload.findByID({ collection: 'categories', id: c.id, locale: tr, draft: true, depth: 0 })).updatedAt).toBe(before.updatedAt)
     const busy = await payload.create({ collection: 'ai-runs', depth: 0, data: { kind: 'draftCategory', status: 'running', input: { categoryId: c.id, notes: [], topic: 'x' }, user: editor.id } })
     runIds.push(busy.id)
     const r = await save(editor, busy.id)
     expect(r.status).toBe(409)
-    expect(((await r.json()) as { error: string }).error).toBe('Metin henüz hazır değil. Biraz bekleyin.')
+    expect(((await r.json()) as { error: string }).error).toBe('Metin hâlâ hazırlanıyor ya da hazırlanamadı. Hazır olunca kaydedebilirsiniz.')
   })
 
   it('refuses a start without a category or with one that does not exist', async () => {
