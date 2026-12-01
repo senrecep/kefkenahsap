@@ -11,7 +11,8 @@ import { routing } from '@/i18n/routing'
 
 import { allowWrite, DRAFT_COLLECTIONS } from '../allowlist'
 import { formLink } from '../links'
-import { writeTool } from '../result'
+import type { CardContext } from './cards'
+import { writeTool } from './write'
 
 export const UpdateFieldsInput = z.object({
   collection: z.enum(DRAFT_COLLECTIONS as [(typeof DRAFT_COLLECTIONS)[number], ...(typeof DRAFT_COLLECTIONS)[number][]]),
@@ -104,10 +105,10 @@ export async function updateFields(req: PayloadRequest, input: { collection: str
   return { collection, id: input.id, kept, dropped, form: formLink(collection, input.id, req.payload.config.routes.admin) }
 }
 
-export const updateFieldsTool = (req: PayloadRequest) =>
+export const updateFieldsTool = (req: PayloadRequest, ctx: CardContext = {}) =>
   tool({
     description:
       'Proje, rehber, sayfa ya da kategori kaydının izin verilen alanlarını taslak olarak güncelle (Türkçe). Zengin metin alanlarına (body, story) Markdown yaz. Yayınlamaz; adres (slug), fiyat ve yayın durumu yazılmaz. Sonuçta yazılan ve düşen alanlar ile "form" bağlantısı döner.',
     inputSchema: UpdateFieldsInput,
-    execute: (input) => writeTool(req.payload.logger, 'updateFields', () => updateFields(req, input)),
+    execute: (input) => writeTool(req, ctx, 'updateFields', input, () => updateFields(req, input)),
   })

@@ -163,6 +163,43 @@ export async function openAgentAction(a: {
   return Result.success({ id: row.value.id, preview, details, expiresAt: until })
 }
 
+/**
+ * #311: a draft tool (#308) opens no card, but its call is in the audit log too: one finished row (`executed`, or
+ * `rejected` / `failed` with the note the model got). It is never pending, so "Evet" on it is refused (checkConfirm).
+ */
+export function recordAgentWrite(a: {
+  req: PayloadRequest
+  tool: string
+  args: unknown
+  status: 'executed' | 'rejected' | 'failed'
+  result: unknown
+  conversationId?: string
+  usageId?: number
+  clock: DateTimeProvider
+}): Promise<Result<{ id: number }>> {
+  return Result.tryAsync(
+    () =>
+      a.req.payload.create({
+        collection: 'agent-actions',
+        depth: 0,
+        data: {
+          status: a.status,
+          tool: a.tool,
+          args: a.args as never,
+          argsHash: argsHash(a.tool, a.args),
+          result: a.result as never,
+          user: usageUser(a.req),
+          conversationId: a.conversationId,
+          usage: a.usageId,
+          // placeholder: the field is required but a finished row never awaits confirmation (label/optional field → #310, needs a migration)
+          expiresAt: a.clock.utcNow().toISOString(),
+        },
+        select: {},
+      }),
+    (e) => Err.unexpected('Agent.AuditFailed', String((e as Error)?.message ?? e).slice(0, 300)),
+  )
+}
+
 /** pending → `to`, only if still pending (and `extra` holds): one conditional UPDATE, so only one caller ever wins. */
 async function leavePending(payload: Payload, id: number, to: string, now: Date, result: unknown, extra = sql``) {
   const res = await db(payload).execute(sql`
