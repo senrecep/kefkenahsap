@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import path from 'node:path'
 import sharp from 'sharp'
 
-import { openRouterModel } from '@/ai/models'
+import { MAX_OUTPUT_TOKENS, openRouterModel } from '@/ai/models'
 import { knownTypes, TAG_IMAGE_PROMPT_VERSION, TagImageSchema, tagImageSystem, tagImageTypesLine } from '@/ai/prompts/tagImage'
 import { runStructured } from '@/ai/run'
 import { parseTaxonomyV0 } from '@/lib/content/schema'
@@ -45,6 +45,7 @@ async function work(job: Job) {
   const r = await runStructured({
     chain: CHAIN,
     getModel: openRouterModel,
+    maxOutputTokens: MAX_OUTPUT_TOKENS.tagImage,
     schema: TagImageSchema,
     system: tagImageSystem(new Date().toISOString().slice(0, 10)),
     messages: [
