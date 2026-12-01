@@ -112,7 +112,8 @@ describe('agent create tools (#308)', () => {
   it('createProjectDraft starts a project run; the project is a draft the public never reads', async () => {
     const before = await publicCount('projects')
     const r = await call(editorReq, 'createProjectDraft', { narration: "Beykoz'da 40 m² iroko deck yaptık.", mediaIds: [photos.approved] })
-    expect(r).toMatchObject({ status: 'queued', preview: '/admin/hazirlananlar' })
+    // #301's project wizard is in the chain: the project run previews there, like the guide and category runs.
+    expect(r).toMatchObject({ status: 'queued', preview: `/admin/yeni-proje?run=${r.runId}` })
     made.push({ collection: 'ai-runs', id: r.runId })
     await runJobs()
     const ref = (await run(r.runId)).resultRef!
@@ -229,6 +230,8 @@ describe('agent updateFields (#308)', () => {
 
   it('a missing record or a signed-out request is a Turkish note', async () => {
     expect(await call(editorReq, 'updateFields', { collection: 'guides', id: 987654321, fields: { title: 'x' } })).toEqual({ hata: 'Kayıt bulunamadı.' })
+    // #282: projects' update access is a where-policy, so Payload answers a missing id with 403; the note still says missing.
+    expect(await call(editorReq, 'updateFields', { collection: 'projects', id: 987654321, fields: { title: 'x' } })).toEqual({ hata: 'Kayıt bulunamadı.' })
     const c = await publishedCategory('anon')
     expect(await call(anonReq, 'updateFields', { collection: 'categories', id: c.id, fields: { shortDesc: 'x' } })).toEqual({ hata: 'Bu işlem için yönetim paneline giriş yapın.' })
   })
