@@ -1,3 +1,5 @@
+import type { PostgresAdapter } from '@payloadcms/db-postgres'
+import { sql } from '@payloadcms/db-postgres'
 import sharp from 'sharp'
 import {
   APIError,
@@ -255,6 +257,23 @@ const attachSuggestedTags: CollectionBeforeChangeHook = async ({ data, originalD
 }
 
 /**
+ * #288: Fotoğraflar uploads up to three files at once. Payload picks a free filename (`image.webp` → `image-1.webp`) and
+ * the category's next order key by reading the table, so two creates at once would take the same ones (unique filename
+ * error, tied order). A transaction-scoped advisory lock makes creates that carry a file take turns from here to their
+ * commit; the request upload and the watermark (stampUpload, before this) still run in parallel.
+ * shortcut: a waiting create holds a pooled DB connection idle in its transaction (node-postgres default pool: 10),
+ * fine for one editor with 3 in flight; if several editors or bulk Local API creates starve the pool, cap the waiters
+ * with an in-process semaphore or switch to pg_try_advisory_xact_lock with backoff.
+ */
+const serializeUploads: CollectionBeforeOperationHook = async ({ args, operation, req }) => {
+  if (operation !== 'create' || !req.file) return args
+  const id = await req.transactionID
+  const tx = id ? (req.payload.db as unknown as PostgresAdapter).sessions[id]?.db : undefined
+  await tx?.execute(sql`SELECT pg_advisory_xact_lock(hashtext('media-create'))`)
+  return args
+}
+
+/**
  * New upload → queue an AI suggestion job (skipped in tests, when AI is unavailable, or for seeded media). #287: the same
  * gate as the Fotoğraflar card (aiAvailable: a key or the fake model), so a card never waits on a job that was never queued.
  */
@@ -351,7 +370,7 @@ export const Media: CollectionConfig = {
   endpoints: [tombstonesEndpoint, mediaDownloadEndpoint, mediaBulkEndpoint, mediaAiStatusEndpoint, mediaWhereUsedEndpoint, mediaReplaceHeroEndpoint],
   access: { read: approvedOrStaff, create: isStaff, update: isStaff, delete: trashOrAdminDelete },
   hooks: {
-    beforeOperation: [stampUpload],
+    beforeOperation: [stampUpload, serializeUploads],
     afterOperation: [sendCdnPurge],
     beforeChange: [keepHeroPhoto, serverTrashTime, tombstoneOnTrash, truthfulWatermark, placeholder, publishGate, attachSuggestedTags, trackTranslations],
     afterChange: [cacheNewFiles, purgeReplacedFile, revalidateAfterChangeIf(changeIsPublic, 'media', 'categories', 'projects'), queueAiSuggestion, queueTranslation, queueSeoRename],
