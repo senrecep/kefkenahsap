@@ -1,13 +1,12 @@
 import { addDataAndFileToRequest, type Endpoint } from 'payload'
 import { Err } from 'tsentials/errors'
 
-import { aiErrorResponse, aiGate, aiLimiter, isJsonRequest, positiveId } from '@/ai/guard'
+import { aiErrorResponse, aiGate, isJsonRequest, positiveId } from '@/ai/guard'
 import { startGuideRun } from '@/ai/wizard/runGuide'
 import { canReadRun, parseGuideRunInput, runErrorMessage } from '@/ai/wizard/runs'
 import { kickJobs } from '@/jobs/kick'
 
-// One wizard run counts once against the rate limit, however long it takes (ANALYSIS.md question 38b).
-const wizardLimiter = aiLimiter()
+// One wizard run counts once against #269's per-user DB rate limit, however long it takes (ANALYSIS.md question 38b).
 
 const WIZARD_MESSAGES: Record<string, { status: number; message: string }> = {
   'Wizard.TopicRequired': { status: 400, message: 'Yazının konusunu birkaç kelimeyle yazın.' },
@@ -33,7 +32,7 @@ export const aiRunStartEndpoint: Endpoint = {
   handler: async (req) => {
     const log = (o: { code: string; detail: string }) => req.payload.logger.warn({ ...o, msg: 'ai run refused/failed' })
     if (!isJsonRequest(req.headers)) return aiErrorResponse(Err.validation('AI.BadContentType', 'non-JSON body'), log)
-    const gate = await aiGate(req.payload, req, wizardLimiter)
+    const gate = await aiGate(req.payload, req)
     if (!gate.ok) return aiErrorResponse(gate.errors[0]!, log)
     await addDataAndFileToRequest(req)
     const body = (req.data ?? {}) as { kind?: unknown }
