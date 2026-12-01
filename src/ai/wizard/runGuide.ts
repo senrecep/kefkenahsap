@@ -1,4 +1,4 @@
-import type { Payload } from 'payload'
+import type { Payload, PayloadRequest } from 'payload'
 import { Err } from 'tsentials/errors'
 import { Result } from 'tsentials/result'
 import type { DateTimeProvider } from 'tsentials/time'
@@ -12,7 +12,8 @@ import { routing } from '@/i18n/routing'
 import { slugify } from '@/lib/slug'
 import { cleanWizardGuide, usablePhotoIds } from './guide'
 import { wizardGuideBody, wizardGuideEditorConfig } from './lexical'
-import { freeSlug, guideDraftData, runErrorMessage, WIZARD_QUEUE, type GuideRunInput } from './runs'
+import { withoutPhotos, type SaveInput } from './review'
+import { freeSlug, guideDraftData, runErrorMessage, saveErrorOf, WIZARD_QUEUE, type GuideRunInput } from './runs'
 
 /** Creates the `ai-runs` row (queued) and queues its job. The caller kicks the runner (kickJobs). */
 export function startGuideRun(payload: Payload, a: { userId: number; input: GuideRunInput }): Promise<Result<{ id: number }>> {
@@ -112,4 +113,24 @@ export async function runGuideJob(payload: Payload, runId: number, clock: DateTi
   if (done.ok) return done.value
   payload.logger.error({ err: done.errors[0]!.description, runId }, 'wizardGuide: run failed')
   return fail(done.errors[0]!)
+}
+
+/**
+ * "Taslağı kaydet" (#297): the run's guide draft without the body photos and cover the person unticked. Always a draft
+ * save (`draft: true`, no `_status`): a non-draft Turkish save by an editor would publish. Access is the caller's.
+ */
+export function saveGuideRun(req: PayloadRequest, run: { status: string; resultRef?: string | null }, input: SaveInput): Promise<Result<{ id: number }>> {
+  const [collection, docId] = run.resultRef?.split(':') ?? []
+  if (run.status !== 'ready' || collection !== 'guides' || !docId) return Promise.resolve(Result.failure(Err.conflict('Run.NotReady', `run is ${run.status}`)))
+  const id = Number(docId)
+  return Result.tryAsync(
+    async () => {
+      const as = { req, overrideAccess: false, locale: lang, draft: true, depth: 0 } as const
+      const guide = await req.payload.findByID({ collection: 'guides', id, ...as })
+      const body = withoutPhotos(guide.body as Parameters<typeof withoutPhotos>[0], new Set(input.rejectedPhotoIds))
+      await req.payload.update({ collection: 'guides', id, ...as, data: { body, ...(input.rejectCover ? { cover: null } : {}) } as never })
+      return { id }
+    },
+    (e) => saveErrorOf(e, id),
+  )
 }

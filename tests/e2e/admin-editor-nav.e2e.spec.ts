@@ -77,6 +77,8 @@ test.describe('editor menu and advanced fields (#293)', () => {
     await page.locator('#action-save-draft').click()
     await expect(page.locator('.payload-toast-container')).toContainText(/başarı|kaydedildi/i)
     await page.getByRole('button', { name: 'Yayınla: TR' }).click()
+    // #297: the editor's press asks first.
+    await page.getByRole('dialog').filter({ hasText: 'Yayınlansın mı?' }).getByRole('button', { name: 'Evet, yayınla' }).click()
 
     const payload = await getPayload({ config })
     const published = async () => payload.findByID({ collection: 'projects', id: projectId, locale: 'all', draft: false, depth: 0 })
@@ -118,6 +120,8 @@ test.describe('editor menu and advanced fields (#293)', () => {
       await page.locator('#action-save-draft').click()
       await expect(page.locator('.payload-toast-container')).toContainText(/başarı|kaydedildi/i)
       await page.getByRole('button', { name: 'Yayınla: TR' }).click()
+      // #297: the editor's press asks first.
+      await page.getByRole('dialog').filter({ hasText: 'Yayınlansın mı?' }).getByRole('button', { name: 'Evet, yayınla' }).click()
 
       const published = async () => payload.findByID({ collection: 'guides', id: guide.id, locale: 'all', draft: false, depth: 0 })
       await expect.poll(async () => (await published()).excerpt).toMatchObject({ tr: 'Kısa cevap.' })
