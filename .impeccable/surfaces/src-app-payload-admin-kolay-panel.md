@@ -175,4 +175,12 @@ While the AI works (a job, 20–60s), the screen says "Yazı hazırlanıyor… g
 - Claims stay owner-only: wizards never write years, counts, prices or testimonials unless the person typed them.
 
 ## Recorded adaptations
-(none yet; the build machine appends here)
+- #273: The phone bar mounts in `admin.components.header` (a server component that reads the user's role). It is `position: fixed`, so it sits outside Payload's layout. It stays below Payload's modals and popups (z-index 25) so drawers cover it.
+- #273: The bar shows a tab only when its admin view is registered (`admin.components.views` key `fotograflar`, falling back to `galeri`, and `asistan`). Asistan stays hidden until its view lands. "Fotoğraflar" points to Galeri until the Fotoğraflar view replaces it.
+- #273: The "Ekle" sheet is a native `<dialog>` styled as a bottom sheet, not Payload's `Drawer`. The `Drawer` only slides in from the side, while `<dialog>` gives a modal focus trap, Escape to close and a backdrop with no extra code. Its rows point to today's routes: Galeri (upload), `projects/create` and `guides/create`. The wizard issues will repoint them.
+- #273: The hamburger has no visible "Diğer" label yet. Payload names it "Aç Menü" through `aria-label`, so a visible "Diğer" would break WCAG 2.5.3 (Label in Name). Renaming it takes a translation override of a shared Payload key, which is an open question for the owner.
+- #273: While Payload's nav drawer is open, the bar hides, so the drawer's last links and log-out stay reachable.
+- #273: Labels stay on one line (≥16px) so the bar stays 64px tall. Four tabs fit at 360px, but five do not: "Fotoğraflar" is about 95px wide and the cells are 72px. The issue that registers the Asistan view must settle this with the owner, either a shorter label, a two-line 72px bar or a different layout.
+- #273: Tokens are mapped onto Payload's semantic stops only: `--theme-bg`/`--theme-text`, elevation 0/50/100/150/650/800, success-500 for focus, `--font-body` and `--style-radius-m`. Payload's other grey steps stay as they are. The fonts are declared with `@font-face` in `custom.scss`, because the generated admin layout cannot take `next/font`.
+- #273: Payload's 14–15px leftovers (nav group headings, media file names, Galeri inline badges, AI notes) were raised to 16px.
+- #273: The desktop left nav keeps its current shape (Galeri link on top, media and categories hidden from editors). Cutting it down to the five entries plus "Diğer" is owned by #293 (editor menu and hidden advanced fields), once the views those entries open have landed.
