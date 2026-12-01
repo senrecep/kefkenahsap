@@ -24,7 +24,8 @@ export const slugFrom =
       const candidate = n === 1 ? r.value : `${r.value}-${n}`
       const where: Where = { slug: { equals: candidate } }
       if (originalDoc?.id != null) where.id = { not_equals: originalDoc.id }
-      const { totalDocs } = await req.payload.count({ collection: collection.slug as never, where, locale: req.locale === 'all' ? undefined : (req.locale ?? undefined), req })
+      // trash: a doc in the trash keeps its slug (#283), so a generated slug skips it too.
+      const { totalDocs } = await req.payload.count({ collection: collection.slug as never, where, trash: true, locale: req.locale === 'all' ? undefined : (req.locale ?? undefined), req })
       if (totalDocs === 0) return candidate
     }
   }

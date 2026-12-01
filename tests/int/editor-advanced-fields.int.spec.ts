@@ -7,6 +7,7 @@ import config from '@/payload.config'
 
 const editor = { id: 900_101, role: 'editor', collection: 'users', email: 'editor@example.test' } as never
 const admin = { id: 900_102, role: 'admin', collection: 'users', email: 'admin@example.test' } as never
+// Editor updates save drafts: a non-draft editor save publishes every language, which #265's guard refuses.
 const asEditor = { overrideAccess: false, user: editor } as const
 
 type Entry = { key: string; condition?: (...a: never[]) => unknown }
@@ -66,7 +67,17 @@ describe('advanced fields per role', () => {
     cleanup.push({ collection: 'projects', id: third.id })
     expect([first.slug, second.slug, third.slug]).toEqual([`ayni-baslik-${stamp}`, `ayni-baslik-${stamp}-2`, `ayni-baslik-${stamp}-3`])
     // Saving the first again must not move it off its own slug.
-    expect((await payload.update({ collection: 'projects', id: first.id, data: { title, slug: '' }, ...asEditor })).slug).toBe(first.slug)
+    expect((await payload.update({ collection: 'projects', id: first.id, data: { title, slug: '' }, draft: true, ...asEditor })).slug).toBe(first.slug)
+  })
+
+  it('a title held by a project in the trash (#281) also gets a free slug instead of the trash error', async () => {
+    const title = `Çöpteki Başlık ${Date.now()}`
+    const trashed = await payload.create({ collection: 'projects', data: { title }, ...asEditor })
+    cleanup.push({ collection: 'projects', id: trashed.id })
+    await payload.update({ collection: 'projects', id: trashed.id, data: { deletedAt: new Date().toISOString() } })
+    const fresh = await payload.create({ collection: 'projects', data: { title }, ...asEditor })
+    cleanup.push({ collection: 'projects', id: fresh.id })
+    expect(fresh.slug).toBe(`${trashed.slug}-2`)
   })
 
   it('an editor update keeps the hidden values', async () => {
@@ -75,7 +86,7 @@ describe('advanced fields per role', () => {
       data: { title: `Gelişmiş ${Date.now()}`, duration: '3 hafta', areaValue: 40, areaUnit: 'm2', mapPin: { lat: 41.1, lng: 29.05 } },
     })
     cleanup.push({ collection: 'projects', id: project.id })
-    const saved = await payload.update({ collection: 'projects', id: project.id, data: { city: 'İstanbul' }, ...asEditor })
+    const saved = await payload.update({ collection: 'projects', id: project.id, data: { city: 'İstanbul' }, draft: true, ...asEditor })
     expect(saved).toMatchObject({ slug: project.slug, duration: '3 hafta', areaValue: 40, areaUnit: 'm2', mapPin: { lat: 41.1, lng: 29.05 }, city: 'İstanbul' })
   })
 })
