@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { FAKE_TAG_IMAGE, fakeHooks } from '@/ai/fake'
 import { syncMediaLocales } from '@/ai/translate/media'
-import { releaseStuckMediaJobs, STUCK_AFTER_MS } from '@/jobs/releaseStuck'
+import { releaseStuckJobs, STUCK_AFTER_MS } from '@/jobs/releaseStuck'
 import type { I18nSync } from '@/lib/media/i18nSync'
 import { createFakeDateTimeProvider } from 'tsentials/time'
 
@@ -96,7 +96,7 @@ describe('translateMedia (#203)', () => {
     expect((await read(id, 'en')).alt).toBe('[EN] Havuz kenarında teak deck')
     expect(((await read(id, 'tr')).i18nSync as I18nSync).stale).toEqual({ de: 'edited' })
 
-    const r = await syncMediaLocales({ payload, req: await createLocalReq({}, payload), id, force: true })
+    const r = await syncMediaLocales({ payload, req: await createLocalReq({}, payload), id, force: true, source: 'button' })
     expect(r.ok).toBe(true)
     const de = await read(id, 'de')
     expect(de.alt).toBe('[DE] Havuz kenarında teak deck')
@@ -162,8 +162,8 @@ describe('translateMedia (#203)', () => {
     await payload.update({ collection: 'payload-jobs', id: job.id, data: { processing: true } })
     const soon = createFakeDateTimeProvider(new Date(Date.now() + STUCK_AFTER_MS - 60_000))
     const later = createFakeDateTimeProvider(new Date(Date.now() + STUCK_AFTER_MS + 60_000))
-    expect(await releaseStuckMediaJobs(payload, soon)).toBe(0)
-    expect(await releaseStuckMediaJobs(payload, later)).toBeGreaterThanOrEqual(1)
+    expect(await releaseStuckJobs(payload, soon)).toBe(0)
+    expect(await releaseStuckJobs(payload, later)).toBeGreaterThanOrEqual(1)
     expect((await payload.findByID({ collection: 'payload-jobs', id: job.id, depth: 0 })).processing).toBe(false)
     await payload.delete({ collection: 'payload-jobs', id: job.id })
   })
