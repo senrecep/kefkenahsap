@@ -82,6 +82,10 @@ test.describe('editor home assistant (#310)', () => {
     for (const h of await page.locator('.kp-agent button, .kp-agent textarea').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height)))
       expect(h).toBeGreaterThanOrEqual(48)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+    // Admin text base is 18px, meta lines included; only the "Asistan yazıyor…"/receipt status speaks, not the whole log.
+    for (const size of await page.locator('.kp-agent p, .kp-agent li').evaluateAll((els) => els.map((e) => parseFloat(getComputedStyle(e).fontSize))))
+      expect(size).toBeGreaterThanOrEqual(18)
+    await expect(page.locator('.kp-agent [aria-live]:not([role])')).toHaveCount(0)
 
     expect(await trashed(payload, ids)).toEqual([false, false, false])
     await card.getByRole('button', { name: 'Evet, çöpe at' }).click()

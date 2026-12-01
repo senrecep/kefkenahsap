@@ -155,7 +155,7 @@ export function AgentChat({ api, first }: { api: string; first: string }) {
 
   return (
     <div className="kp-agent__chat">
-      <ol className="kp-agent__log" aria-live="polite">
+      <ol className="kp-agent__log">
         {messages.map((m, i) => {
           if (m.role === 'user')
             return (

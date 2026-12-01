@@ -145,7 +145,7 @@
   gap: 8px;
   margin: 0;
   color: var(--kp-ink-soft);
-  font-size: 17px;
+  font-size: 18px;
 }
 
 .kp-agent__links {
@@ -220,7 +220,7 @@
 .kp-agent__target-meta {
   margin: 0;
   color: var(--kp-ink-soft);
-  font-size: 17px;
+  font-size: 18px;
 }
 
 .kp-agent__target-meta--warn {
