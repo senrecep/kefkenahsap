@@ -20,8 +20,8 @@ export const JOB_QUEUES = [
 ] as const
 
 /**
- * A queued job waits at most this long, plus the round in front of it. There is no kick at queue time: jobs are queued
- * from afterChange hooks, before the save commits, so an immediate round could run a job against the old document.
+ * A queued job waits at most this long, plus the round in front of it. No kick from afterChange hooks: they queue before
+ * the save commits, so an immediate round could run a job against the old document. kickJobs() is only for rows already committed.
  */
 export const KICK_INTERVAL_MS = 10_000
 
@@ -62,8 +62,7 @@ export function startJobKick(payload: Payload): void {
   void k()
 }
 
-/**
- * #296: asks for a round now instead of at the next tick. Only for jobs queued outside a transaction (e.g. POST
- * /api/ai/runs), whose row is already committed. A no-op where the runner never started (Vitest, scripts).
- */
-export const kickJobs = (): void => void g.__jobKick?.()
+/** #287: one more round now (coalesced with a pending one), when this process's runner has started. No-op otherwise. */
+export function kickJobs(): void {
+  void g.__jobKick?.()
+}

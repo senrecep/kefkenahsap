@@ -20,6 +20,7 @@ export const TRANSLATE_SPECS = {
   projects: { title: 'title', text: ['title', 'duration', 'finish'], rich: ['story'] },
   pages: { title: 'title', text: ['title', 'seo.title', 'seo.description'], rich: ['body'] },
   guides: { title: 'title', text: ['title', 'excerpt', 'seo.title', 'seo.description'], rich: ['body'], arrays: { faq: ['q', 'a'] } },
+  regions: { title: 'name', text: ['name'], rich: ['body'] },
 } satisfies Record<string, TranslateSpec>
 
 export type TranslatableCollection = keyof typeof TRANSLATE_SPECS
@@ -106,6 +107,47 @@ export function applySegments(source: Doc, target: Doc, spec: TranslateSpec, out
     data[f] = rows.map((row: Record<string, unknown>, i) =>
       Object.fromEntries(keys.map((k) => [k, out[`a:${f}:${i}:${k}`] ?? row[k]])),
     )
+  }
+  return data
+}
+
+/** Every translated field of a spec: plain text paths, Lexical fields, array fields. */
+export const specFields = (spec: TranslateSpec) => [...spec.text, ...spec.rich, ...Object.keys(spec.arrays ?? {})]
+
+/**
+ * #303: one string per spec field, for provenance hashes: plain text as is, Lexical as its text nodes, arrays as their
+ * translated keys per row ('' when blank). Row ids and Lexical formats are left out, so a saved copy reads the same.
+ */
+export function fieldTexts(doc: Doc, spec: TranslateSpec): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const f of spec.text) out[f] = blank(get(doc, f)) ? '' : (get(doc, f) as string)
+  for (const f of spec.rich) out[f] = richBlank(get(doc, f)) ? '' : JSON.stringify(textNodes(lexRoot(get(doc, f))).map((n) => n.text))
+  for (const [f, keys] of Object.entries(spec.arrays ?? {})) {
+    const rows = get(doc, f)
+    out[f] = arrayBlank(rows) ? '' : JSON.stringify((rows as Record<string, unknown>[]).map((r) => keys.map((k) => r[k] ?? '')))
+  }
+  return out
+}
+
+/** The spec cut down to the given fields (collectSegments with an empty target then sends exactly those). */
+export const onlyFields = (spec: TranslateSpec, fields: string[]): TranslateSpec => ({
+  title: spec.title,
+  text: spec.text.filter((f) => fields.includes(f)),
+  rich: spec.rich.filter((f) => fields.includes(f)),
+  arrays: Object.fromEntries(Object.entries(spec.arrays ?? {}).filter(([f]) => fields.includes(f))),
+})
+
+/** Update data that empties the given fields of the target locale (groups keep their other values). */
+export function clearFields(target: Doc, spec: TranslateSpec, fields: string[]): Record<string, unknown> {
+  const data: Record<string, unknown> = {}
+  for (const f of fields) {
+    if (spec.rich.includes(f)) data[f] = null
+    else if (spec.arrays?.[f]) data[f] = []
+    else {
+      const [group, field] = f.split('.')
+      if (field === undefined) data[group!] = null
+      else data[group!] = { ...((data[group!] ?? get(target, group!) ?? {}) as object), [field]: null }
+    }
   }
   return data
 }

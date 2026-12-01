@@ -8,7 +8,7 @@ import type { AiSetting } from '@/payload-types'
 import { modelPrices } from '../catalog'
 import { aiModel, MAX_OUTPUT_TOKENS, resolveChain } from '../models'
 import { AGENT_SYSTEM } from '../prompts/agent'
-import { extendReservation, reserveBudget, settleUsage, usageUser } from '../reserve'
+import { alertSafely, extendReservation, reserveBudget, settleUsage, usageUser } from '../reserve'
 import { firstStepInputTokens, nextStepInputTokens, stepCost, stepEstimate } from './budget'
 import { chainModel } from './chain'
 import { agentTools } from './tools'
@@ -39,11 +39,18 @@ export async function runAgent(a: Args) {
   const prices = await modelPrices()
   const maxOutputTokens = MAX_OUTPUT_TOKENS.agent
   const limits = { budgetUsd: settings.monthlyBudgetUsd, capUsd: settings.agentMonthlyCapUsd ?? null, clock }
+  // #271: a budget refusal (not the agent cap, AI.AgentCap*) tells the owner, as budgetedRun does.
+  const alertIfRefused = async (code: string | undefined) => {
+    if (code?.startsWith('AI.Budget')) await alertSafely(payload, limits.budgetUsd, clock, true)
+  }
 
   let nextInput = firstStepInputTokens(AGENT_SYSTEM, messages)
   let held = stepEstimate(chain, prices, nextInput, maxOutputTokens)
   const reserved = await reserveBudget(payload, { ...limits, task: 'agent', source: 'agent', userId: usageUser(req), conversationId, estimateUsd: held })
-  if (!reserved.ok) return reserved
+  if (!reserved.ok) {
+    await alertIfRefused(reserved.errors[0]?.code)
+    return reserved
+  }
   const usageId = reserved.value.id
 
   const used = { costUsd: 0, inputTokens: 0, outputTokens: 0, model: undefined as string | undefined }
@@ -53,6 +60,7 @@ export async function runAgent(a: Args) {
     const failed = error === undefined ? {} : { costUsd: Math.max(used.costUsd, held), error: String((error as Error)?.message ?? error).slice(0, 300) }
     const s = await Result.tryAsync(() => settleUsage(payload, usageId, held, { ok: error === undefined, ...used, ...failed }))
     if (!s.ok) payload.logger.error({ usageId, err: s.errors[0]?.description }, 'ai budget: agent settle failed')
+    await alertSafely(payload, limits.budgetUsd, clock)
   }
 
   const result = streamText({
@@ -80,6 +88,7 @@ export async function runAgent(a: Args) {
           return false
         }
         stoppedBy = grown.errors[0]!.code
+        await alertIfRefused(stoppedBy)
         payload.logger.warn({ usageId, code: stoppedBy, detail: grown.errors[0]!.description }, 'ai agent: stopped before the next step')
         return true
       },

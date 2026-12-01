@@ -82,13 +82,14 @@ export const getReferences = (locale: Locale) =>
         limit: 200,
         sort: '_order',
         select: { name: true, location: true, projects: true },
-        joins: { projects: { limit: 20, where: published } },
+        // The join reads trashed docs too (spike #275 §5), and populate turns them into null (#282).
+        joins: { projects: { limit: 20, where: { and: [published, { deletedAt: { exists: false } }] } } },
       })
       return res.docs.map((r) => ({
         id: r.id,
         name: r.name,
         location: r.location,
-        projects: (r.projects?.docs ?? []).filter((p): p is Project => typeof p === 'object' && Boolean(p.slug)).map((p) => ({ id: p.id, title: p.title, slug: p.slug! })),
+        projects: (r.projects?.docs ?? []).filter((p): p is Project => Boolean(p && typeof p === 'object' && p.slug)).map((p) => ({ id: p.id, title: p.title, slug: p.slug! })),
       }))
     },
     ['references', locale],

@@ -41,11 +41,11 @@ export async function KategoriMetniView({ initPageResult, params, searchParams }
     const categories = await payload.find({ collection: 'categories', locale: lang, draft: true, depth: 0, pagination: false, sort: '_order', select: { name: true }, overrideAccess: false, req })
     step = (
       <>
-        <p className="kp-wizard__step">Adım 1 / 3</p>
-        <h1 className="kp-wizard__title">Kategori metni</h1>
-        <p className="kp-wizard__lead">Yapay zekâ seçtiğiniz kategori için kısa açıklama, 300–600 kelimelik metin ve sık sorulan soruları hazırlar. Fiyat yazmaz.</p>
+        <p className="wizard__step">Adım 1 / 3</p>
+        <h1 className="wizard__title">Kategori metni</h1>
+        <p className="wizard__help">Yapay zekâ seçtiğiniz kategori için kısa açıklama, 300–600 kelimelik metin ve sık sorulan soruları hazırlar. Fiyat yazmaz.</p>
         {runId && (
-          <p className="kp-wizard__error" role="alert">
+          <p className="wizard__error" role="alert">
             Bu hazırlık bulunamadı. Yeniden başlatın.
           </p>
         )}
@@ -56,13 +56,13 @@ export async function KategoriMetniView({ initPageResult, params, searchParams }
     const prepared = viewHref(payload.config.admin.components?.views ?? {}, ['hazirlananlar'], admin)
     step = (
       <>
-        <p className="kp-wizard__step">Adım 2 / 3</p>
-        <h1 className="kp-wizard__title">Hazırlanıyor</h1>
-        <p className="kp-wizard__lead" role="status">
+        <p className="wizard__step">Adım 2 / 3</p>
+        <h1 className="wizard__title">Hazırlanıyor</h1>
+        <p className="wizard__help" role="status">
           «{input?.topic}» metni hazırlanıyor… genelde 1 dakika sürer.
         </p>
         <RunWatcher id={run.id} startedAt={run.createdAt} />
-        <p className="kp-wizard__hint">
+        <p className="wizard__help">
           Bu sırada başka işlere bakabilirsiniz. Hazır olunca{' '}
           {prepared ? (
             <Link href={prepared} prefetch={false}>
@@ -78,14 +78,16 @@ export async function KategoriMetniView({ initPageResult, params, searchParams }
   } else if (run.status === 'failed') {
     step = (
       <>
-        <p className="kp-wizard__step">Adım 2 / 3</p>
-        <h1 className="kp-wizard__title">Hazırlanamadı</h1>
-        <p className="kp-wizard__error" role="alert">
+        <p className="wizard__step">Adım 2 / 3</p>
+        <h1 className="wizard__title wizard__failed">
           <TriangleAlert aria-hidden size={24} strokeWidth={1.75} />
+          Hazırlanamadı
+        </h1>
+        <p className="wizard__error" role="alert">
           {run.error}
         </p>
-        <div className="kp-wizard__actions">
-          <Link className="kp-wizard__btn kp-wizard__btn--primary" href={`${self}?kategori=${input?.categoryId}`} prefetch={false}>
+        <div className="wizard__actions">
+          <Link className="wizard__btn wizard__btn--primary" href={`${self}?kategori=${input?.categoryId}`} prefetch={false}>
             Baştan başla
           </Link>
         </div>
@@ -103,46 +105,44 @@ export async function KategoriMetniView({ initPageResult, params, searchParams }
     const flags = claimFlags(JSON.stringify(output), [JSON.stringify(input), ...siteFacts(site), run.createdAt].join('\n'))
     step = (
       <>
-        <p className="kp-wizard__step">Adım 3 / 3</p>
-        <h1 className="kp-wizard__title">Kontrol edin</h1>
-        {hadText && <p className="kp-wizard__note">Bu kategoride metin var. Kaydedince yeni metin taslak olur; sitedeki metin siz yayınlayana kadar değişmez.</p>}
+        <p className="wizard__step">Adım 3 / 3</p>
+        <h1 className="wizard__title">Kontrol edin</h1>
+        {hadText && <p className="wizard__note wizard__note--warn">Bu kategoride metin var. Kaydedince yeni metin taslak olur; sitedeki metin siz yayınlayana kadar değişmez.</p>}
         {flags.length > 0 && (
-          <p className="kp-wizard__note">
+          <p className="wizard__note wizard__note--warn">
             <TriangleAlert aria-hidden size={24} strokeWidth={1.75} />
             Metinde {flags.map((f) => `«${f}»`).join(', ')} geçiyor. Fiyat ve yıl yalnızca sizin verdiğiniz bilgilerden gelmeli; doğru değilse kaydettikten sonra düzenleme ekranında silin.
           </p>
         )}
-        <article className="kp-wizard__preview" aria-label="Önizleme">
-          <h2>{category?.name ?? input?.topic}</h2>
-          <p className="kp-wizard__short">{output.shortDesc}</p>
+        <article className="wizard__preview" aria-label="Önizleme">
+          <h1>{category?.name ?? input?.topic}</h1>
+          <p className="wizard__excerpt">{output.shortDesc}</p>
           <RichText data={output.body as SerializedEditorState} converters={siteConverters(lang)} disableContainer />
           <h2>Sık sorulan sorular</h2>
-          <dl className="kp-wizard__faq">
-            {output.faq.map((f, i) => (
-              <div key={i}>
-                <dt>{f.q}</dt>
-                <dd>{f.a}</dd>
-              </div>
-            ))}
-          </dl>
+          {output.faq.map((f, i) => (
+            <details key={i} className="wizard__faq">
+              <summary>{f.q}</summary>
+              <p>{f.a}</p>
+            </details>
+          ))}
         </article>
         {saved ? (
           <>
-            <p className="kp-wizard__saved" role="status">
+            <h2 className="wizard__heading wizard__saved" role="status">
               <FilePen aria-hidden size={24} strokeWidth={1.75} />
               Taslak kaydedildi — sitede görünmüyor
-            </p>
-            <p className="kp-wizard__hint">Yayınlamak için düzenleme ekranındaki «Yayınla» düğmesini kullanın.</p>
-            <div className="kp-wizard__actions">
-              <Link className="kp-wizard__btn kp-wizard__btn--primary" href={`${admin}/collections/categories/${input!.categoryId}`} prefetch={false}>
+            </h2>
+            <p className="wizard__help">Yayınlamak için düzenleme ekranındaki «Yayınla» düğmesini kullanın.</p>
+            <div className="wizard__actions">
+              <Link className="wizard__btn wizard__btn--primary" href={`${admin}/collections/categories/${input!.categoryId}`} prefetch={false}>
                 Düzenleme ekranında aç
               </Link>
             </div>
           </>
         ) : (
-          <div className="kp-wizard__actions">
+          <div className="wizard__actions wizard__actions--sticky">
             <SaveDraft id={run.id} />
-            <Link className="kp-wizard__btn" href={`${self}?kategori=${input!.categoryId}`} prefetch={false}>
+            <Link className="wizard__btn" href={`${self}?kategori=${input!.categoryId}`} prefetch={false}>
               Baştan yaz
             </Link>
           </div>
@@ -163,7 +163,9 @@ export async function KategoriMetniView({ initPageResult, params, searchParams }
       user={req.user ?? undefined}
       visibleEntities={{ collections: visibleEntities?.collections, globals: visibleEntities?.globals }}
     >
-      <main className="kp-wizard">{step}</main>
+      <main className="wizard">
+        <div className="wizard__panel">{step}</div>
+      </main>
     </DefaultTemplate>
   )
 }

@@ -1,18 +1,19 @@
+import type { PostgresAdapter } from '@payloadcms/db-postgres'
 import { addDataAndFileToRequest, type Endpoint, type Payload } from 'payload'
 import { Err } from 'tsentials/errors'
 import { Result } from 'tsentials/result'
+import { SystemDateTimeProvider } from 'tsentials/time'
 
 import { aiErrorResponse, aiGate, isJsonRequest, positiveId } from '@/ai/guard'
 import { parseProjectRunInput } from '@/ai/project/project'
-import { startProjectRun } from '@/ai/project/runProject'
+import { saveProjectRun, startProjectRun } from '@/ai/project/runProject'
+import { checkRateLimit } from '@/ai/reserve'
 import { parseCategoryRunInput } from '@/ai/wizard/category'
 import { parseSaveInput } from '@/ai/wizard/review'
 import { saveCategoryRun, startCategoryRun } from '@/ai/wizard/runCategory'
 import { saveGuideRun, startGuideRun } from '@/ai/wizard/runGuide'
 import { canReadRun, parseGuideRunInput, runErrorMessage, WIZARD_MESSAGES } from '@/ai/wizard/runs'
 import { kickJobs } from '@/jobs/kick'
-
-// One wizard run counts once against the rate limit, however long it takes (ANALYSIS.md question 38b).
 
 const respond = (err: { code: string; description: string }, log: (o: { code: string; detail: string }) => void) => {
   const m = WIZARD_MESSAGES[err.code]
@@ -21,18 +22,12 @@ const respond = (err: { code: string; description: string }, log: (o: { code: st
   return Response.json({ error: m.message, code: err.code }, { status: m.status })
 }
 
-const startGuide = async (payload: Payload, userId: number, body: unknown) => {
-  const input = parseGuideRunInput(body)
-  return input.ok ? startGuideRun(payload, { userId, input: input.value }) : input
-}
-const startCategory = async (payload: Payload, userId: number, body: unknown) => {
-  const input = parseCategoryRunInput(body)
-  return input.ok ? startCategoryRun(payload, { userId, input: input.value }) : Result.failure<{ id: number }>(input.errors[0]!)
-}
-
-const startProject = async (payload: Payload, userId: number, body: unknown) => {
-  const input = parseProjectRunInput(body)
-  return input.ok ? startProjectRun(payload, { userId, input: input.value }) : Result.failure<{ id: number }>(input.errors[0]!)
+// Each kind's body parser, returning the start to run once #269's rate check passes (a bad body gets its 400 first).
+type Start = (payload: Payload, userId: number) => Promise<Result<{ id: number }>>
+const starters: Record<string, (body: unknown) => Result<Start>> = {
+  wizardGuide: (body) => Result.map(parseGuideRunInput(body), (input): Start => (payload, userId) => startGuideRun(payload, { userId, input })),
+  draftProject: (body) => Result.map(parseProjectRunInput(body), (input): Start => (payload, userId) => startProjectRun(payload, { userId, input })),
+  draftCategory: (body) => Result.map(parseCategoryRunInput(body), (input): Start => (payload, userId) => startCategoryRun(payload, { userId, input })),
 }
 
 /**
@@ -52,9 +47,19 @@ export const aiRunStartEndpoint: Endpoint = {
     const body = (req.data ?? {}) as { kind?: unknown }
     // aiGate let only staff through, and staff are rows of the users collection.
     const userId = req.user!.id as number
-    const starters: Record<string, typeof startGuide> = { wizardGuide: startGuide, draftProject: startProject, draftCategory: startCategory }
-    const start = Object.hasOwn(starters, String(body.kind)) ? starters[String(body.kind)] : undefined
-    const run = start ? await start(req.payload, userId, body) : Result.failure<{ id: number }>(Err.validation('Wizard.BadRequest', `kind=${String(body.kind)}`))
+    const parse = Object.hasOwn(starters, String(body.kind)) ? starters[String(body.kind)] : undefined
+    if (!parse) return respond(Err.validation('Wizard.BadRequest', `kind=${String(body.kind)}`), log)
+    const start = parse(body)
+    if (!start.ok) return respond(start.errors[0]!, log)
+    // One wizard run counts once against #269's rate limit, here: its queued/running runs have no ai_usage row yet, and
+    // the job skips the check (rateChecked), so it never fails a run already accepted (ANALYSIS.md question 38b).
+    // shortcut: two parallel starts can both pass (not under the reserve lock); fine for one editor's button presses.
+    const pending = await req.payload.count({ collection: 'ai-runs', where: { user: { equals: userId }, status: { in: ['queued', 'running'] } } })
+    if (pending.totalDocs > 0) {
+      const limited = await checkRateLimit((req.payload.db as unknown as PostgresAdapter).drizzle, userId, SystemDateTimeProvider, pending.totalDocs)
+      if (!limited.ok) return aiErrorResponse(limited.errors[0]!, log)
+    }
+    const run = await start.value(req.payload, userId)
     if (!run.ok) return respond(run.errors[0]!, log)
     kickJobs()
     return Response.json({ id: run.value.id, status: 'queued' }, { status: 202 })
@@ -73,8 +78,9 @@ async function readableRun(req: Parameters<Endpoint['handler']>[0]) {
 
 /**
  * POST /api/ai/runs/:id/save ("Taslağı kaydet"). A guide run (#297) { rejectedPhotoIds?, rejectCover? }: the run's guide
- * draft without the photos the person unticked. A category run (#302): its text becomes a Turkish draft of the category;
- * the body is not read (no `_status`, no priceGuide). Never publishes (karar 91).
+ * draft without the photos the person unticked. A project run (#301) takes { facts, gallery, cover, tags } instead
+ * (parseProjectSave). A category run (#302): its text becomes a Turkish draft of the category; the body is not read (no
+ * `_status`, no priceGuide). Never publishes (karar 91); publishing is the edit screen's, behind its confirmation.
  */
 export const aiRunSaveEndpoint: Endpoint = {
   path: '/ai/runs/:id/save',
@@ -89,9 +95,13 @@ export const aiRunSaveEndpoint: Endpoint = {
       return saved.ok ? Response.json(saved.value) : respond(saved.errors[0]!, log)
     }
     await addDataAndFileToRequest(req)
-    const input = parseSaveInput(req.data)
-    if (!input.ok) return respond(input.errors[0]!, log)
-    const saved = await saveGuideRun(req, run, input.value)
+    let saved
+    if (run.kind === 'draftProject') saved = await saveProjectRun(req, run, req.data)
+    else {
+      const input = parseSaveInput(req.data)
+      if (!input.ok) return respond(input.errors[0]!, log)
+      saved = await saveGuideRun(req, run, input.value)
+    }
     if (!saved.ok) return respond(saved.errors[0]!, log)
     return Response.json({ id: saved.value.id })
   },

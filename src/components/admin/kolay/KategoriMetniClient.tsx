@@ -3,6 +3,8 @@
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 
+import { progressShare } from './wizard'
+
 const NOTES_KEY = 'kp-kategori-metni-notes'
 const OFFLINE = 'Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edip yeniden deneyin.'
 
@@ -57,10 +59,12 @@ export function StartForm({ categories, initialCategory, self }: { categories: {
   }
 
   return (
-    <form className="kp-wizard__form" onSubmit={submit} noValidate>
-      <label className="kp-wizard__field">
+    <form className="wizard__panel" onSubmit={submit} noValidate>
+      <label className="wizard__label" htmlFor="kategori-select">
         Kategori
-        <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} required>
+      </label>
+      <div className="wizard__field">
+        <select id="kategori-select" className="wizard__input" value={categoryId} onChange={(e) => setCategoryId(e.target.value)} required>
           <option value="">Seçin</option>
           {categories.map((c) => (
             <option key={c.id} value={c.id}>
@@ -68,24 +72,23 @@ export function StartForm({ categories, initialCategory, self }: { categories: {
             </option>
           ))}
         </select>
-      </label>
-      <label className="kp-wizard__field">
+      </div>
+      <label className="wizard__label" htmlFor="kategori-notes">
         Notlar (isteğe bağlı)
-        <textarea
-          rows={6}
-          ref={notes}
-          onChange={(e) => writeNotes(e.target.value)}
-          aria-describedby="kp-wizard-example"
-        />
-        <small id="kp-wizard-example">Örnek: «İroko ve thermowood kullanıyoruz, montajı kendi ekibimiz yapıyor, bakım soruları olsun». Her satıra bir not.</small>
       </label>
+      <div className="wizard__field">
+        <textarea id="kategori-notes" className="wizard__input wizard__textarea" rows={6} ref={notes} onChange={(e) => writeNotes(e.target.value)} aria-describedby="kategori-notes-help" />
+      </div>
+      <p id="kategori-notes-help" className="wizard__help">
+        Örnek: «İroko ve thermowood kullanıyoruz, montajı kendi ekibimiz yapıyor, bakım soruları olsun». Her satıra bir not.
+      </p>
       {error && (
-        <p className="kp-wizard__error" role="alert">
+        <p className="wizard__error" role="alert">
           {error}
         </p>
       )}
-      <div className="kp-wizard__actions">
-        <button type="submit" className="kp-wizard__btn kp-wizard__btn--primary" disabled={busy}>
+      <div className="wizard__actions">
+        <button type="submit" className="wizard__btn wizard__btn--primary" disabled={busy}>
           {busy ? 'Başlatılıyor…' : 'Metni hazırla'}
         </button>
       </div>
@@ -94,11 +97,10 @@ export function StartForm({ categories, initialCategory, self }: { categories: {
 }
 
 const POLL_MS = 4000
-const TYPICAL_MS = 60_000
 
 /**
  * Step 2 (#302): polls GET /api/ai/runs/:id and re-renders the page once the run leaves "preparing". The line grows
- * with elapsed time against the typical minute and never claims a percentage (surface brief §4).
+ * with elapsed time (#297's progressShare) and never claims a percentage (surface brief §4).
  */
 export function RunWatcher({ id, startedAt }: { id: number; startedAt: string }) {
   const router = useRouter()
@@ -115,9 +117,9 @@ export function RunWatcher({ id, startedAt }: { id: number; startedAt: string })
     void tick()
     return () => clearInterval(timer)
   }, [id, startedAt, router])
-  const share = Math.min(0.95, elapsed / TYPICAL_MS)
+  const share = progressShare(elapsed)
   return (
-    <div className="kp-wizard__progress" aria-hidden>
+    <div className="wizard__progress" aria-hidden>
       <span style={{ inlineSize: `${Math.round(share * 100)}%` }} />
     </div>
   )
@@ -145,11 +147,11 @@ export function SaveDraft({ id }: { id: number }) {
   return (
     <>
       {error && (
-        <p className="kp-wizard__error" role="alert">
+        <p className="wizard__error" role="alert">
           {error}
         </p>
       )}
-      <button type="button" className="kp-wizard__btn kp-wizard__btn--primary" onClick={save} disabled={busy}>
+      <button type="button" className="wizard__btn wizard__btn--primary" onClick={save} disabled={busy}>
         {busy ? 'Kaydediliyor…' : 'Taslağı kaydet'}
       </button>
     </>

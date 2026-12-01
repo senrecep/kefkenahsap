@@ -116,7 +116,8 @@ export function runGuideJob(payload: Payload, runId: number, clock: DateTimeProv
 
     const result = await budgetedRun(
       payload,
-      { task: 'wizardGuide', source: 'wizard', docRef: `ai-runs:${runId}`, userId, budgetUsd: settings.monthlyBudgetUsd, clock },
+      // Counted at the start (POST /api/ai/runs): a press after it must not fail a run the editor was told is preparing.
+      { task: 'wizardGuide', source: 'wizard', docRef: `ai-runs:${runId}`, userId, rateChecked: true, budgetUsd: settings.monthlyBudgetUsd, clock },
       {
         chain: resolveChain('wizardGuide', { wizardGuide: settings.wizardGuide }, process.env),
         getModel: aiModel('wizardGuide'),
