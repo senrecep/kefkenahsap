@@ -1,7 +1,7 @@
 import { BlocksFeature, EXPERIMENTAL_TableFeature, FixedToolbarFeature, HeadingFeature, lexicalEditor, type FeatureProviderServer } from '@payloadcms/richtext-lexical'
 import type { Block, CollectionConfig } from 'payload'
 
-import { isAdmin, isStaff, publishedOrStaff, staffUpdatesUntrashed } from '@/access'
+import { isAdmin, isStaff, notForEditor, notForEditorUnlessInvalid, publishedOrStaff, staffUpdatesUntrashed } from '@/access'
 import { editorPublishesDefaultLocaleOnly } from '@/access/publish'
 import { notifyOnPublish, rememberLiveLocales } from '@/hooks/publishNotify'
 import { slugFrom, trashedSlugGuard, validSlug } from '@/hooks/slug'
@@ -69,14 +69,14 @@ export const Guides: CollectionConfig = {
       index: true,
       hooks: { beforeValidate: [slugFrom('title')] },
       validate: validSlug,
-      admin: { position: 'sidebar', description: 'Boş bırakılırsa başlıktan üretilir.' },
+      admin: { position: 'sidebar', description: 'Boş bırakılırsa başlıktan üretilir.', condition: notForEditorUnlessInvalid('slug', validSlug) },
     },
     {
       name: 'showAuthor',
       type: 'checkbox',
       defaultValue: false,
       label: 'Yazar kutusunu göster',
-      admin: { position: 'sidebar', description: 'Açıksa yazının altında kurucunun adı (Site Bilgileri › Kurucu) yazar olarak görünür.' },
+      admin: { position: 'sidebar', condition: notForEditor, description: 'Açıksa yazının altında kurucunun adı (Site Bilgileri › Kurucu) yazar olarak görünür.' },
     },
     { name: 'relatedCategories', type: 'relationship', relationTo: 'categories', hasMany: true, label: 'İlgili hizmetler', admin: { position: 'sidebar' } },
     {
@@ -114,7 +114,7 @@ export const Guides: CollectionConfig = {
             },
           ],
         },
-        { label: 'SEO', fields: [seoField()] },
+        { label: 'SEO', admin: { condition: notForEditor }, fields: [seoField()] },
       ],
     },
   ],

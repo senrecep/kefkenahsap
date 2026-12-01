@@ -74,6 +74,7 @@ export default buildConfig({
       graphics: { Logo: '/components/admin/Brand#Logo', Icon: '/components/admin/Brand#Icon' },
       beforeDashboard: ['/components/admin/EditorHome#EditorHome'],
       beforeNavLinks: ['/components/admin/GaleriNavLink#GaleriNavLink'],
+      Nav: '/components/admin/kolay/Nav#Nav',
       header: ['/components/admin/kolay/TabBar#TabBar'],
       views: {
         galeri: { Component: '/components/admin/GaleriView#GaleriView', path: '/galeri' },
