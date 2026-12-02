@@ -111,3 +111,11 @@ Analiz ve spike raporları: `docs/kolay-panel/`. Plan: `docs/PLAN.md` §15.
 94. Eski WP fotoğrafı çöpteyken eski upload ve attachment adresleri de kategori sayfasına 302 döner; kalıcı silinince 301 (karar 88'i genişletir).
 95. Tombstone hedefinde kategori var ama o dilde slug'ı yoksa hedef o dilin galeri sayfasıdır (karar 91'i genişletir).
 96. Fotoğraflar (Media) karar 92'nin istisnasıdır: taslak olmadığı için çöpe atma ve geri yükleme Payload'ın kendi çöp yolunu kullanır (sunucu zamanı, yetki ayrımı, publishGate `trash: true`). Kolon seam'i yalnızca taslaklı koleksiyonlar içindir (sahip onayı 2026-11-30, #277).
+97. **2026-12-02 F4 PR sorularına sahip cevapları (karar 97–104).** Çöpten geri yükleme, silinmeden önce yayında olan tüm dilleri birlikte geri getirir (#283, PR #353). Karar 88'i ve 92'yi uygular; geri yükleme `publishDoc`'tan geçmez.
+98. Sihirbazlardaki "Yayınla" butonu da `publishDoc` seam'inden geçer (#380). Önizleme sayfası yok (#297/#301). Karar 91'deki "sihirbazlarda Yayınla butonu yoktur" maddesini değiştirir; karar 72'nin "yalnızca aktif dil" kuralı korunur.
+99. "Hazırlananlar" listesinde admin herkesin AI çalışmasını, editör yalnız kendisininkini görür (#296).
+100. Süresi dolmuş, hâlâ bekleyen Asistan onay kartları her gece silinir (#305, #381).
+101. Asistan'dan "yayından kaldır" kaydı tüm dillerde yayından kaldırır (#309).
+102. Etiketler (Tags) otomatik çeviriye girer (#382). AI, elle yazılan etiketin türünü önerir (#300, #383). Karar 80'in otomatik çeviri kapsamını etiketlere genişletir.
+103. Bölge sayfaları otomatik çeviriye girmez (#303, #379). Karar 25 ve karar 91'in "bölge sayfaları AI'a açılmaz" maddesi geçerlidir.
+104. Brief §5'teki tam ekran Asistan görünümü (öneri hapları, Geçmiş, makbuzda Geri al) F4 kapsamına alınır (#310, #384).
