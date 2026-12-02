@@ -153,13 +153,17 @@ describe('translateDoc (#303)', () => {
     await runQueued('guides', g.id)
     expect((await read(g.id, en, true)).excerpt).toBe(tag(en, 'Yeni giriş.'))
   })
+})
 
-  it('regions are translated too (name + body)', async () => {
-    const r = await payload.create({ collection: 'regions', locale: tr, data: { name: `Sarıyer ${stamp}` } })
+describe('regions are never auto-translated (decision 103, #379)', () => {
+  it('a TR region save (create, then a name + body change) queues no translateDoc job, and the job refuses a region', async () => {
+    const r = await payload.create({ collection: 'regions', locale: tr, data: { name: `Sarıyer ${stamp}`, body: lex('Elle yazılan bölge metni.') as never } })
     cleanup.push({ collection: 'regions', id: r.id })
-    await runQueued('regions', r.id)
-    const draft = await payload.findByID({ collection: 'regions', id: r.id, locale: en, fallbackLocale: false, draft: true, depth: 0 })
-    expect(draft.name).toBe(tag(en, `Sarıyer ${stamp}`))
+    await payload.update({ collection: 'regions', id: r.id, locale: tr, data: { name: `Sarıyer kıyısı ${stamp}`, body: lex('Değişen metin.') as never } })
+    const { docs } = await payload.find({ collection: 'payload-jobs', where: { taskSlug: { equals: 'translateDoc' } }, limit: 1000, depth: 0 })
+    expect(docs.filter((j) => (j.input as { collection?: string; id?: string }).collection === 'regions' && (j.input as { id?: string }).id === String(r.id))).toEqual([])
+    const res = await syncDocLocales({ payload, req: await createLocalReq({}, payload), collection: 'regions', id: r.id })
+    expect(Result.isFailure(res) && res.errors[0]?.code).toBe('Translate.NotTranslatable')
   })
 })
 
