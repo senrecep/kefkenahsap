@@ -1,6 +1,6 @@
 // #381 (decision 100): the nightly purgeAgentActions job deletes agent cards (#305) that are still `pending` after their
 // expiresAt. Finished audit rows (executed, rejected, failed, expired) stay, whatever their expiresAt.
-// The fake clock also sweeps other suites' expired pending cards in this DB: assertions are on this file's ids only.
+// The fake clock is in the past, so only this file's cards are old enough to go; live cards of other suites stay.
 import { getPayload, type Payload } from 'payload'
 import { createFakeDateTimeProvider } from 'tsentials/time'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -10,7 +10,7 @@ import config from '@/payload.config'
 
 let payload: Payload
 const ids: number[] = []
-const NOW = new Date('2030-06-01T03:45:00.000Z')
+const NOW = new Date('2000-01-01T03:45:00.000Z')
 const MINUTE = 60_000
 
 async function card(status: 'pending' | 'executed' | 'rejected' | 'failed' | 'expired', expiresAt: Date) {
