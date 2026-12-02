@@ -159,6 +159,7 @@ export interface Config {
     tasks: {
       purgeExpiredLeads: TaskPurgeExpiredLeads;
       purgeTrash: TaskPurgeTrash;
+      purgeAgentActions: TaskPurgeAgentActions;
       tagImage: TaskTagImage;
       translateMedia: TaskTranslateMedia;
       translateDoc: TaskTranslateDoc;
@@ -1056,6 +1057,7 @@ export interface PayloadJob {
           | 'inline'
           | 'purgeExpiredLeads'
           | 'purgeTrash'
+          | 'purgeAgentActions'
           | 'tagImage'
           | 'translateMedia'
           | 'translateDoc'
@@ -1100,6 +1102,7 @@ export interface PayloadJob {
         | 'inline'
         | 'purgeExpiredLeads'
         | 'purgeTrash'
+        | 'purgeAgentActions'
         | 'tagImage'
         | 'translateMedia'
         | 'translateDoc'
@@ -2418,6 +2421,16 @@ export interface TaskPurgeExpiredLeads {
  * via the `definition` "TaskPurgeTrash".
  */
 export interface TaskPurgeTrash {
+  input?: unknown;
+  output: {
+    deleted?: number | null;
+  };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskPurgeAgentActions".
+ */
+export interface TaskPurgeAgentActions {
   input?: unknown;
   output: {
     deleted?: number | null;
