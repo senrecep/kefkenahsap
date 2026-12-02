@@ -20,7 +20,8 @@ export const publishEndpoint = (collection: PublishCollection): Endpoint => ({
     const id = positiveId(req.routeParams?.id)
     if (id === undefined) return Response.json({ message: 'Yayınlanacak kayıt bulunamadı.' }, { status: 404 })
     await addDataAndFileToRequest(req)
-    const r = await publishDoc({ req, collection, id, data: req.data })
+    // depth 0 like the REST call it replaces: the edit view rebuilds its form state from `doc`.
+    const r = await publishDoc({ req, collection, id, data: req.data, depth: 0 })
     if (r.ok) return Response.json({ doc: r.value, message: 'Yayınlandı.' })
     const [e] = r.errors
     const status = STATUS[e?.code ?? ''] ?? 500

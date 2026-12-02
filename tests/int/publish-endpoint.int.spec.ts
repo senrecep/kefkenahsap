@@ -14,6 +14,7 @@ let send: MockInstance
 let token: string
 const stamp = Date.now()
 const guides: number[] = []
+const categories: number[] = []
 const users: number[] = []
 const env = { ...process.env }
 const tr = routing.defaultLocale
@@ -41,6 +42,7 @@ afterAll(async () => {
     else process.env[k] = env[k]
   }
   for (const id of guides) await payload.delete({ collection: 'guides', id }).catch(() => {})
+  for (const id of categories) await payload.delete({ collection: 'categories', id }).catch(() => {})
   for (const id of users) await payload.delete({ collection: 'users', id }).catch(() => {})
 })
 
@@ -76,6 +78,15 @@ describe('PATCH /api/guides/:id/publish (editor "Yayınla: TR")', () => {
     // The unsaved edit in the form is what goes live, not the older saved draft.
     expect((await publicGuide(g.id, tr))?.title).toBe(`Uç nokta düzeltilmiş ${stamp}`)
     expect(send).toHaveBeenCalledTimes(1)
+  })
+
+  it('answers at depth 0 like the REST call it replaces (relations stay ids in the form)', async () => {
+    const c = await payload.create({ collection: 'categories', locale: tr, data: { name: `Uç nokta kategori ${stamp}`, slug: `uc-nokta-kategori-${stamp}` } as never, context: { skipAi: true } })
+    categories.push(c.id)
+    const g = await draftGuide(`Uç nokta ilişki ${stamp}`)
+    const res = await pressPublish(g.id, tr, { relatedCategories: [c.id] })
+    expect(res.status).toBe(200)
+    expect(((await res.json()) as { doc: { relatedCategories: unknown[] } }).doc.relatedCategories).toEqual([c.id])
   })
 
   it('a pending EN draft stays off the public site', async () => {

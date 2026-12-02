@@ -13,7 +13,7 @@ export type PublishCollection = (typeof PUBLISH_COLLECTIONS)[number]
  * one), never every language, so a pending AI translation draft stays off the site. Access is the caller's
  * (`overrideAccess: false`): an editor can publish only Turkish (src/access/publish.ts).
  */
-export function publishDoc(a: { req: PayloadRequest; collection: PublishCollection; id: number | string; data?: Record<string, unknown> }) {
+export function publishDoc(a: { req: PayloadRequest; collection: PublishCollection; id: number | string; data?: Record<string, unknown>; depth?: number }) {
   const locale = a.req.locale ?? routing.defaultLocale
   if (!routing.locales.includes(locale as Locale)) return ResultAsync.failure(Err.validation('Publish.InvalidLocale', `Bilinmeyen dil: ${locale}`))
   return ResultAsync.try(
@@ -24,6 +24,7 @@ export function publishDoc(a: { req: PayloadRequest; collection: PublishCollecti
         locale: locale as Locale,
         publishSpecificLocale: locale,
         draft: false,
+        ...(a.depth === undefined ? {} : { depth: a.depth }),
         overrideAccess: false,
         req: a.req,
         data: { ...a.data, _status: 'published' },
