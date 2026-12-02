@@ -130,6 +130,8 @@ The `purgeTrash` job runs daily at 03:30 (container clock, Payload job schedule 
 - **Accepted (PLAN §15.5):** while a photo is in the trash its files stay in R2 and the CDN keeps serving them to anyone who has the exact URL. They go only when the job deletes the photo for good. To remove a file sooner, the admin deletes the photo for good from the trash.
 - After the purge only the R2 bucket's object versions (if versioning is on, decision 91) and the nightly DB dump can bring a photo back.
 
+The `purgeAgentActions` job runs daily at 03:45 (`45 3 * * *`) and deletes Asistan confirmation cards (`agent-actions`) still pending after their 10-minute window (decision 100). Executed, rejected, failed and expired rows are the audit log and stay.
+
 ### CDN must not cache 404s for a year (#216)
 
 Incident 2026-10-18: a photo's old URLs were requested after a rename and answered 404; the `kefken: cdn immutable` rule cached that 404 for a year (`cache-control: max-age=31536000`, `cf-cache-status: HIT`). A new upload that reused the same keys then kept getting the cached 404.
