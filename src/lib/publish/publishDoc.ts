@@ -1,5 +1,5 @@
 import type { PayloadRequest } from 'payload'
-import { Err } from 'tsentials/errors'
+import { Err, ErrorMetadata } from 'tsentials/errors'
 import { ResultAsync } from 'tsentials/result'
 
 import { routing, type Locale } from '@/i18n/routing'
@@ -32,8 +32,8 @@ export function publishDoc(a: { req: PayloadRequest; collection: PublishCollecti
       const status = (e as { status?: number })?.status
       if (status === 403) return Err.forbidden('Publish.Forbidden', 'Bu dili yayınlama yetkiniz yok.')
       if (status === 404) return Err.notFound('Publish.NotFound', 'Yayınlanacak kayıt bulunamadı.')
-      // A validation error keeps its message so the caller can show what is missing.
-      if (status === 400) return Err.validation('Publish.Invalid', String((e as Error).message))
+      // A validation error keeps its message and field errors so the caller can show what is missing.
+      if (status === 400) return Err.validation('Publish.Invalid', String((e as Error).message), ErrorMetadata.fromRecord({ errors: (e as { data?: { errors?: unknown } }).data?.errors ?? [] }))
       a.req.payload.logger.error({ err: e, collection: a.collection, id: a.id }, 'publishDoc failed')
       return Err.unexpected('Publish.Failed', 'Yayınlanamadı.')
     },

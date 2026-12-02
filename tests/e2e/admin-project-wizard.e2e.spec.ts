@@ -162,8 +162,13 @@ test.describe('project wizard (#301)', () => {
       await expect(card).toBeHidden()
       expect(await publicCount()).toBe(0)
       await page.getByRole('button', { name: 'Yayınla: TR' }).click()
+      // #380 (decision 98): the press goes through publishDoc's endpoint, not Payload's REST update.
+      const published = page.waitForResponse((r) => r.url().includes(`/api/projects/${projectId}/publish?`) && r.request().method() === 'PATCH')
       await card.getByRole('button', { name: 'Evet, yayınla' }).click()
+      expect((await published).status()).toBe(200)
       await expect.poll(publicCount, { timeout: 15_000 }).toBe(1)
+      // The form takes the answer as Payload's own: nothing left to publish.
+      await expect(page.getByRole('button', { name: 'Yayınla: TR' })).toBeDisabled()
       await expect.poll(linked, { timeout: 15_000 }).toEqual([projectId, projectId, projectId, projectId])
       await context.close()
     })

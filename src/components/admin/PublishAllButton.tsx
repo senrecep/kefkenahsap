@@ -18,6 +18,7 @@ import { useId } from 'react'
 
 import { roleOf } from '@/access'
 import { localeName } from '@/i18n/localeNames'
+import { PUBLISH_COLLECTIONS } from '@/lib/publish/publishDoc'
 import './kolay/confirm.css'
 
 /**
@@ -46,10 +47,13 @@ function PublishSubmit({ query, label, confirm }: { query: string; label: string
 
   if (!hasPublishPermission) return null
   const canPublish = modified || unpublishedVersionCount > 0 || !hasPublishedDoc
-  const path = globalSlug ? `/globals/${globalSlug}` : `/${collectionSlug}${id ? `/${id}` : ''}`
+  // #380 (decision 98): a saved record of a drafts collection publishes through publishDoc (src/endpoints/publish.ts); a
+  // global, or a record not created yet (publishDoc only updates), keeps Payload's REST call.
+  const viaPublishDoc = Boolean(id && collectionSlug && (PUBLISH_COLLECTIONS as readonly string[]).includes(collectionSlug))
+  const path = globalSlug ? `/globals/${globalSlug}` : `/${collectionSlug}${id ? `/${id}` : ''}${viaPublishDoc ? '/publish' : ''}`
 
   async function publish() {
-    const result = await submit({ action: `${config.routes.api}${path}?depth=0&${query}`, overrides: { _status: 'published' } })
+    const result = await submit({ action: `${config.routes.api}${path}?depth=0&${query}`, overrides: { _status: 'published' }, ...(viaPublishDoc ? { method: 'PATCH' } : {}) })
     if (result) {
       setUnpublishedVersionCount(0)
       setMostRecentVersionIsAutosaved(false)
