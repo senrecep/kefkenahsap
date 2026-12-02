@@ -115,6 +115,20 @@ describe('PATCH /api/guides/:id/publish (editor "Yayınla: TR")', () => {
     expect(await publicGuide(g.id, tr)).toBeUndefined()
   })
 
+  it('a document another user holds the lock on is refused (423) and nothing is published, like the REST call', async () => {
+    const g = await draftGuide(`Uç nokta kilitli ${stamp}`)
+    const holder = await payload.create({ collection: 'users', data: { email: `pe-lock-${stamp}@example.test`, password: `P-${stamp}-l`, role: 'admin' } as never })
+    users.push(holder.id)
+    await payload.create({ collection: 'payload-locked-documents', data: { document: { relationTo: 'guides', value: g.id }, user: { relationTo: 'users', value: holder.id } } as never })
+
+    const res = await pressPublish(g.id, tr, { title: `Uç nokta kilit üstüne ${stamp}` })
+
+    expect(res.status).toBe(423)
+    expect(((await res.json()) as { message: string }).message).toBe('Bu kaydı şu anda başka bir kullanıcı düzenliyor.')
+    expect(await publicGuide(g.id, tr)).toBeUndefined()
+    expect(send).not.toHaveBeenCalled()
+  })
+
   it('without a session it is 401', async () => {
     const g = await draftGuide(`Uç nokta oturumsuz ${stamp}`)
     const request = new Request(`http://localhost/api/guides/${g.id}/publish?locale=${tr}`, { method: 'PATCH' })

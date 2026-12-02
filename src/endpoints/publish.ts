@@ -4,7 +4,7 @@ import { ErrorMetadata } from 'tsentials/errors'
 import { positiveId } from '@/ai/guard'
 import { publishDoc, type PublishCollection } from '@/lib/publish/publishDoc'
 
-const STATUS: Record<string, number> = { 'Publish.Forbidden': 403, 'Publish.NotFound': 404, 'Publish.Invalid': 400, 'Publish.InvalidLocale': 400 }
+const STATUS: Record<string, number> = { 'Publish.Forbidden': 403, 'Publish.NotFound': 404, 'Publish.Invalid': 400, 'Publish.InvalidLocale': 400, 'Publish.Locked': 423 }
 
 /**
  * #380 (decision 98): PATCH /api/<collection>/:id/publish = the editor's "Yayınla: TR" (PublishAllButton), where both
@@ -20,8 +20,8 @@ export const publishEndpoint = (collection: PublishCollection): Endpoint => ({
     const id = positiveId(req.routeParams?.id)
     if (id === undefined) return Response.json({ message: 'Yayınlanacak kayıt bulunamadı.' }, { status: 404 })
     await addDataAndFileToRequest(req)
-    // depth 0 like the REST call it replaces: the edit view rebuilds its form state from `doc`.
-    const r = await publishDoc({ req, collection, id, data: req.data, depth: 0 })
+    // depth 0 and the lock check like the REST call it replaces: the edit view rebuilds its form state from `doc`.
+    const r = await publishDoc({ req, collection, id, data: req.data, depth: 0, overrideLock: false })
     if (r.ok) return Response.json({ doc: r.value, message: 'Yayınlandı.' })
     const [e] = r.errors
     const status = STATUS[e?.code ?? ''] ?? 500

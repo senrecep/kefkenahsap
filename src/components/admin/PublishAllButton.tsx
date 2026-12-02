@@ -18,7 +18,7 @@ import { useId } from 'react'
 
 import { roleOf } from '@/access'
 import { localeName } from '@/i18n/localeNames'
-import { PUBLISH_COLLECTIONS } from '@/lib/publish/publishDoc'
+import { PUBLISH_COLLECTIONS } from '@/lib/publish/collections'
 import './kolay/confirm.css'
 
 /**
