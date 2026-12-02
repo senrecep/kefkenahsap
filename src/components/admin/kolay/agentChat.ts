@@ -2,7 +2,7 @@ import { RESULT_CLOSE, RESULT_OPEN } from '@/ai/agent/markers'
 import type { AgentTool } from '@/lib/agent/actions'
 import type { CardDetails, Target, TargetResult } from '@/lib/agent/confirm'
 import { ACTION_TTL_MS } from '@/lib/agent/ttl'
-import { UNDO_DRAFT_TOOLS } from '@/lib/agent/undoable'
+import { UNDO_DRAFT_TOOLS, undoIds } from '@/lib/agent/undoable'
 import type { UIMessage } from 'ai'
 
 /**
@@ -51,16 +51,19 @@ export const cardIds = (messages: UIMessage[]): number[] =>
 export type CardState =
   | { kind: 'open'; until?: number }
   | { kind: 'busy' }
-  | { kind: 'done'; text: string; errors: string[] }
+  | { kind: 'done'; text: string; errors: string[]; undo: boolean }
   | { kind: 'cancelled' }
   | { kind: 'expired'; note?: string }
   | { kind: 'error'; note: string }
 export type StoredCard = { status: string; expiresAt: string; result?: unknown }
 
+/** The receipt after "Evet"; #384: `undo` = "Geri al" has something to reverse. */
+export const doneState = (card: Card, result: { status: string; targets: TargetResult[] }): CardState => ({ kind: 'done', ...receiptText(card, result), undo: undoIds(card.tool, result.targets).length > 0 })
+
 /** #384: a card of a reopened chat as the server last saw it: done → its receipt, still pending → open until its expiry, else passive. */
 export function restoredCard(card: Card, row: StoredCard | undefined, nowMs: number): CardState {
   const targets = (row?.result as { targets?: TargetResult[] } | null | undefined)?.targets
-  if ((row?.status === 'executed' || row?.status === 'failed') && targets) return { kind: 'done', ...receiptText(card, { status: row.status, targets }) }
+  if ((row?.status === 'executed' || row?.status === 'failed') && targets) return doneState(card, { status: row.status, targets })
   const until = row ? Date.parse(row.expiresAt) : NaN
   return row?.status === 'pending' && until > nowMs ? { kind: 'open', until } : { kind: 'expired' }
 }

@@ -189,10 +189,12 @@ export const aiAgentEndpoint: Endpoint = {
       const userId = usageUser(req)
       return r.value.result.toUIMessageStreamResponse({
         // #384: the chat is saved for "Geçmiş" when the answer ends (aborted ones too); a failed save is only logged.
+        // Saved: the stored row + the user's new text + this reply (nextHistory), never the client's copy of the history.
         originalMessages: (req.data as { messages: UIMessage[] }).messages,
-        onEnd: async ({ messages }) => {
+        onEnd: async ({ responseMessage }) => {
           if (userId === undefined) return
-          const saved = await saveConversation(req.payload, { userId, conversationId, messages })
+          const userMessage = (req.data as { messages: UIMessage[] }).messages.at(-1)!
+          const saved = await saveConversation(req.payload, { userId, conversationId, userMessage, response: responseMessage })
           if (!saved.ok) req.payload.logger.error({ conversationId, err: saved.errors[0]?.description }, 'ai agent: chat not saved')
         },
         onError: () => 'Asistan şu an yanıt veremiyor. Biraz sonra tekrar deneyin.',
@@ -209,7 +211,7 @@ export const aiAgentEndpoint: Endpoint = {
 const AGENT_STATUS: Partial<Record<AppError['type'], number>> = { Validation: 400, Unauthorized: 401, Forbidden: 403, NotFound: 404, Conflict: 409 }
 /** Edge mapping for "Evet": the error's own Turkish text, except unexpected ones (logged where they happened). */
 function agentFail(e: AppError): Response {
-  const status = AGENT_STATUS[e.type] ?? 500
+  const status = e.code === 'Agent.TooManyOpen' ? 429 : (AGENT_STATUS[e.type] ?? 500)
   return Response.json({ error: status === 500 ? 'İşlem tamamlanamadı. Tekrar deneyin.' : e.description, code: e.code }, { status, headers: { 'Cache-Control': 'private, no-store' } })
 }
 
@@ -238,7 +240,8 @@ export const aiAgentConfirmEndpoint: Endpoint = {
 
 /**
  * POST /api/ai/agent/undo { id } (#384, decision 104): "Geri al" on a receipt of agent-actions row `id`. Opens the
- * reverse as a new pending card (openUndo); nothing changes until its "Evet". No model call, so no budget gate.
+ * reverse as a new pending card (openUndo); nothing changes until its "Evet". No model call, so no budget gate and no
+ * agent on/off check (as /confirm); repeated clicks are capped by the user's open cards (MAX_OPEN_CARDS, 429).
  */
 export const aiAgentUndoEndpoint: Endpoint = {
   path: '/ai/agent/undo',

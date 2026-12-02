@@ -151,7 +151,14 @@ describe('#384: Geri al and restored chats', () => {
       kind: 'done',
       text: '2 fotoğraf çöp kutusuna taşındı',
       errors: [],
+      undo: true,
     })
+    // #384: a publish of an already-live page has nothing "Geri al" could reverse, so no button.
+    const pub = card({ tool: 'publish', args: { collection: 'projects', ids: [41], locale: 'tr' } })
+    const live = restoredCard(pub, { status: 'executed', expiresAt: until, result: { targets: [{ id: 41, ok: true }] } }, now)
+    expect(live.kind === 'done' && live.undo).toBe(false)
+    const fresh = restoredCard(pub, { status: 'executed', expiresAt: until, result: { targets: [{ id: 41, ok: true, wasDraft: true }] } }, now)
+    expect(fresh.kind === 'done' && fresh.undo).toBe(true)
     // Refused, expired, or purged by the nightly sweep (decision 100): passive, "Tekrar sor" stays.
     for (const row of [{ status: 'rejected', expiresAt: until }, { status: 'expired', expiresAt: until }, undefined]) expect(restoredCard(c, row, now)).toEqual({ kind: 'expired' })
   })

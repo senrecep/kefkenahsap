@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { draftRefCall, undoCall } from './undo'
-import { canUndo } from './undoable'
+import { canUndo, undoIds } from './undoable'
 
 const done = (tool: string, args: unknown, targets: { id: number; ok: boolean }[], status = 'executed') => ({ user: 7, status, tool, args, result: { targets } })
 
@@ -15,9 +15,15 @@ describe('undoCall (#384, decision 104): "Geri al" is built from the stored row,
     expect(r.ok && r.value).toEqual({ kind: 'call', tool: 'trashDocs', args: { collection: 'guides', ids: [5] } })
   })
 
-  it('a publish is undone by unpublishing', () => {
-    const r = undoCall(done('publish', { collection: 'projects', ids: [9], locale: 'tr' }, [{ id: 9, ok: true }]), 7)
+  it('a publish is undone by unpublishing only the docs that were drafts before it (unpublish takes every language offline)', () => {
+    const targets = [{ id: 9, ok: true, wasDraft: true }, { id: 10, ok: true }, { id: 11, ok: false, wasDraft: true }]
+    const r = undoCall(done('publish', { collection: 'projects', ids: [9, 10, 11], locale: 'en' }, targets), 7)
     expect(r.ok && r.value).toEqual({ kind: 'call', tool: 'unpublish', args: { collection: 'projects', ids: [9] } })
+  })
+
+  it('a publish of docs that were already live (or a row from before wasDraft was stored) is not undoable', () => {
+    const r = undoCall(done('publish', { collection: 'projects', ids: [9], locale: 'en' }, [{ id: 9, ok: true }]), 7)
+    expect(!r.ok && r.errors[0]!.code).toBe('Agent.WasLive')
   })
 
   it('a guide or project draft points to its run (the draft goes to the trash)', () => {
@@ -49,16 +55,29 @@ describe('undoCall (#384, decision 104): "Geri al" is built from the stored row,
   })
 })
 
+describe('undoIds: the targets "Geri al" would reverse (the receipt shows the button only when there are some)', () => {
+  it('done targets; for a publish only the ones that were drafts', () => {
+    expect(undoIds('trashDocs', [{ id: 1, ok: true }, { id: 2, ok: false }])).toEqual([1])
+    expect(undoIds('publish', [{ id: 1, ok: true }, { id: 2, ok: true, wasDraft: true }, { id: 3, ok: false, wasDraft: true }])).toEqual([2])
+    expect(undoIds('approveMedia', [{ id: 1, ok: true }])).toEqual([])
+  })
+})
+
 describe('draftRefCall: the run\'s "koleksiyon:id"', () => {
   it('becomes a trash card for that draft', () => {
-    const r = draftRefCall('guides:12')
+    const r = draftRefCall({ status: 'ready', resultRef: 'guides:12' })
     expect(r.ok && r.value).toEqual({ kind: 'call', tool: 'trashDocs', args: { collection: 'guides', ids: [12] } })
   })
 
   it('a run that has not written its draft yet cannot be undone', () => {
-    for (const ref of [null, undefined, '', 'guides:', 'users:3']) {
-      const r = draftRefCall(ref)
-      expect(!r.ok && r.errors[0]!.code, String(ref)).toBe('Agent.DraftNotReady')
+    for (const resultRef of [null, undefined, '', 'guides:', 'users:3']) {
+      const r = draftRefCall({ status: 'running', resultRef })
+      expect(!r.ok && r.errors[0]!.code, String(resultRef)).toBe('Agent.DraftNotReady')
     }
+  })
+
+  it('a failed run never writes a draft: a final answer, not "try again later"', () => {
+    const r = draftRefCall({ status: 'failed', resultRef: null })
+    expect(!r.ok && r.errors[0]!.code).toBe('Agent.DraftFailed')
   })
 })

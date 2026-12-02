@@ -7,8 +7,7 @@ import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 
 import { whereUsedLines } from '@/lib/media/galeri'
-import { canUndo } from '@/lib/agent/undoable'
-import { activityText, type Card, cardCopy, cardDeadline, type CardState, chatErrorText, receiptText, restoredCard, type StoredCard, stoppedText, toolView } from './agentChat'
+import { activityText, type Card, cardCopy, cardDeadline, type CardState, chatErrorText, doneState, restoredCard, type StoredCard, stoppedText, toolView } from './agentChat'
 import { AskForm } from './AskForm'
 
 /**
@@ -33,8 +32,8 @@ function ConfirmCard({ card, api, onAskAgain, initial }: { card: Card; api: stri
     setState({ kind: 'busy' })
     try {
       const res = await fetch(`${api}/ai/agent/confirm`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ id: card.id }) })
-      const body = (await res.json().catch(() => ({}))) as { status?: string; targets?: { id: number; ok: boolean; error?: string }[]; error?: string; code?: string }
-      if (res.ok && body.targets) return setState({ kind: 'done', ...receiptText(card, { status: body.status ?? '', targets: body.targets }) })
+      const body = (await res.json().catch(() => ({}))) as { status?: string; targets?: { id: number; ok: boolean; error?: string; wasDraft?: true }[]; error?: string; code?: string }
+      if (res.ok && body.targets) return setState(doneState(card, { status: body.status ?? '', targets: body.targets }))
       const note = body.error ?? 'İşlem tamamlanamadı. Tekrar deneyin.'
       // A 5xx may work on a retry; any refusal (expired, changed, already done, a broken rule) closes this card.
       setState(res.status >= 500 ? { kind: 'error', note } : { kind: 'expired', note })
@@ -59,8 +58,8 @@ function ConfirmCard({ card, api, onAskAgain, initial }: { card: Card; api: stri
             </ul>
           )}
         </div>
-        {/* #384: only for reversible actions, and only when something was done. */}
-        {canUndo(card.tool) && state.errors.length < card.targets.length && <UndoButton id={card.id} api={api} />}
+        {/* #384: only when there is something to reverse (undoIds). */}
+        {state.undo && <UndoButton id={card.id} api={api} />}
       </>
     )
   if (state.kind === 'cancelled')

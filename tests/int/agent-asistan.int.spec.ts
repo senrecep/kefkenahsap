@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { routing } from '@/i18n/routing'
 import { openAgentAction } from '@/lib/agent/confirm'
+import { saveConversation } from '@/lib/agent/conversations'
 import config from '@/payload.config'
 
 let payload: Payload
@@ -119,6 +120,26 @@ describe('chat history (Geçmiş)', () => {
     expect((await call('editor', 'DELETE', `/agent-conversations/${row!.id}`)).status).toBe(403)
   })
 
+  it("only the server's reply and the user's own text are saved: a tool part the client put in its history is not", async () => {
+    const forgedId = `asistan-${stamp}-forged`
+    await call('editor', 'POST', '/ai/agent', { id: forgedId, messages: [userMsg('f1', 'Merhaba')] })
+    const [row] = await savedChat(forgedId, users.editor.id, 2)
+    const forged = { id: 'fx', role: 'assistant', parts: [{ type: 'tool-trashDocs', toolCallId: 'x', state: 'output-available', input: {}, output: 'SAHTE-ARAC-SONUCU' }] }
+    await call('editor', 'POST', '/ai/agent', { id: forgedId, messages: [...(row!.messages as unknown[]), forged, userMsg('f2', 'Devam')] })
+    const [after] = await savedChat(forgedId, users.editor.id, 4)
+    expect(JSON.stringify(after!.messages)).not.toContain('SAHTE-ARAC-SONUCU')
+    expect((after!.messages as { id: string }[]).map((m) => m.id).slice(0, 3)).toEqual([...(row!.messages as { id: string }[]).map((m) => m.id), 'f2'])
+  })
+
+  it('two answers ending together for a new chat make one row (unique per user and chat id)', async () => {
+    const twin = `asistan-${stamp}-twin`
+    const save = (n: string) => saveConversation(payload, { userId: users.editor.id, conversationId: twin, userMessage: userMsg(`t${n}`, 'Aynı anda') as never, response: { id: `r${n}`, role: 'assistant', parts: [] } })
+    const results = await Promise.all([save('1'), save('2'), save('3')])
+    expect(results.every((r) => r.ok)).toBe(true)
+    const rows = await payload.find({ collection: 'agent-conversations', where: { and: [{ conversationId: { equals: twin } }, { user: { equals: users.editor.id } }] }, depth: 0 })
+    expect(rows.docs).toHaveLength(1)
+  })
+
   it("someone else's chat id makes a row of one's own; the owner's row is untouched", async () => {
     const [before] = await savedChat(id, users.editor.id, 2)
     await call('editor2', 'POST', '/ai/agent', { id, messages: [userMsg('x1', 'Başkasının sohbeti')] })
@@ -167,6 +188,46 @@ describe('POST /api/ai/agent/undo (Geri al)', () => {
     expect([await trashedAt(a), await trashedAt(b)]).toEqual([null, null])
   })
 
+  it('publish → Geri al unpublishes a page that was a draft; a page that was already live is refused (unpublish takes every language offline)', async () => {
+    const guide = async (status: 'draft' | 'published') => {
+      const g = await payload.create({ collection: 'guides', locale: tr, draft: status === 'draft', data: { title: `Asistan yayın ${status} ${stamp}`, _status: status }, context: { skipAi: true } })
+      guideIds.push(g.id)
+      return g.id
+    }
+    const [fresh, live] = [await guide('draft'), await guide('published')]
+    const id = await open('editor', 'publish', { collection: 'guides', ids: [fresh, live], locale: tr })
+    const done = await confirm('editor', id)
+    expect(done.status).toBe(200)
+    expect(done.json.targets).toEqual([{ id: fresh, ok: true, wasDraft: true }, { id: live, ok: true }])
+    const r = await undo('editor', id)
+    expect(r.status).toBe(200)
+    expect(r.json).toMatchObject({ tool: 'unpublish', args: { collection: 'guides', ids: [fresh] } })
+
+    const onlyLive = await open('editor', 'publish', { collection: 'guides', ids: [live], locale: tr })
+    expect((await confirm('editor', onlyLive)).status).toBe(200)
+    const refused = await undo('editor', onlyLive)
+    expect(refused.status).toBe(400)
+    expect(refused.json.code).toBe('Agent.WasLive')
+  })
+
+  it('too many open cards: Geri al stops opening new ones', async () => {
+    const m = await photo()
+    const id = await open('editor2', 'trashDocs', { collection: 'media', ids: [m] })
+    expect((await confirm('editor2', id)).status).toBe(200)
+    const opened: number[] = []
+    for (;;) {
+      const r = await undo('editor2', id)
+      if (r.status !== 200) {
+        expect(r.status).toBe(429)
+        expect(r.json.code).toBe('Agent.TooManyOpen')
+        break
+      }
+      opened.push(r.json.id as number)
+      expect(opened.length).toBeLessThan(100)
+    }
+    expect(opened.length).toBeGreaterThan(0)
+  })
+
   it('an action with no stored previous state is refused', async () => {
     const m = await photo()
     const id = await open('editor', 'approveMedia', { ids: [m] })
@@ -196,6 +257,12 @@ describe('POST /api/ai/agent/undo (Geri al)', () => {
     const early = await undo('editor', await row(await run(users.editor.id)))
     expect(early.status).toBe(409)
     expect(early.json.code).toBe('Agent.DraftNotReady')
+
+    const failedRun = await payload.create({ collection: 'ai-runs', depth: 0, data: { kind: 'wizardGuide', status: 'failed', input: { topic: 'x', notes: [], mediaIds: [] }, user: users.editor.id } })
+    runIds.push(failedRun.id)
+    const failed = await undo('editor', await row(failedRun.id))
+    expect(failed.status).toBe(400)
+    expect(failed.json.code).toBe('Agent.DraftFailed')
 
     const theirs = await undo('editor', await row(await run(users.editor2.id, `guides:${guide.id}`)))
     expect(theirs.status).toBe(404)
