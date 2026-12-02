@@ -7,6 +7,7 @@ import { slugFrom, trashedSlugGuard, validSlug } from '@/hooks/slug'
 import { adminRestoresOnly, serverTrashTime } from '@/hooks/trash'
 import { trashEndpoints } from '@/endpoints/trash'
 import { revalidateAfterChange, revalidateAfterDelete } from '@/hooks/revalidate'
+import { publishEndpoint } from '@/endpoints/publish'
 
 /**
  * Bölge sayfaları (/tr/bolgeler/<slug>, /en/areas/<slug>; decision #25). The body is written by hand, never templated
@@ -35,7 +36,7 @@ export const Regions: CollectionConfig = {
       },
     },
   },
-  endpoints: trashEndpoints({ collection: 'regions', label: 'Bölge' }),
+  endpoints: [...trashEndpoints({ collection: 'regions', label: 'Bölge' }), publishEndpoint('regions')],
   hooks: { beforeOperation: [editorPublishesDefaultLocaleOnly], beforeChange: [adminRestoresOnly, serverTrashTime, trashedSlugGuard, rememberLiveLocales], afterChange: [revalidateAfterChange('regions'), notifyOnPublish], afterDelete: [revalidateAfterDelete('regions')] },
   // Drafts: Payload's Delete/Restore stay with the admin (decision 93); staff trash through POST /api/regions/:id/trash (decision 92).
   access: { read: publishedOrStaff, create: isStaff, update: staffUpdatesUntrashed, delete: isAdmin },

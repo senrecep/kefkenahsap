@@ -9,6 +9,7 @@ import { RESERVED_CATEGORY_SLUGS } from '@/lib/slug'
 import { i18nSyncField, keepI18nSync, queueTranslateDoc } from '@/hooks/autoTranslate'
 import { revalidateAfterChange, revalidateAfterDelete } from '@/hooks/revalidate'
 import { adminRestoresOnly, serverTrashTime } from '@/hooks/trash'
+import { publishEndpoint } from '@/endpoints/publish'
 import { aiTranslateField, localeStatusField } from './aiFields'
 import { seoField } from './seoField'
 
@@ -34,7 +35,7 @@ export const Categories: CollectionConfig = {
         `${process.env.NEXT_PUBLIC_SITE_URL}/${locale?.code ?? 'tr'}/${data?.slug ?? ''}?preview=1`,
     },
   },
-  endpoints: categoryTrashEndpoints,
+  endpoints: [...categoryTrashEndpoints, publishEndpoint('categories')],
   hooks: {
     beforeOperation: [editorPublishesDefaultLocaleOnly],
     beforeChange: [adminRestoresOnly, serverTrashTime, trashedSlugGuard, rememberLiveLocales, keepI18nSync],
