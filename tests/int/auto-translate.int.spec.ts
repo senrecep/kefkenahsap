@@ -9,6 +9,7 @@ import { fakeCalls } from '@/ai/fake'
 import { autoTranslateTargets, syncDocLocales } from '@/ai/translate/doc'
 import { pendingTranslations } from '@/ai/translate/pending'
 import { routing } from '@/i18n/routing'
+import { findOrCreateTag } from '@/lib/media/tagQuick'
 
 let payload: Payload
 const stamp = Date.now()
@@ -19,7 +20,7 @@ const en = routing.locales.find((l) => l !== tr)!
 let targets: string[] = [en]
 let inactive: string[] = []
 const tag = (l: string, t: string) => `[${l.toUpperCase()}] ${t}`
-const cleanup: { collection: 'guides' | 'regions' | 'categories' | 'ai-usage'; id: number }[] = []
+const cleanup: { collection: 'guides' | 'regions' | 'categories' | 'tags' | 'users' | 'ai-usage'; id: number }[] = []
 
 beforeAll(async () => {
   const { default: config } = await import('@/payload.config')
@@ -36,7 +37,7 @@ beforeAll(async () => {
   inactive = routing.locales.filter((l) => l !== tr && !live(l))
 })
 afterAll(async () => {
-  const usage = await payload.find({ collection: 'ai-usage', where: { docRef: { contains: 'guides:' } }, pagination: false, depth: 0 })
+  const usage = await payload.find({ collection: 'ai-usage', where: { or: [{ docRef: { contains: 'guides:' } }, { docRef: { contains: 'tags:' } }] }, pagination: false, depth: 0 })
   for (const c of [...cleanup.reverse(), ...usage.docs.map((d) => ({ collection: 'ai-usage' as const, id: d.id }))])
     await payload.delete({ collection: c.collection, id: c.id }).catch(() => {})
   await payload.updateGlobal({ slug: 'aiSettings', data: { monthlyBudgetUsd: 10 } })
@@ -164,6 +165,59 @@ describe('regions are never auto-translated (decision 103, #379)', () => {
     expect(docs.filter((j) => (j.input as { collection?: string; id?: string }).collection === 'regions' && (j.input as { id?: string }).id === String(r.id))).toEqual([])
     const res = await syncDocLocales({ payload, req: await createLocalReq({}, payload), collection: 'regions', id: r.id })
     expect(Result.isFailure(res) && res.errors[0]?.code).toBe('Translate.NotTranslatable')
+  })
+})
+
+describe('tags are auto-translated (decision 102, #382)', () => {
+  // The real hand path: the panel's "+ Oluştur" and the agent card both create through findOrCreateTag as staff.
+  const staffReq = async () => {
+    const admin = await payload.create({ collection: 'users', data: { email: `at-tags-${stamp}-${cleanup.length}@local.test`, password: `pw-${stamp}`, name: 'Yönetici', role: 'admin' } })
+    cleanup.push({ collection: 'users', id: admin.id })
+    return createLocalReq({ user: { ...admin, collection: 'users' } as never }, payload)
+  }
+  const newTag = async (name: string, names: Record<string, string> = {}) => {
+    const { tag } = await findOrCreateTag(await staffReq(), { name, axis: 'setting', names })
+    cleanup.push({ collection: 'tags', id: tag.id })
+    return tag
+  }
+  const readTag = (id: number, locale: string) => payload.findByID({ collection: 'tags', id, locale: locale as 'tr', fallbackLocale: false, depth: 0 })
+
+  it('a new Turkish tag gets its name and slug in every served locale, so the /en gallery can show it', async () => {
+    const t = await newTag(`Havuz başı ${stamp}`)
+    await runQueued('tags', t.id)
+    for (const l of targets) {
+      const doc = await readTag(t.id, l)
+      expect(doc.name).toBe(tag(l, `Havuz başı ${stamp}`))
+      expect(doc.slug).toBeTruthy()
+    }
+    for (const l of inactive) expect((await readTag(t.id, l)).name ?? null).toBeNull()
+    // Tags have no drafts: the public EN read is where the gallery finds it.
+    const pub = await payload.find({ collection: 'tags', locale: en, fallbackLocale: false, overrideAccess: false, depth: 0, where: { id: { equals: t.id } } })
+    expect(pub.docs[0]?.name).toBe(tag(en, `Havuz başı ${stamp}`))
+  })
+
+  it('a name the user confirmed on the creation card is never overwritten', async () => {
+    const t = await newTag(`Bahçe köşesi ${stamp}`, { [en]: `Garden nook ${stamp}` })
+    await runQueued('tags', t.id)
+    expect((await readTag(t.id, en)).name).toBe(`Garden nook ${stamp}`)
+  })
+
+  it('over budget the tag is still created in Turkish; the job only reports the refusal', async () => {
+    await payload.updateGlobal({ slug: 'aiSettings', data: { monthlyBudgetUsd: 0 } })
+    try {
+      const t = await newTag(`Teras ucu ${stamp}`)
+      expect((await readTag(t.id, tr)).name).toBe(`Teras ucu ${stamp}`)
+      const calls = fakeCalls.length
+      await runQueued('tags', t.id)
+      expect(fakeCalls.length).toBe(calls)
+      expect((await readTag(t.id, en)).name ?? null).toBeNull()
+      const after = await readTag(t.id, tr)
+      expect(after.name).toBe(`Teras ucu ${stamp}`)
+      // The refusal is recorded (the job's failure path writes the TR provenance): EN is marked behind, not dropped.
+      for (const l of targets) expect((after.i18nSync as { stale?: Record<string, string> } | null)?.stale?.[l]).toBe('failed')
+    } finally {
+      await payload.updateGlobal({ slug: 'aiSettings', data: { monthlyBudgetUsd: 1000 } })
+    }
   })
 })
 
