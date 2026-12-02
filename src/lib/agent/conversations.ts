@@ -3,6 +3,8 @@ import type { Payload, Where } from 'payload'
 import { Err } from 'tsentials/errors'
 import { Result } from 'tsentials/result'
 
+import { MAX_MESSAGE_CHARS } from '@/ai/agent/limits'
+
 // shortcut: a long chat keeps only its last 200 messages in Geçmiş; raise it if people scroll back further.
 export const MAX_SAVED_MESSAGES = 200
 const TITLE_CHARS = 80
@@ -28,8 +30,11 @@ export function conversationTitle(messages: UIMessage[]): string {
 export function nextHistory(stored: UIMessage[], userMessage: UIMessage, response: UIMessage): UIMessage[] {
   const again = stored.findIndex((m) => m.id === userMessage.id)
   const base = again === -1 ? stored : stored.slice(0, again)
-  const text: UIMessage = { id: userMessage.id, role: 'user', parts: userMessage.parts.filter((p) => p.type === 'text') }
-  return [...base, text, response].slice(-MAX_SAVED_MESSAGES)
+  // Rebuilt from the unparsed request body: string text only, cut to the limit; a client id only if short.
+  const text = userMessage.parts.map((p) => (p.type === 'text' && typeof p.text === 'string' ? p.text : '')).join('').slice(0, MAX_MESSAGE_CHARS)
+  const id = typeof userMessage.id === 'string' && /^[\w-]{1,64}$/.test(userMessage.id) ? userMessage.id : crypto.randomUUID()
+  const clean: UIMessage = { id, role: 'user', parts: [{ type: 'text', text }] }
+  return [...base, clean, response].slice(-MAX_SAVED_MESSAGES)
 }
 
 /**
