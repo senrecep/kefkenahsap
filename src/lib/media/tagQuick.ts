@@ -8,7 +8,8 @@ import type { TagRef } from './taxonomy'
 
 /**
  * #300 (decision 76): the existing tag with the same slug, or a new Turkish tag with the other-language names the user
- * confirmed (decision 91), written with the user's access. Shared by POST /api/tags/quick and the agent's createTag card
+ * confirmed (decision 91), written with the user's access. A name left empty here is filled by translateDoc
+ * (decision 102); one the user confirmed is never overwritten. Shared by POST /api/tags/quick and the agent's createTag card
  * (#309). The caller owns the transaction (Tags has no drafts, so a half-made tag would be live) and maps Payload's
  * errors (tagSaveFailure).
  */

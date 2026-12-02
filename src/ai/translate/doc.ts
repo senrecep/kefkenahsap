@@ -26,7 +26,8 @@ export async function autoTranslateTargets(payload: Payload, req?: PayloadReques
 
 /**
  * #303 (decision 80): brings a document's other locales in step with its Turkish text, writing them as DRAFT versions
- * only (`draft: true`, never `_status`), so nothing goes live without the admin publishing that language. Per field
+ * only (`draft: true`, never `_status`), so nothing goes live without the admin publishing that language. Tags have no
+ * drafts (decision 102): their names are written live, in served languages only, like photos (decision 90). Per field
  * provenance (`i18nSync`, the photo pattern of #203): a field is rewritten only while its text is empty or still the
  * AI's; a hand-edited one is kept and its locale marked stale. A TR text the provenance already covers is not sent to
  * the model at all, so a repeated "Taslak kaydet" costs nothing. Writes carry `skipTranslate` (no new job).
