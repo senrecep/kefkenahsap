@@ -1,5 +1,5 @@
 // #300 (decision 76/91): POST /api/tags/quick creates a tag inline (editor too, though Tags is hidden from his menu) and
-// POST /api/ai/tag-names suggests its other-language names without writing anything.
+// POST /api/ai/tag-names suggests its other-language names without writing anything; POST /api/ai/tag-axis (#383) its axis.
 import { mkdirSync } from 'fs'
 import os from 'os'
 import path from 'path'
@@ -8,7 +8,7 @@ import sharp from 'sharp'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { hiddenFromEditor } from '@/access'
-import { aiTagNamesEndpoint } from '@/endpoints/ai'
+import { aiTagAxisEndpoint, aiTagNamesEndpoint } from '@/endpoints/ai'
 import { tagQuickEndpoint } from '@/endpoints/tagQuick'
 
 let payload: Payload
@@ -115,5 +115,34 @@ describe('POST /api/ai/tag-names (#300, decision 91)', () => {
   it('refuses an empty name', async () => {
     const res = await call(aiTagNamesEndpoint, editor, { name: ' ' })
     expect([res.status, (await res.json()).code]).toEqual([400, 'Tag.NameRequired'])
+  })
+})
+
+describe('POST /api/ai/tag-axis (#383, decision 102)', () => {
+  it('suggests the axis of a hand-typed name, records the paid call and writes no tag', async () => {
+    const before = (await payload.count({ collection: 'tags' })).totalDocs
+    const res = await call(aiTagAxisEndpoint, editor, { name: `Iroko ${run}` })
+    expect(res.status).toBe(200)
+    // Only the axis comes back: the fake's extra `name` is dropped by the schema.
+    expect(await res.json()).toEqual({ axis: 'wood', model: 'anthropic/claude-haiku-5.5' })
+    expect((await payload.count({ collection: 'tags' })).totalDocs).toBe(before)
+    const usage = await payload.find({ collection: 'ai-usage', where: { task: { equals: 'suggestTagAxis' }, docRef: { equals: 'tags:new' } }, sort: '-createdAt', limit: 1, depth: 0 })
+    expect(usage.docs[0]).toMatchObject({ ok: true, user: editor.id })
+  })
+
+  it('refuses an empty name', async () => {
+    const res = await call(aiTagAxisEndpoint, editor, { name: ' ' })
+    expect([res.status, (await res.json()).code]).toEqual([400, 'Tag.NameRequired'])
+  })
+
+  it('stops with AI.BudgetExceeded when the monthly budget is used up', async () => {
+    const { monthlyBudgetUsd } = await payload.findGlobal({ slug: 'aiSettings', depth: 0 })
+    await payload.updateGlobal({ slug: 'aiSettings', data: { monthlyBudgetUsd: 0 } })
+    try {
+      const res = await call(aiTagAxisEndpoint, editor, { name: `Teras ${run}` })
+      expect([res.status, (await res.json()).code]).toEqual([403, 'AI.BudgetExceeded'])
+    } finally {
+      await payload.updateGlobal({ slug: 'aiSettings', data: { monthlyBudgetUsd } })
+    }
   })
 })

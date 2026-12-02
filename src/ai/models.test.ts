@@ -66,6 +66,12 @@ describe('MAX_OUTPUT_TOKENS (every task has a cap; a cap that truncates is a bil
     expect(resolveChain('draftCategory', {}, {})).toEqual(['anthropic/claude-sonnet-5.5', 'google/gemini-3.8-flash'])
     expect(MAX_OUTPUT_TOKENS.draftCategory).toBeGreaterThanOrEqual(4000)
   })
+  it('suggestTagAxis (#383) is a cheap text task: Haiku first, a small cap with room for thinking', () => {
+    expect(AI_TASKS).toContain('suggestTagAxis')
+    expect(resolveChain('suggestTagAxis', {}, {})).toEqual(['anthropic/claude-haiku-5.5', 'google/gemini-3.8-flash'])
+    expect(MAX_OUTPUT_TOKENS.suggestTagAxis).toBeGreaterThanOrEqual(1000)
+    expect(MAX_OUTPUT_TOKENS.suggestTagAxis).toBeLessThanOrEqual(2000)
+  })
 })
 
 // OpenRouter checks the balance against max_tokens × completion price before the call (402 when short), so a short
