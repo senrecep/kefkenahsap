@@ -20,7 +20,7 @@ export const TRANSLATE_SPECS = {
   projects: { title: 'title', text: ['title', 'duration', 'finish'], rich: ['story'] },
   pages: { title: 'title', text: ['title', 'seo.title', 'seo.description'], rich: ['body'] },
   guides: { title: 'title', text: ['title', 'excerpt', 'seo.title', 'seo.description'], rich: ['body'], arrays: { faq: ['q', 'a'] } },
-  regions: { title: 'name', text: ['name'], rich: ['body'] },
+  // Regions are written by hand in every language (decisions 25, 91, 103): never here.
 } satisfies Record<string, TranslateSpec>
 
 export type TranslatableCollection = keyof typeof TRANSLATE_SPECS
