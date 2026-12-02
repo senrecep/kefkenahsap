@@ -102,9 +102,9 @@ describe('translate segments: only Lexical text nodes and plain text fields go t
 })
 
 describe('translate scope guards', () => {
-  it('isTranslatable: own keys only (no prototype keys, no other collections)', () => {
-    for (const c of ['categories', 'projects', 'pages', 'guides', 'regions']) expect(isTranslatable(c)).toBe(true)
-    for (const c of ['users', 'media', 'ai-usage', 'constructor', '__proto__', 'toString', 'hasOwnProperty', ''])
+  it('isTranslatable: own keys only (no prototype keys, no other collections; regions are hand-written, decision 103)', () => {
+    for (const c of ['categories', 'projects', 'pages', 'guides']) expect(isTranslatable(c)).toBe(true)
+    for (const c of ['regions', 'users', 'media', 'ai-usage', 'constructor', '__proto__', 'toString', 'hasOwnProperty', ''])
       expect(isTranslatable(c), c).toBe(false)
   })
 

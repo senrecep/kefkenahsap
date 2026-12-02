@@ -533,15 +533,6 @@ export interface Project {
  */
 export interface Region {
   id: number;
-  i18nSync?:
-    | {
-        [k: string]: unknown;
-      }
-    | unknown[]
-    | string
-    | number
-    | boolean
-    | null;
   name: string;
   /**
    * Boş bırakılırsa addan üretilir.
@@ -1588,7 +1579,6 @@ export interface GuidesSelect<T extends boolean = true> {
  * via the `definition` "regions_select".
  */
 export interface RegionsSelect<T extends boolean = true> {
-  i18nSync?: T;
   name?: T;
   slug?: T;
   body?: T;

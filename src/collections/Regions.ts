@@ -6,11 +6,11 @@ import { notifyOnPublish, rememberLiveLocales } from '@/hooks/publishNotify'
 import { slugFrom, trashedSlugGuard, validSlug } from '@/hooks/slug'
 import { adminRestoresOnly, serverTrashTime } from '@/hooks/trash'
 import { trashEndpoints } from '@/endpoints/trash'
-import { i18nSyncField, keepI18nSync, queueTranslateDoc } from '@/hooks/autoTranslate'
 import { revalidateAfterChange, revalidateAfterDelete } from '@/hooks/revalidate'
 
 /**
- * Bölge sayfaları (/tr/bolgeler/<slug>, /en/areas/<slug>; decision #25). The body is written by hand, never templated.
+ * Bölge sayfaları (/tr/bolgeler/<slug>, /en/areas/<slug>; decision #25). The body is written by hand, never templated
+ * and never auto-translated (decision 103).
  * Projects join here through their own "Bölge" field. A region is indexed only once it passes the publish gate
  * (src/lib/regions/gate.ts: ≥3 published projects + ≥250 words); otherwise the page is noindex and unlisted.
  */
@@ -36,12 +36,11 @@ export const Regions: CollectionConfig = {
     },
   },
   endpoints: trashEndpoints({ collection: 'regions', label: 'Bölge' }),
-  hooks: { beforeOperation: [editorPublishesDefaultLocaleOnly], beforeChange: [adminRestoresOnly, serverTrashTime, trashedSlugGuard, rememberLiveLocales, keepI18nSync], afterChange: [revalidateAfterChange('regions'), notifyOnPublish, queueTranslateDoc('regions')], afterDelete: [revalidateAfterDelete('regions')] },
+  hooks: { beforeOperation: [editorPublishesDefaultLocaleOnly], beforeChange: [adminRestoresOnly, serverTrashTime, trashedSlugGuard, rememberLiveLocales], afterChange: [revalidateAfterChange('regions'), notifyOnPublish], afterDelete: [revalidateAfterDelete('regions')] },
   // Drafts: Payload's Delete/Restore stay with the admin (decision 93); staff trash through POST /api/regions/:id/trash (decision 92).
   access: { read: publishedOrStaff, create: isStaff, update: staffUpdatesUntrashed, delete: isAdmin },
   versions: { drafts: true },
   fields: [
-    i18nSyncField,
     { name: 'name', type: 'text', localized: true, required: true, label: 'Bölge adı' },
     {
       name: 'slug',
