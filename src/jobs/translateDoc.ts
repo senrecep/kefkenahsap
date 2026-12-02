@@ -16,7 +16,10 @@ export const translateDocTask: TaskConfig<'translateDoc'> = {
   concurrency: ({ input }) => `doc:${input.collection}:${input.id}`,
   handler: async ({ input, req }) => {
     const r = await syncDocLocales({ payload: req.payload, req, collection: input.collection, id: input.id })
-    // Refusals (budget, model failure, document deleted, not translatable) are the job's result, not a job failure.
+    // Not found may be a save whose transaction has not committed yet (the hook queues outside it, e.g. tags/quick):
+    // throwing lets `retries` run it again on the next tick. A deleted or rolled-back document ends as a failed job.
+    if (!r.ok && r.errors[0]!.code === 'Translate.NotFound') throw new Error(`translateDoc: ${input.collection} ${input.id} not found`)
+    // Other refusals (budget, model failure, not translatable) are the job's result, not a job failure.
     return { output: { result: r.ok ? `ok:${r.value.locales.join(',') || 'none'}${r.value.stale.length ? ` stale:${r.value.stale.join(',')}` : ''}` : r.errors[0]!.code } }
   },
 }

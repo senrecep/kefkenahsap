@@ -37,7 +37,7 @@ const skeleton = (v: unknown): unknown =>
 let payload: Payload
 let editor: User
 let req: PayloadRequest
-const cleanup: { collection: 'guides' | 'categories' | 'pages' | 'users' | 'ai-usage'; id: number }[] = []
+const cleanup: { collection: 'guides' | 'categories' | 'pages' | 'tags' | 'users' | 'ai-usage'; id: number }[] = []
 
 beforeAll(async () => {
   const { default: config } = await import('@/payload.config')
@@ -165,6 +165,17 @@ describe('translateDocument refuses before any model call', () => {
     } finally {
       await payload.updateGlobal({ slug: 'aiSettings', data: { monthlyBudgetUsd: 1000 } })
     }
+  })
+
+  it('a collection without drafts (tags) → Translate.NotTranslatable; nothing is written live (decision 102: the job only)', async () => {
+    const t = await payload.create({ collection: 'tags', locale: 'tr', data: { name: `Buton etiketi ${stamp}`, axis: 'setting' } })
+    cleanup.push({ collection: 'tags', id: t.id })
+    const calls = fakeCalls.length
+    const r = await translateDocument({ payload, req, collection: 'tags', id: t.id, settings: await payload.findGlobal({ slug: 'aiSettings' }) })
+    expect(Result.isFailure(r) && r.errors[0]?.code).toBe('Translate.NotTranslatable')
+    expect(fakeCalls.length).toBe(calls)
+    for (const l of routing.locales.filter((x) => x !== 'tr'))
+      expect((await payload.findByID({ collection: 'tags', id: t.id, locale: l, fallbackLocale: false, depth: 0 })).name ?? null, l).toBeNull()
   })
 
   it('a record the user cannot see → Translate.NotFound', async () => {

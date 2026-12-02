@@ -1,7 +1,7 @@
 // #303 (decision 80): a TR save queues translateDoc, which writes the other locales as DRAFT versions only (fake model).
 // Hand-edited locales are kept, an unchanged TR text costs nothing, the job's own writes never queue another job, the
 // Homepage is never written, and "Çevirisi bekleyenler" counts what the admin still has to publish.
-import { createLocalReq, getPayload, type Payload } from 'payload'
+import { commitTransaction, createLocalReq, getPayload, initTransaction, type Payload } from 'payload'
 import { Result } from 'tsentials/result'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
@@ -200,6 +200,28 @@ describe('tags are auto-translated (decision 102, #382)', () => {
     const t = await newTag(`Bahçe köşesi ${stamp}`, { [en]: `Garden nook ${stamp}` })
     await runQueued('tags', t.id)
     expect((await readTag(t.id, en)).name).toBe(`Garden nook ${stamp}`)
+  })
+
+  it('an AI name another tag already has in that language is not written (no second "Poolside"); the locale is marked behind', async () => {
+    const other = await newTag(`Kenar taşı ${stamp}`, { [en]: tag(en, `Havuz kenarı ${stamp}`) })
+    const t = await newTag(`Havuz kenarı ${stamp}`)
+    await runQueued('tags', t.id)
+    expect((await readTag(t.id, en)).name ?? null).toBeNull()
+    expect(((await readTag(t.id, tr)).i18nSync as { stale?: Record<string, string> } | null)?.stale?.[en]).toBe('failed')
+    expect((await readTag(other.id, en)).name).toBe(tag(en, `Havuz kenarı ${stamp}`))
+  })
+
+  it('a tag created in a transaction is translated once committed, even if the job first ran before the commit', async () => {
+    const req = await staffReq()
+    await initTransaction(req)
+    const { tag: t } = await findOrCreateTag(req, { name: `Pergola altı ${stamp}`, axis: 'setting', names: {} })
+    cleanup.push({ collection: 'tags', id: t.id })
+    const [job] = await openJobs('tags', t.id)
+    await payload.jobs.runByID({ id: job!.id })
+    await commitTransaction(req)
+    expect(await openJobs('tags', t.id)).toHaveLength(1)
+    await payload.jobs.runByID({ id: job!.id })
+    expect((await readTag(t.id, en)).name).toBe(tag(en, `Pergola altı ${stamp}`))
   })
 
   it('over budget the tag is still created in Turkish; the job only reports the refusal', async () => {
