@@ -160,6 +160,18 @@ test.describe('Fotoğraf panelinde satır içi etiket (#300)', () => {
     await audit(page)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 
+    // A new name drops the old suggestion; a failed one (here the rate limit) leaves the card to work by hand.
+    await page.route('**/api/ai/tag-axis', (r) => r.fulfill({ status: 429, json: { code: 'AI.RateLimited', message: 'sınır' } }))
+    const failed = page.waitForResponse('**/api/ai/tag-axis')
+    await card.getByLabel('Etiketin adı').fill(`Havuz kenarı ${run}`)
+    await expect(axisSelect).toHaveValue('')
+    await expect(card.getByRole('status')).toHaveCount(0)
+    await failed
+    await expect(axisSelect).toHaveValue('')
+    await expect(card.getByRole('status')).toHaveCount(0)
+    await expect(card.getByRole('button', { name: 'Oluştur' })).toBeDisabled()
+    await page.unroute('**/api/ai/tag-axis')
+
     // His own choice wins and the AI note goes away; nothing exists until "Oluştur".
     await axisSelect.selectOption({ label: 'Mekan' })
     await expect(card.getByRole('status')).toHaveCount(0)

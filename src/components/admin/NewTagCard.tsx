@@ -114,7 +114,18 @@ export function NewTagCard({
       </p>
       <label className="galeri__field">
         <span>Etiketin adı</span>
-        <input value={name} maxLength={TAG_NAME_MAX} onChange={(e) => setName(e.target.value)} />
+        <input
+          value={name}
+          maxLength={TAG_NAME_MAX}
+          onChange={(e) => {
+            setName(e.target.value)
+            // The AI's axis was for the old name: a new (or cleared) name must not keep it, even if its own ask fails.
+            if (axisBy === 'ai') {
+              setAxis('')
+              setAxisBy(null)
+            }
+          }}
+        />
       </label>
       {similar.hasValue ? (
         <div className="galeri-newtag__similar" role="status">
