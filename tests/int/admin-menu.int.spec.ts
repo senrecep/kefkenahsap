@@ -23,8 +23,9 @@ describe('admin nav per role', async () => {
 
   // #192: Menüler is hidden from everyone too: the site's menus are built in code, so its edits changed nothing.
   // #279: legacy-tombstones is internal bookkeeping written only by the media hooks.
-  it('admin sees everything except the always-hidden lead photos, tombstones and Menüler', () => {
-    expect(entities.filter((e) => isHidden(e, admin)).map((e) => e.slug)).toEqual(['lead-photos', 'legacy-tombstones', 'navigation'])
+  // #384: agent-conversations are each person's own chats, shown only on the Asistan screen's Geçmiş.
+  it('admin sees everything except the always-hidden lead photos, tombstones, Asistan chats and Menüler', () => {
+    expect(entities.filter((e) => isHidden(e, admin)).map((e) => e.slug)).toEqual(['lead-photos', 'legacy-tombstones', 'agent-conversations', 'navigation'])
   })
 
   it('a missing user is treated as hidden (fail closed)', () => {

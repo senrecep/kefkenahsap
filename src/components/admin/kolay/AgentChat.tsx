@@ -2,32 +2,32 @@
 
 import { Chat, useChat } from '@ai-sdk/react'
 import { DefaultChatTransport, type UIMessage } from 'ai'
-import { Check, ExternalLink, Eye, Loader, RotateCcw, Trash2, TriangleAlert } from 'lucide-react'
+import { Check, ExternalLink, Eye, Loader, RotateCcw, Trash2, TriangleAlert, Undo2 } from 'lucide-react'
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 
 import { whereUsedLines } from '@/lib/media/galeri'
-import { activityText, type Card, cardCopy, cardDeadline, chatErrorText, receiptText, stoppedText, toolView } from './agentChat'
+import { canUndo } from '@/lib/agent/undoable'
+import { activityText, type Card, cardCopy, cardDeadline, type CardState, chatErrorText, receiptText, restoredCard, type StoredCard, stoppedText, toolView } from './agentChat'
 import { AskForm } from './AskForm'
-
-type CardState = { kind: 'open' } | { kind: 'busy' } | { kind: 'done'; text: string; errors: string[] } | { kind: 'cancelled' } | { kind: 'expired'; note?: string } | { kind: 'error'; note: string }
 
 /**
  * The confirmation card (surface brief Signature): the server's targets, where photos are used, one consequence line,
  * "Evet, {verb}" / "Vazgeç". "Evet" is POST /api/ai/agent/confirm (no model call); "Vazgeç" changes nothing. After 10
  * minutes from its arrival (or when the server says it expired) it goes passive and "Tekrar sor" asks the same again.
  */
-function ConfirmCard({ card, api, onAskAgain }: { card: Card; api: string; onAskAgain: () => void }) {
-  const [state, setState] = useState<CardState>({ kind: 'open' })
-  const [receivedAt] = useState(() => Date.now())
+function ConfirmCard({ card, api, onAskAgain, initial }: { card: Card; api: string; onAskAgain: () => void; initial?: CardState }) {
+  const [state, setState] = useState<CardState>(initial ?? { kind: 'open' })
+  // A reopened chat's pending card keeps the server's expiry (#384); a new one counts from its arrival.
+  const [deadline] = useState(() => (initial?.kind === 'open' && initial.until) || cardDeadline(Date.now()))
   const copy = cardCopy(card)
   const live = state.kind === 'open' || state.kind === 'busy' || state.kind === 'error'
 
   useEffect(() => {
     if (!live) return
-    const t = setTimeout(() => setState({ kind: 'expired' }), Math.max(0, cardDeadline(receivedAt) - Date.now()))
+    const t = setTimeout(() => setState({ kind: 'expired' }), Math.max(0, deadline - Date.now()))
     return () => clearTimeout(t)
-  }, [live, receivedAt])
+  }, [live, deadline])
 
   const yes = async () => {
     setState({ kind: 'busy' })
@@ -45,19 +45,23 @@ function ConfirmCard({ card, api, onAskAgain }: { card: Card; api: string; onAsk
 
   if (state.kind === 'done')
     return (
-      <div className="kp-agent__receipt" role="status">
-        <p>
-          <Check aria-hidden size={24} strokeWidth={1.75} />
-          {state.text}
-        </p>
-        {state.errors.length > 0 && (
-          <ul className="kp-agent__errors">
-            {state.errors.map((e) => (
-              <li key={e}>{e}</li>
-            ))}
-          </ul>
-        )}
-      </div>
+      <>
+        <div className="kp-agent__receipt" role="status">
+          <p>
+            <Check aria-hidden size={24} strokeWidth={1.75} />
+            {state.text}
+          </p>
+          {state.errors.length > 0 && (
+            <ul className="kp-agent__errors">
+              {state.errors.map((e) => (
+                <li key={e}>{e}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+        {/* #384: only for reversible actions, and only when something was done. */}
+        {canUndo(card.tool) && state.errors.length < card.targets.length && <UndoButton id={card.id} api={api} />}
+      </>
     )
   if (state.kind === 'cancelled')
     return (
@@ -132,29 +136,90 @@ function ConfirmCard({ card, api, onAskAgain }: { card: Card; api: string; onAsk
   )
 }
 
+type UndoState = { kind: 'idle' } | { kind: 'busy' } | { kind: 'card'; card: Card } | { kind: 'error'; note: string }
+
+/**
+ * #384 (decision 104): "Geri al" asks the server for the reverse of agent-actions row `id` (POST /api/ai/agent/undo).
+ * It comes back as a new confirmation card: nothing changes until its "Evet". "Tekrar sor" on it offers Geri al again.
+ */
+function UndoButton({ id, api }: { id: number; api: string }) {
+  const [state, setState] = useState<UndoState>({ kind: 'idle' })
+  if (state.kind === 'card') return <ConfirmCard card={state.card} api={api} onAskAgain={() => setState({ kind: 'idle' })} />
+  const go = async () => {
+    setState({ kind: 'busy' })
+    try {
+      const res = await fetch(`${api}/ai/agent/undo`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ id }) })
+      const body = (await res.json().catch(() => ({}))) as Partial<Card> & { error?: string }
+      if (res.ok && typeof body.id === 'number' && body.tool && Array.isArray(body.targets))
+        return setState({ kind: 'card', card: { id: body.id, tool: body.tool, args: body.args, targets: body.targets, details: body.details ?? {} } })
+      setState({ kind: 'error', note: body.error ?? 'Geri alınamadı. Tekrar deneyin.' })
+    } catch {
+      setState({ kind: 'error', note: 'Bağlantı kurulamadı. İnternet bağlantınızı kontrol edip tekrar deneyin.' })
+    }
+  }
+  return (
+    <>
+      <div className="kp-agent__actions">
+        <button type="button" className="kp-agent__btn" onClick={go} disabled={state.kind === 'busy'}>
+          <Undo2 aria-hidden size={24} strokeWidth={1.75} />
+          {state.kind === 'busy' ? 'Hazırlanıyor…' : 'Geri al'}
+        </button>
+      </div>
+      {state.kind === 'error' && (
+        <p className="kp-agent__card-note kp-agent__card-note--error" role="alert">
+          {state.note}
+        </p>
+      )}
+    </>
+  )
+}
+
+/** Surface brief §5: the first screen's suggestions; a tap sends it as the message. */
+export const SUGGESTIONS = ['Onay bekleyen fotoğrafları göster', "Bebek'teki işten proje yap", 'Kategorisiz fotoğrafları düzenle', 'Yeni bir rehber yazısı']
+
 const textOf = (m: UIMessage) =>
   m.parts
     .map((p) => (p.type === 'text' ? p.text : ''))
     .join('')
     .trim()
 
-/** #310: the chat itself, loaded only after the first message (AssistantBox). Model text is plain text, never markup. */
-export function AgentChat({ api, first }: { api: string; first: string }) {
+type Props = { api: string; first?: string; id?: string; initialMessages?: UIMessage[]; cards?: Record<number, StoredCard> }
+
+/**
+ * #310: the chat itself, loaded only after the first message (AssistantBox). Model text is plain text, never markup.
+ * #384: the Asistan screen opens it empty (suggestions) or with a saved chat (`id`, `initialMessages`, and each card's
+ * status as the server last saw it in `cards`).
+ */
+export function AgentChat({ api, first, id, initialMessages, cards }: Props) {
   // Our own Chat: useChat stops a chat it made on unmount, and React's dev double mount would abort the first message.
-  const [chat] = useState(() => new Chat({ transport: new DefaultChatTransport({ api: `${api}/ai/agent`, credentials: 'same-origin' }) }))
+  const [chat] = useState(
+    () => new Chat({ ...(id ? { id } : {}), messages: initialMessages ?? [], transport: new DefaultChatTransport({ api: `${api}/ai/agent`, credentials: 'same-origin' }) }),
+  )
+  const [openedAt] = useState(() => Date.now())
   const { messages, sendMessage, status, error } = useChat({ chat })
   const [text, setText] = useState('')
   const sent = useRef(false)
   const busy = status === 'submitted' || status === 'streaming'
 
   useEffect(() => {
-    if (sent.current) return
+    if (sent.current || !first) return
     sent.current = true
     void sendMessage({ text: first })
   }, [first, sendMessage])
 
   return (
     <div className="kp-agent__chat">
+      {!first && messages.length === 0 && (
+        <ul className="kp-agent__pills" aria-label="Öneriler">
+          {SUGGESTIONS.map((s) => (
+            <li key={s}>
+              <button type="button" className="kp-agent__pill" onClick={() => void sendMessage({ text: s })}>
+                {s}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       <ol className="kp-agent__log">
         {messages.map((m, i) => {
           if (m.role === 'user')
@@ -187,7 +252,18 @@ export function AgentChat({ api, first }: { api: string; first: string }) {
                   )
                 if (p.state !== 'output-available') return null
                 const view = toolView(name, p.output)
-                if (view.kind === 'card') return <ConfirmCard key={j} card={view.card} api={api} onAskAgain={() => ask && !busy && void sendMessage({ text: textOf(ask) })} />
+                if (view.kind === 'card') {
+                  const saved = initialMessages?.some((x) => x.id === m.id)
+                  return (
+                    <ConfirmCard
+                      key={j}
+                      card={view.card}
+                      api={api}
+                      initial={saved ? restoredCard(view.card, cards?.[view.card.id], openedAt) : undefined}
+                      onAskAgain={() => ask && !busy && void sendMessage({ text: textOf(ask) })}
+                    />
+                  )
+                }
                 if (view.kind === 'note')
                   return (
                     <p key={j} className="kp-agent__activity">
@@ -196,7 +272,7 @@ export function AgentChat({ api, first }: { api: string; first: string }) {
                   )
                 if (view.kind === 'links')
                   return (
-                    <p key={j} className="kp-agent__links">
+                    <div key={j} className="kp-agent__links">
                       {view.preview && (
                         <Link className="kp-agent__btn" href={view.preview} prefetch={false}>
                           <Eye aria-hidden size={24} strokeWidth={1.75} />
@@ -209,7 +285,8 @@ export function AgentChat({ api, first }: { api: string; first: string }) {
                           Formda aç
                         </Link>
                       )}
-                    </p>
+                      {view.undo && <UndoButton id={view.undo} api={api} />}
+                    </div>
                   )
                 return null
               })}

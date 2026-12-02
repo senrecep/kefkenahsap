@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 
+import type { UIMessage } from 'ai'
 import { addDataAndFileToRequest, type Endpoint } from 'payload'
 import { Err, type AppError } from 'tsentials/errors'
 import { SystemDateTimeProvider } from 'tsentials/time'
@@ -14,7 +15,9 @@ import { aiAvailable } from '@/ai/models'
 import { retryTagImage } from '@/ai/tagMedia'
 import { syncMediaLocales } from '@/ai/translate/media'
 import { translateDocument } from '@/ai/translate/run'
-import { confirmAgentAction } from '@/lib/agent/confirm'
+import { confirmAgentAction, openUndo } from '@/lib/agent/confirm'
+import { saveConversation } from '@/lib/agent/conversations'
+import { usageUser } from '@/ai/reserve'
 import { isTranslatable } from '@/ai/translate/segments'
 import { suggestTagNames } from '@/ai/translate/tagNames'
 import { suggestTagAxis } from '@/ai/tagAxis'
@@ -183,7 +186,15 @@ export const aiAgentEndpoint: Endpoint = {
       const conversationId = body.value.conversationId ?? randomUUID()
       const r = await runAgent({ req, conversationId, messages: body.value.messages, settings: gate.value.settings })
       if (!r.ok) return aiErrorResponse(r.errors[0]!, log)
+      const userId = usageUser(req)
       return r.value.result.toUIMessageStreamResponse({
+        // #384: the chat is saved for "Geçmiş" when the answer ends (aborted ones too); a failed save is only logged.
+        originalMessages: (req.data as { messages: UIMessage[] }).messages,
+        onEnd: async ({ messages }) => {
+          if (userId === undefined) return
+          const saved = await saveConversation(req.payload, { userId, conversationId, messages })
+          if (!saved.ok) req.payload.logger.error({ conversationId, err: saved.errors[0]?.description }, 'ai agent: chat not saved')
+        },
         onError: () => 'Asistan şu an yanıt veremiyor. Biraz sonra tekrar deneyin.',
         // The chat UI shows why an answer ended early (budget or agent cap reached between steps).
         messageMetadata: ({ part }) => (part.type === 'finish' ? { conversationId, stoppedBy: r.value.stoppedBy() ?? null } : undefined),
@@ -221,6 +232,29 @@ export const aiAgentConfirmEndpoint: Endpoint = {
     } catch (e) {
       req.payload.logger.error({ err: e, id, msg: 'agent confirm failed' })
       return agentFail(Err.unexpected('Agent.ConfirmFailed', 'see error log'))
+    }
+  },
+}
+
+/**
+ * POST /api/ai/agent/undo { id } (#384, decision 104): "Geri al" on a receipt of agent-actions row `id`. Opens the
+ * reverse as a new pending card (openUndo); nothing changes until its "Evet". No model call, so no budget gate.
+ */
+export const aiAgentUndoEndpoint: Endpoint = {
+  path: '/ai/agent/undo',
+  method: 'post',
+  handler: async (req) => {
+    if (!req.user || !roleOf(req.user)) return agentFail(Err.unauthorized('Auth.Required', 'Bu işlem için yönetim paneline giriş yapın.'))
+    if (!isJsonRequest(req.headers)) return aiErrorResponse(Err.validation('AI.BadContentType', 'non-JSON body'))
+    await addDataAndFileToRequest(req)
+    const id = positiveId((req.data as { id?: unknown } | undefined)?.id)
+    if (id === undefined) return agentFail(Err.validation('Agent.BadRequest', 'Geçersiz işlem.'))
+    try {
+      const r = await openUndo({ req, id, clock: SystemDateTimeProvider })
+      return r.ok ? Response.json(r.value, { headers: { 'Cache-Control': 'private, no-store' } }) : agentFail(r.errors[0]!)
+    } catch (e) {
+      req.payload.logger.error({ err: e, id, msg: 'agent undo failed' })
+      return agentFail(Err.unexpected('Agent.UndoFailed', 'see error log'))
     }
   },
 }

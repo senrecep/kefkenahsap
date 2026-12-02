@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { activityText, cardCopy, cardDeadline, chatErrorText, receiptText, stoppedText, toolView, type Card } from './agentChat'
+import { activityText, cardCopy, cardDeadline, cardIds, chatErrorText, receiptText, restoredCard, stoppedText, toolView, type Card } from './agentChat'
 
 // Tool output exactly as toolResult writes it: JSON between the markers, "<" escaped.
 const wrap = (v: unknown) => `<arac_sonucu>\n${JSON.stringify(v).replace(/</g, '\\u003c')}\n</arac_sonucu>`
@@ -124,5 +124,35 @@ describe('chat errors and early stops in Turkish', () => {
     expect(activityText('searchMedia')).toBe('Fotoğraflara bakıyorum…')
     expect(activityText('trashDocs')).toBe('Onay kartını hazırlıyorum…')
     expect(activityText('unknownTool')).toBe('Çalışıyorum…')
+  })
+})
+
+describe('#384: Geri al and restored chats', () => {
+  it('a guide or project draft offers "Geri al" by its audit row; other draft tools do not', () => {
+    expect(toolView('createGuideDraft', wrap({ runId: 4, preview: '/admin/yeni-yazi?run=4', islem: 77 }))).toEqual({ kind: 'links', preview: '/admin/yeni-yazi?run=4', undo: 77 })
+    expect(toolView('draftCategoryText', wrap({ runId: 5, preview: '/admin/kategori-metni?run=5', islem: 78 }))).toEqual({ kind: 'links', preview: '/admin/kategori-metni?run=5' })
+  })
+
+  it('cardIds: the cards of a saved chat, from its tool outputs only', () => {
+    const messages = [
+      { id: 'u', role: 'user', parts: [{ type: 'text', text: 'sil' }] },
+      { id: 'a', role: 'assistant', parts: [{ type: 'tool-trashDocs', state: 'output-available', output: wrap({ kart }) }, { type: 'tool-searchMedia', state: 'output-available', output: wrap({ items: [] }) }] },
+    ]
+    expect(cardIds(messages as never)).toEqual([9])
+  })
+
+  it('restoredCard: a reopened chat shows each card as the server last saw it', () => {
+    const now = Date.parse('2026-12-01T10:05:00.000Z')
+    const until = '2026-12-01T10:10:00.000Z'
+    const c = card()
+    expect(restoredCard(c, { status: 'pending', expiresAt: until }, now)).toEqual({ kind: 'open', until: Date.parse(until) })
+    expect(restoredCard(c, { status: 'pending', expiresAt: '2026-12-01T10:00:00.000Z' }, now)).toEqual({ kind: 'expired' })
+    expect(restoredCard(c, { status: 'executed', expiresAt: until, result: { targets: [{ id: 41, ok: true }, { id: 40, ok: true }] } }, now)).toEqual({
+      kind: 'done',
+      text: '2 fotoğraf çöp kutusuna taşındı',
+      errors: [],
+    })
+    // Refused, expired, or purged by the nightly sweep (decision 100): passive, "Tekrar sor" stays.
+    for (const row of [{ status: 'rejected', expiresAt: until }, { status: 'expired', expiresAt: until }, undefined]) expect(restoredCard(c, row, now)).toEqual({ kind: 'expired' })
   })
 })

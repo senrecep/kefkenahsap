@@ -84,6 +84,7 @@ export interface Config {
     'ai-runs': AiRun;
     'legacy-tombstones': LegacyTombstone;
     'agent-actions': AgentAction;
+    'agent-conversations': AgentConversation;
     redirects: Redirect;
     'payload-kv': PayloadKv;
     'payload-jobs': PayloadJob;
@@ -120,6 +121,7 @@ export interface Config {
     'ai-runs': AiRunsSelect<false> | AiRunsSelect<true>;
     'legacy-tombstones': LegacyTombstonesSelect<false> | LegacyTombstonesSelect<true>;
     'agent-actions': AgentActionsSelect<false> | AgentActionsSelect<true>;
+    'agent-conversations': AgentConversationsSelect<false> | AgentConversationsSelect<true>;
     redirects: RedirectsSelect<false> | RedirectsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-jobs': PayloadJobsSelect<false> | PayloadJobsSelect<true>;
@@ -967,6 +969,27 @@ export interface AgentAction {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "agent-conversations".
+ */
+export interface AgentConversation {
+  id: number;
+  user?: (number | null) | User;
+  conversationId: string;
+  title: string;
+  messages:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "redirects".
  */
 export interface Redirect {
@@ -1214,6 +1237,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'agent-actions';
         value: number | AgentAction;
+      } | null)
+    | ({
+        relationTo: 'agent-conversations';
+        value: number | AgentConversation;
       } | null)
     | ({
         relationTo: 'redirects';
@@ -1750,6 +1777,18 @@ export interface AgentActionsSelect<T extends boolean = true> {
   argsHash?: T;
   result?: T;
   usage?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "agent-conversations_select".
+ */
+export interface AgentConversationsSelect<T extends boolean = true> {
+  user?: T;
+  conversationId?: T;
+  title?: T;
+  messages?: T;
   updatedAt?: T;
   createdAt?: T;
 }

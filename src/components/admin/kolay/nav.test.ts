@@ -39,6 +39,14 @@ describe('navLinks (Kolay entries above the Payload nav)', () => {
       { label: 'Kategoriler (metin)', href: '/panel/kategori-metni' },
     ])
   })
+
+  it('adds "Asistan" once its full screen (#384) is registered', () => {
+    expect(navLinks(editor, { galeri: { path: '/galeri' }, asistan: { path: '/asistan' } })).toEqual([
+      { label: 'Ana sayfa', href: '/admin' },
+      { label: 'Fotoğraflar', href: '/admin/galeri' },
+      { label: 'Asistan', href: '/admin/asistan' },
+    ])
+  })
 })
 
 it('the admin gets no "Ana sayfa" link: its nav already lists the site\'s "Ana Sayfa" global', () => {

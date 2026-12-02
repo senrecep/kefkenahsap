@@ -27,6 +27,7 @@ export function navLinks(user: unknown, views: AdminViews, admin = '/admin'): { 
     ['Ana sayfa', roleOf(user) === 'editor' ? admin : undefined],
     ['Fotoğraflar', viewHref(views, ['fotograflar', 'galeri'], admin)],
     ['Kategoriler (metin)', viewHref(views, ['kategori-metni'], admin)],
+    ['Asistan', viewHref(views, ['asistan'], admin)],
   ]
   return links.flatMap(([label, href]) => (href ? [{ label, href }] : []))
 }

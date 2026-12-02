@@ -31,6 +31,7 @@ import { translateDocTask } from './jobs/translateDoc'
 import { seoRenameTask } from './jobs/seoRename'
 import { LegacyTombstones } from './collections/LegacyTombstones'
 import { AgentActions } from './collections/AgentActions'
+import { AgentConversations } from './collections/AgentConversations'
 import { AiUsage } from './collections/AiUsage'
 import { AiRuns } from './collections/AiRuns'
 import { aiRunSaveEndpoint, aiRunStartEndpoint, aiRunStatusEndpoint } from './endpoints/aiRuns'
@@ -39,7 +40,7 @@ import { wizardGuideTask } from './jobs/wizardGuide'
 import { draftCategoryTask } from './jobs/draftCategory'
 import { AiSettings } from './globals/AiSettings'
 import { isFakeAi } from './ai/models'
-import { aiAgentConfirmEndpoint, aiAgentEndpoint, aiDraftEndpoint, aiTagAxisEndpoint, aiTagNamesEndpoint, aiTranslateEndpoint, aiTagMediaEndpoint, aiTranslateMediaEndpoint } from './endpoints/ai'
+import { aiAgentConfirmEndpoint, aiAgentEndpoint, aiAgentUndoEndpoint, aiDraftEndpoint, aiTagAxisEndpoint, aiTagNamesEndpoint, aiTranslateEndpoint, aiTagMediaEndpoint, aiTranslateMediaEndpoint } from './endpoints/ai'
 import { trashEmptyEndpoint } from './endpoints/trashEmpty'
 import { resendAdapter } from '@payloadcms/email-resend'
 import { redirectsPlugin } from '@payloadcms/plugin-redirects'
@@ -91,6 +92,7 @@ export default buildConfig({
         'yeni-yazi': { Component: '/components/admin/YeniYaziView#YeniYaziView', path: '/yeni-yazi' },
         'cop-kutusu': { Component: '/components/admin/TrashView#TrashView', path: '/cop-kutusu' },
         'kategori-metni': { Component: '/components/admin/KategoriMetniView#KategoriMetniView', path: '/kategori-metni' },
+        asistan: { Component: '/components/admin/AsistanView#AsistanView', path: '/asistan' },
       },
     },
   },
@@ -99,7 +101,7 @@ export default buildConfig({
   csrf: process.env.SITE_ENV && process.env.NEXT_PUBLIC_SITE_URL ? [new URL(process.env.NEXT_PUBLIC_SITE_URL).origin] : [],
   // Nothing uses GraphQL (the site reads through the Local API); off, scanners get a 404 and the duplicate-type schema build never runs.
   graphQL: { disable: true },
-  collections: [Users, Media, Categories, Tags, Projects, References, Pages, Guides, Regions, Leads, LeadPhotos, OutgoingEmails, EmailTemplates, AiUsage, AiRuns, LegacyTombstones, AgentActions],
+  collections: [Users, Media, Categories, Tags, Projects, References, Pages, Guides, Regions, Leads, LeadPhotos, OutgoingEmails, EmailTemplates, AiUsage, AiRuns, LegacyTombstones, AgentActions, AgentConversations],
   // Real e-mail only outside tests; without a key Payload logs e-mails to the console.
   email:
     process.env.RESEND_API_KEY && process.env.NODE_ENV !== 'test'
@@ -134,6 +136,7 @@ export default buildConfig({
     aiTagNamesEndpoint,
     aiTagAxisEndpoint,
     aiAgentConfirmEndpoint,
+    aiAgentUndoEndpoint,
     aiDraftEndpoint,
     trashEmptyEndpoint,
     aiAgentEndpoint,

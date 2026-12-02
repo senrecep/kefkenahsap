@@ -4,6 +4,7 @@ import { Result } from 'tsentials/result'
 import { SystemDateTimeProvider } from 'tsentials/time'
 
 import { recordAgentWrite } from '@/lib/agent/confirm'
+import { canUndo } from '@/lib/agent/undoable'
 
 import { toolResult } from '../result'
 import type { CardContext } from './cards'
@@ -22,5 +23,6 @@ export async function writeTool(req: PayloadRequest, ctx: CardContext, name: str
   const status = !r.ok ? 'failed' : isRefusal(value) ? 'rejected' : 'executed'
   const audit = await recordAgentWrite({ req, tool: name, args, status, result: value, conversationId: ctx.conversationId, usageId: ctx.usageId, clock: SystemDateTimeProvider })
   if (!audit.ok) req.payload.logger.error({ tool: name, err: audit.errors[0]?.description }, 'agent audit row not written')
-  return toolResult(value)
+  // #384: a done draft names its audit row, so the chat can offer "Geri al" (POST /api/ai/agent/undo).
+  return toolResult(status === 'executed' && audit.ok && canUndo(name) && value && typeof value === 'object' ? { ...value, islem: audit.value.id } : value)
 }
