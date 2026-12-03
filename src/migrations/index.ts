@@ -46,6 +46,7 @@ import * as migration_20261201_161609_agent_actions from './20261201_161609_agen
 import * as migration_20261201_163436_agent_settings from './20261201_163436_agent_settings';
 import * as migration_20261202_003132_regions_no_auto_translate from './20261202_003132_regions_no_auto_translate';
 import * as migration_20261202_012956_agent_actions_purge from './20261202_012956_agent_actions_purge';
+import * as migration_20261202_014757_tags_auto_translate from './20261202_014757_tags_auto_translate';
 
 export const migrations = [
   {
@@ -286,6 +287,11 @@ export const migrations = [
   {
     up: migration_20261202_012956_agent_actions_purge.up,
     down: migration_20261202_012956_agent_actions_purge.down,
-    name: '20261202_012956_agent_actions_purge'
+    name: '20261202_012956_agent_actions_purge',
+  },
+  {
+    up: migration_20261202_014757_tags_auto_translate.up,
+    down: migration_20261202_014757_tags_auto_translate.down,
+    name: '20261202_014757_tags_auto_translate'
   },
 ];

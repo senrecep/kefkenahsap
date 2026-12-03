@@ -28,6 +28,10 @@ export async function translateDocument(a: {
   settings: AiSetting
 }): Promise<Result<{ locales: string[]; segments: number; model: string; promptVersion: string }>> {
   const { payload, req, collection, id } = a
+  // Tags have no drafts, so a write here would go live in every empty locale: only the translateDoc job (served
+  // languages, provenance) writes them (decision 102).
+  if (!payload.collections[collection].config.versions?.drafts)
+    return Result.failure(Err.validation('Translate.NotTranslatable', 'Bu kayıt türü yalnız otomatik çeviriyle çevrilir.'))
   const spec = TRANSLATE_SPECS[collection]
   const docs: Record<string, Doc> = {}
   for (const locale of routing.locales) {

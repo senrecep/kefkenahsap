@@ -456,6 +456,15 @@ export interface Category {
  */
 export interface Tag {
   id: number;
+  i18nSync?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   name: string;
   slug?: string | null;
   axis: 'type' | 'wood' | 'setting' | 'finish' | 'stage';
@@ -1460,6 +1469,7 @@ export interface CategoriesSelect<T extends boolean = true> {
  * via the `definition` "tags_select".
  */
 export interface TagsSelect<T extends boolean = true> {
+  i18nSync?: T;
   name?: T;
   slug?: T;
   axis?: T;

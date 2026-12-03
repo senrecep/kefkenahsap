@@ -1,9 +1,10 @@
-import type { Payload, PayloadRequest } from 'payload'
+import type { Payload, PayloadRequest, Where } from 'payload'
 import { Err } from 'tsentials/errors'
 import { Result } from 'tsentials/result'
 
 import { routing } from '@/i18n/routing'
 import { contentLocales } from '@/lib/i18n/published'
+import { slugify } from '@/lib/slug'
 import { type I18nSync, planSync, rebasePlan, settleSync, type SyncPlan } from '@/lib/media/i18nSync'
 import { modelPrices } from '../catalog'
 import { aiModel, resolveChain, translateOutputCap } from '../models'
@@ -26,7 +27,8 @@ export async function autoTranslateTargets(payload: Payload, req?: PayloadReques
 
 /**
  * #303 (decision 80): brings a document's other locales in step with its Turkish text, writing them as DRAFT versions
- * only (`draft: true`, never `_status`), so nothing goes live without the admin publishing that language. Per field
+ * only (`draft: true`, never `_status`), so nothing goes live without the admin publishing that language. Tags have no
+ * drafts (decision 102): their names are written live, in served languages only, like photos (decision 90). Per field
  * provenance (`i18nSync`, the photo pattern of #203): a field is rewritten only while its text is empty or still the
  * AI's; a hand-edited one is kept and its locale marked stale. A TR text the provenance already covers is not sent to
  * the model at all, so a repeated "Taslak kaydet" costs nothing. Writes carry `skipTranslate` (no new job).
@@ -104,12 +106,20 @@ export async function syncDocLocales(a: {
   if (!fresh) return Result.failure(Err.notFound('Translate.NotFound', `${collection} ${id}`))
   plan = rebasePlan(plan, others(docs), others(fresh))
   let sync: Sync = (fresh[tr]!.i18nSync ?? base ?? {}) as Sync
-  const start = JSON.stringify(sync)
+  let saved = JSON.stringify(sync)
   const touched = [...new Set([...Object.keys(plan.translate), ...Object.keys(plan.clear)])]
+  const taken: string[] = []
   for (const locale of touched) {
     const tFields = plan.translate[locale] ?? []
     const translated = applySegments(docs[tr], fresh[locale], onlyFields(spec, tFields), out[locale] ?? {})
     const data = { ...translated, ...clearFields({ ...fresh[locale], ...translated }, spec, plan.clear[locale] ?? []) }
+    if (collection === 'tags' && tFields.includes('name') && (await tagNameTaken(payload, req, id, locale, data.name))) {
+      // Decision 102: a name another tag has in this language would go live as a second tag of that name (slugFrom's
+      // silent -2); the hand path refuses it (tagQuick). Nothing is written and the locale is marked behind.
+      sync = settleSync({ sync, tr: trTexts, plan: { translate: { [locale]: tFields }, clear: {}, edited: [] }, written: {}, failed: true })
+      taken.push(locale)
+      continue
+    }
     const texts = fieldTexts(data, spec)
     written[locale] = Object.fromEntries(tFields.map((f) => [f, texts[f]!]))
     const only: SyncPlan<string> = {
@@ -120,10 +130,23 @@ export async function syncDocLocales(a: {
     // Text and its provenance in one write: fresh AI text never exists without the record that marks it as the AI's.
     sync = settleSync({ sync, tr: trTexts, plan: only, written: { [locale]: written[locale]! }, failed: false })
     await save(locale, { ...data, i18nSync: sync })
+    saved = JSON.stringify(sync)
   }
-  if (!touched.length) {
-    sync = settleSync({ sync, tr: trTexts, plan: { translate: {}, clear: {}, edited: plan.edited }, written: {}, failed: false })
-    if (JSON.stringify(sync) !== start) await save(tr, { i18nSync: sync })
-  }
-  return Result.success({ locales: Object.keys(plan.translate), stale: plan.edited, promptVersion: TRANSLATE_PROMPT_VERSION, ...(model && { model }) })
+  if (!touched.length) sync = settleSync({ sync, tr: trTexts, plan: { translate: {}, clear: {}, edited: plan.edited }, written: {}, failed: false })
+  if (JSON.stringify(sync) !== saved) await save(tr, { i18nSync: sync })
+  return Result.success({
+    locales: Object.keys(plan.translate).filter((l) => !taken.includes(l)),
+    stale: [...plan.edited, ...taken],
+    promptVersion: TRANSLATE_PROMPT_VERSION,
+    ...(model && { model }),
+  })
+}
+
+/** Another tag (trashed ones too: they keep their slug, #283) already has this name's slug in the locale. */
+async function tagNameTaken(payload: Payload, req: PayloadRequest, id: number | string, locale: string, name: unknown) {
+  const slug = typeof name === 'string' ? slugify(name, undefined, locale) : null
+  if (!slug?.ok) return false
+  const where: Where = { slug: { equals: slug.value }, id: { not_equals: id } }
+  const { totalDocs } = await payload.count({ collection: 'tags', where, trash: true, locale: locale as never, req })
+  return totalDocs > 0
 }
