@@ -6,6 +6,7 @@ import { Result } from 'tsentials/result'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { fakeCalls } from '@/ai/fake'
+import { queueTagBackfill } from '@/ai/translate/backfillTags'
 import { autoTranslateTargets, syncDocLocales } from '@/ai/translate/doc'
 import { pendingTranslations } from '@/ai/translate/pending'
 import { routing } from '@/i18n/routing'
@@ -239,6 +240,57 @@ describe('tags are auto-translated (decision 102, #382)', () => {
       for (const l of targets) expect((after.i18nSync as { stale?: Record<string, string> } | null)?.stale?.[l]).toBe('failed')
     } finally {
       await payload.updateGlobal({ slug: 'aiSettings', data: { monthlyBudgetUsd: 1000 } })
+    }
+  })
+
+  it('the one-time backfill queues a job only for a tag missing a served-locale name; hand-written and translated names stay (owner, 2026-12-03)', async () => {
+    // Tags made before decision 102: Turkish only, no job ever queued (skipTranslate stands in for the old code path).
+    const skip = { skipTranslate: true }
+    const make = async (name: string) => {
+      const t = await payload.create({ collection: 'tags', locale: tr, context: skip, data: { name, axis: 'setting' } })
+      cleanup.push({ collection: 'tags', id: t.id })
+      return t
+    }
+    const old = await make(`Çardak önü ${stamp}`)
+    const hand = await make(`Bank yanı ${stamp}`)
+    for (const l of targets) await payload.update({ collection: 'tags', id: hand.id, locale: l as 'tr', context: skip, data: { name: `Bench side ${l} ${stamp}` } })
+    const done = await newTag(`Çit dibi ${stamp}`)
+    await runQueued('tags', done.id)
+    const doneEn = (await readTag(done.id, en)).name
+    const trashed = await make(`Saksı arası ${stamp}`)
+    await payload.update({ collection: 'tags', id: trashed.id, data: { deletedAt: new Date().toISOString() } })
+
+    const dry = await queueTagBackfill(payload, { dryRun: true })
+    expect(dry.ok && dry.value.queued).toContain(old.id)
+    expect(await openJobs('tags', old.id)).toHaveLength(0)
+
+    const r = await queueTagBackfill(payload, { dryRun: false })
+    if (!r.ok) throw new Error(r.errors[0]!.code)
+    // Leftover TR-only tags of other runs are queued too; their jobs are dropped so no other test runs them.
+    const foreign = r.value.queued.filter((id) => id !== old.id)
+    for (const id of foreign) for (const j of await openJobs('tags', id)) await payload.delete({ collection: 'payload-jobs', id: j.id })
+    expect(r.value.queued).toContain(old.id)
+    for (const id of [hand.id, done.id, trashed.id]) expect(r.value.queued).not.toContain(id)
+    // A re-run before the job ran queues nothing twice (dry: a real run would re-queue the foreign tags just dropped).
+    const again = await queueTagBackfill(payload, { dryRun: true })
+    expect(again.ok && again.value.queued).not.toContain(old.id)
+    for (const id of foreign) expect(await openJobs('tags', id)).toHaveLength(0)
+
+    await runQueued('tags', old.id)
+    for (const l of targets) expect((await readTag(old.id, l)).name).toBe(tag(l, `Çardak önü ${stamp}`))
+    for (const l of targets) expect((await readTag(hand.id, l)).name).toBe(`Bench side ${l} ${stamp}`)
+    expect((await readTag(done.id, en)).name).toBe(doneEn)
+    const after = await queueTagBackfill(payload, { dryRun: true })
+    expect(after.ok && after.value.queued).not.toContain(old.id)
+  })
+
+  it('the backfill refuses while AI is switched off in the panel', async () => {
+    await payload.updateGlobal({ slug: 'aiSettings', data: { enabled: false } })
+    try {
+      const r = await queueTagBackfill(payload, { dryRun: true })
+      expect(!r.ok && r.errors[0]!.code).toBe('Translate.AiOff')
+    } finally {
+      await payload.updateGlobal({ slug: 'aiSettings', data: { enabled: true } })
     }
   })
 })
