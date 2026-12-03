@@ -286,3 +286,126 @@
     transition: none;
   }
 }
+
+/* #384: the full Asistan screen (surface brief §5). The chat fills the screen; the ask box stays at the bottom, above
+   the phone tab bar. Suggestions are quiet outlined pills; Geçmiş is a plain list of the person's own chats. */
+.kp-agent--full {
+  display: grid;
+  gap: 16px;
+  max-inline-size: 760px;
+  margin-block: 24px 0;
+  font-size: 18px;
+  line-height: 1.5;
+}
+
+.kp-agent__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.kp-agent__title {
+  margin: 0;
+  font-size: 32px;
+  line-height: 1.2;
+}
+
+.kp-agent__head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.kp-agent--full .kp-agent__chat {
+  min-block-size: 60dvh;
+  grid-template-rows: 1fr auto;
+  align-content: start;
+}
+
+.kp-agent--full .kp-agent__ask {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 1;
+  padding-block: 12px;
+  background: var(--kp-paper);
+}
+
+.kp-agent__pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kp-agent__pill {
+  box-sizing: border-box;
+  min-block-size: 48px;
+  margin: 0;
+  padding-block: 10px;
+  padding-inline: 16px;
+  border: 1px solid var(--theme-elevation-400);
+  border-radius: 999px;
+  background: var(--kp-white);
+  color: var(--kp-ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.kp-agent__pill:hover {
+  background: var(--kp-mist);
+}
+
+.kp-agent__pill:focus-visible,
+.kp-agent__past:focus-visible {
+  outline: 3px solid var(--kp-action);
+  outline-offset: 2px;
+}
+
+.kp-agent__history ul {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border-block-start: 1px solid var(--kp-line);
+  list-style: none;
+}
+
+.kp-agent__past {
+  display: grid;
+  gap: 2px;
+  min-block-size: 56px;
+  padding-block: 10px;
+  padding-inline: 4px;
+  border-block-end: 1px solid var(--kp-line);
+  color: var(--kp-ink);
+  text-decoration: none;
+}
+
+.kp-agent__past:hover,
+.kp-agent__past[aria-current='page'] {
+  background: var(--kp-mist);
+}
+
+.kp-agent__past-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.kp-agent__past-date {
+  color: var(--kp-ink-soft);
+}
+
+.kp-agent__links > .kp-agent__card {
+  flex-basis: 100%;
+}
+
+@media (max-width: 1023px) {
+  body:has(.kp-tabbar) .kp-agent--full .kp-agent__ask {
+    inset-block-end: calc(var(--kp-tabbar-height) + 1px + env(safe-area-inset-bottom));
+  }
+}
+

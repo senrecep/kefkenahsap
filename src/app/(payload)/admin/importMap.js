@@ -51,6 +51,7 @@ import { YeniProjeView as YeniProjeView_7fa753a937e973678d657363651d87df } from 
 import { YeniYaziView as YeniYaziView_eb27c949f80eded40c8498ffdc847782 } from '../../../components/admin/YeniYaziView'
 import { TrashView as TrashView_5676da9959801ec0afef13cca24fca95 } from '../../../components/admin/TrashView'
 import { KategoriMetniView as KategoriMetniView_09662cff96579b7259f2629ed9ad8cce } from '../../../components/admin/KategoriMetniView'
+import { AsistanView as AsistanView_5009ba8cb73f9d6a088f69f7d60ac31c } from '../../../components/admin/AsistanView'
 import { CollectionCards as CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1 } from '@payloadcms/next/rsc'
 import { S3ClientUploadHandler as S3ClientUploadHandler_f97aa6c64367fa259c5bc0567239ef24 } from '@payloadcms/storage-s3/client'
 
@@ -109,6 +110,7 @@ export const importMap = {
   "/components/admin/YeniYaziView#YeniYaziView": YeniYaziView_eb27c949f80eded40c8498ffdc847782,
   "/components/admin/TrashView#TrashView": TrashView_5676da9959801ec0afef13cca24fca95,
   "/components/admin/KategoriMetniView#KategoriMetniView": KategoriMetniView_09662cff96579b7259f2629ed9ad8cce,
+  "/components/admin/AsistanView#AsistanView": AsistanView_5009ba8cb73f9d6a088f69f7d60ac31c,
   "@payloadcms/next/rsc#CollectionCards": CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1,
   "@payloadcms/storage-s3/client#S3ClientUploadHandler": S3ClientUploadHandler_f97aa6c64367fa259c5bc0567239ef24
 }

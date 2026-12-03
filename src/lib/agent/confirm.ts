@@ -21,6 +21,7 @@ import { moveToTrash } from '@/lib/trash/move'
 import { restoreFromTrash } from '@/lib/trash/restore'
 
 import { type AgentCall, type StoredAction, argsHash, checkConfirm, expiresAt, parseToolArgs } from './actions'
+import { draftRefCall, undoCall } from './undo'
 
 /**
  * One row of the card: what the server found for an id, never the model's words. #309: `uses` = where a photo going
@@ -30,7 +31,8 @@ import { type AgentCall, type StoredAction, argsHash, checkConfirm, expiresAt, p
 export type Target = { collection: string; id: number; title: string; thumb?: string; uses?: MediaUse[]; warnings?: string[]; goesLive?: boolean }
 /** Server-read names the card shows next to the targets (#309): the category or tags a photo card writes. */
 export type CardDetails = { category?: { id: number; title: string }; tags?: { id: number; title: string }[] }
-export type TargetResult = { id: number; ok: boolean; error?: string }
+/** #384: `wasDraft` = a publish target was not live before "Evet", so "Geri al" may unpublish it (undoIds). */
+export type TargetResult = { id: number; ok: boolean; error?: string; wasDraft?: true }
 
 const db = (payload: Payload) => (payload.db as unknown as PostgresAdapter).drizzle
 const readFailed = (payload: Payload, e: unknown) => {
@@ -238,7 +240,11 @@ async function runTarget(req: PayloadRequest, call: Exclude<AgentCall, { tool: '
   const { payload } = req
   const locale = routing.defaultLocale
   const collection = targetCollection(call)
-  if (call.tool === 'publish') return publishDoc({ req, collection: call.args.collection as PublishCollection, id })
+  if (call.tool === 'publish') {
+    // #384: the live doc (not the latest draft) says whether it was offline before; unknown → treated as live (no undo).
+    const before = await payload.findByID({ collection: call.args.collection as PublishCollection, id, depth: 0, draft: false, disableErrors: true, overrideAccess: false, req, select: { _status: true } }).catch(() => null)
+    return publishDoc({ req, collection: call.args.collection as PublishCollection, id }).map(() => ({ wasDraft: before?._status === 'draft' }))
+  }
   if ((call.tool === 'trashDocs' || call.tool === 'restoreFromTrash') && isDrafted(collection)) {
     // Decision 92: the column-only seam (the confirm endpoint has checked the role). Its errors are English: mapped here.
     const done = call.tool === 'trashDocs' ? await moveToTrash({ req, collection, id }) : await restoreFromTrash({ req, collection, id })
@@ -303,7 +309,7 @@ async function run(req: PayloadRequest, call: AgentCall, now: Date): Promise<Tar
   const out: TargetResult[] = []
   for (const id of call.args.ids) {
     const done = await runTarget(req, call, id, now)
-    out.push(done.ok ? { id, ok: true } : { id, ok: false, error: done.errors[0]!.description })
+    out.push(done.ok ? { id, ok: true, ...((done.value as { wasDraft?: boolean } | undefined)?.wasDraft ? { wasDraft: true as const } : {}) } : { id, ok: false, error: done.errors[0]!.description })
   }
   return out
 }
@@ -340,4 +346,32 @@ export async function confirmAgentAction(a: { req: PayloadRequest; id: number; c
   // No req: the outcome is recorded even if the request's own transaction rolls back.
   await payload.update({ collection: 'agent-actions', id: a.id, depth: 0, data: { status, result: { targets } } })
   return Result.success({ status, targets })
+}
+
+/** #384: at most this many open (pending, unexpired) cards per user before "Geri al" opens another. */
+export const MAX_OPEN_CARDS = 20
+
+/**
+ * #384 (decision 104): "Geri al" on a receipt. The reverse is built from the stored row (undoCall) and opened as a new
+ * card through openAgentAction, so it is again only done on "Evet": same owner, 10 minutes, args hash, rules. No model call.
+ */
+export async function openUndo(a: { req: PayloadRequest; id: number; clock: DateTimeProvider }): Promise<Result<{ id: number; tool: string; args: unknown; targets: Target[]; details: CardDetails }>> {
+  const { payload } = a.req
+  const userId = usageUser(a.req)
+  if (userId === undefined) return notSignedIn()
+  const row = await payload.findByID({ collection: 'agent-actions', id: a.id, depth: 0, disableErrors: true })
+  if (!row) return Result.failure(Err.notFound('Agent.NotFound', 'İşlem bulunamadı.'))
+  let step = undoCall(row, userId)
+  if (step.ok && step.value.kind === 'run') {
+    const run = await payload.findByID({ collection: 'ai-runs', id: step.value.runId, depth: 0, disableErrors: true, select: { user: true, status: true, resultRef: true } })
+    step = run && idOf(run.user) === userId ? draftRefCall(run) : Result.failure(Err.notFound('Agent.NotFound', 'Taslak bulunamadı.'))
+  }
+  if (!step.ok) return step
+  // The undo endpoint has no AI gate (no model call), so repeated clicks are capped by the cards still open.
+  const open = await payload.count({ collection: 'agent-actions', where: { and: [{ user: { equals: userId } }, { status: { equals: 'pending' } }, { expiresAt: { greater_than: a.clock.utcNow().toISOString() } }] } })
+  if (open.totalDocs >= MAX_OPEN_CARDS) return Result.failure(Err.forbidden('Agent.TooManyOpen', 'Çok sayıda açık onay kartı var. Önce onları onaylayın ya da birkaç dakika bekleyin.'))
+  if (step.value.kind !== 'call') return Result.failure(Err.unexpected('Agent.UndoFailed', 'run step not resolved'))
+  const { tool, args } = step.value
+  const opened = await openAgentAction({ req: a.req, tool, args, conversationId: row.conversationId ?? undefined, clock: a.clock })
+  return opened.ok ? Result.success({ id: opened.value.id, tool, args, targets: opened.value.preview, details: opened.value.details }) : opened
 }

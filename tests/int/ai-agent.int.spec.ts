@@ -216,11 +216,12 @@ describe('POST /api/ai/agent (#306)', () => {
     await payload.updateGlobal({ slug: 'aiSettings', data: { agentMonthlyCapUsd: (await agentSpent()) + 1 } })
     fakeAgent.calls = 0
     fakeAgent.respond = async (n) => {
-      // Another agent message spends the rest of the cap while this one's first step runs.
+      // Another agent message spends the rest of the cap while this one's first step runs. $2 against a $1 rest: a
+      // float-rounded cap (0.5712 + 1 = 1.5712000000000002) must not leave a hair of room ("Insufficient", not "Reached").
       if (n === 0)
         await db().execute(sql`
           INSERT INTO "ai_usage" ("task", "cost_usd", "state", "source", "doc_ref", "created_at", "updated_at")
-          VALUES ('agent', 1, 'settled', 'agent', ${key}, now(), now())`)
+          VALUES ('agent', 2, 'settled', 'agent', ${key}, now(), now())`)
       return [{ toolName: 'listCategories', input: {} }]
     }
     const res = await post(say(conv('cap-mid'), 'Kategoriler'))
@@ -254,11 +255,11 @@ describe('POST /api/ai/agent (#306)', () => {
     await payload.updateGlobal({ slug: 'aiSettings', data: { monthlyBudgetUsd: (await monthSpent()) + 1 } })
     fakeAgent.calls = 0
     fakeAgent.respond = async (n) => {
-      // A background job (not the agent: the cap stays free) spends the rest of the budget during step 1.
+      // A background job (not the agent: the cap stays free) spends the rest of the budget during step 1 ($2, as above).
       if (n === 0)
         await db().execute(sql`
           INSERT INTO "ai_usage" ("task", "cost_usd", "state", "source", "doc_ref", "created_at", "updated_at")
-          VALUES ('tagImage', 1, 'settled', 'job', ${key}, now(), now())`)
+          VALUES ('tagImage', 2, 'settled', 'job', ${key}, now(), now())`)
       return [{ toolName: 'listCategories', input: {} }]
     }
     const res = await post(say(conv('budget-mid'), 'Kategoriler'))

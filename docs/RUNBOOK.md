@@ -132,6 +132,8 @@ The `purgeTrash` job runs daily at 03:30 (container clock, Payload job schedule 
 
 The `purgeAgentActions` job runs daily at 03:45 (`45 3 * * *`) and deletes Asistan confirmation cards (`agent-actions`) still pending after their 10-minute window (decision 100). Executed, rejected, failed and expired rows are the audit log and stay.
 
+The `purgeAgentConversations` job runs daily at 03:50 (`50 3 * * *`) and deletes saved Asistan chats (`agent-conversations`, "Geçmiş") whose last message (`updatedAt`) is more than 12 months old, chats of deleted users included (owner decision 2026-12-03, #384).
+
 ### CDN must not cache 404s for a year (#216)
 
 Incident 2026-10-18: a photo's old URLs were requested after a rename and answered 404; the `kefken: cdn immutable` rule cached that 404 for a year (`cache-control: max-age=31536000`, `cf-cache-status: HIT`). A new upload that reused the same keys then kept getting the cached 404.

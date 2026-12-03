@@ -8,7 +8,7 @@ import { login } from '../helpers/login'
 const run = Date.now()
 const editor = { email: `nav-ed-${run}@local.test`, password: `nav-${run}`, name: 'Nav Editör', role: 'editor' as const }
 const admin = { email: `nav-ad-${run}@local.test`, password: `nav-${run}`, name: 'Nav Admin', role: 'admin' as const }
-const editorMenu = ['Ana sayfa', 'Fotoğraflar', 'Kategoriler (metin)', 'Projeler', 'Yazılar', 'Talepler', 'Giden E-postalar', 'Site Bilgileri']
+const editorMenu = ['Ana sayfa', 'Fotoğraflar', 'Kategoriler (metin)', 'Asistan', 'Projeler', 'Yazılar', 'Talepler', 'Giden E-postalar', 'Site Bilgileri']
 let projectId: number
 let referenceId: number
 
