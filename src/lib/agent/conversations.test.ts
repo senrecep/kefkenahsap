@@ -1,9 +1,10 @@
 import type { UIMessage } from 'ai'
+import { createFakeDateTimeProvider } from 'tsentials/time'
 import { describe, expect, it } from 'vitest'
 
 import { MAX_MESSAGE_CHARS } from '@/ai/agent/limits'
 
-import { MAX_SAVED_MESSAGES, nextHistory } from './conversations'
+import { MAX_SAVED_MESSAGES, conversationPurgeCutoff, nextHistory } from './conversations'
 
 const user = (id: string, text: string): UIMessage => ({ id, role: 'user', parts: [{ type: 'text', text }] })
 const reply = (id: string, text: string): UIMessage => ({ id, role: 'assistant', parts: [{ type: 'text', text }] })
@@ -39,5 +40,14 @@ describe('nextHistory (#384): what a saved chat becomes after an answer', () => 
     expect(out).toHaveLength(MAX_SAVED_MESSAGES)
     expect(out.at(-1)!.id).toBe('r')
     expect(out[0]!.id).toBe('m2')
+  })
+})
+
+describe('conversationPurgeCutoff (#384, owner 2026-12-03): chats idle for 12 months go', () => {
+  it('is the same moment one calendar year earlier', () => {
+    expect(conversationPurgeCutoff(createFakeDateTimeProvider(new Date('2026-12-03T03:50:00.000Z')))).toBe('2025-12-03T03:50:00.000Z')
+  })
+  it('a leap day steps back to 1 March of a common year', () => {
+    expect(conversationPurgeCutoff(createFakeDateTimeProvider(new Date('2028-02-29T00:00:00.000Z')))).toBe('2027-03-01T00:00:00.000Z')
   })
 })
