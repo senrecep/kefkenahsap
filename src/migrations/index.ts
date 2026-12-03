@@ -1,54 +1,55 @@
-import * as migration_20261014_010551_initial from './20261014_010551_initial'
-import * as migration_20261014_011722_categories_body from './20261014_011722_categories_body'
-import * as migration_20261014_012616_review_fixes from './20261014_012616_review_fixes'
-import * as migration_20261014_015435_core_collections from './20261014_015435_core_collections'
-import * as migration_20261014_021522_globals from './20261014_021522_globals'
-import * as migration_20261014_022343_projects_references_pages from './20261014_022343_projects_references_pages'
-import * as migration_20261014_023200_leads from './20261014_023200_leads'
-import * as migration_20261014_024225_ai from './20261014_024225_ai'
-import * as migration_20261014_025409_media_seed_key from './20261014_025409_media_seed_key'
-import * as migration_20261014_033742_search from './20261014_033742_search'
-import * as migration_20261014_043715_lead_consent from './20261014_043715_lead_consent'
-import * as migration_20261014_065329_media_prefix from './20261014_065329_media_prefix'
-import * as migration_20261014_070517_guides from './20261014_070517_guides'
-import * as migration_20261014_075707_home_hero_mobile_image from './20261014_075707_home_hero_mobile_image'
-import * as migration_20261014_090734_regions from './20261014_090734_regions'
-import * as migration_20261014_100749_media_w480 from './20261014_100749_media_w480'
-import * as migration_20261014_130823_media_w800 from './20261014_130823_media_w800'
-import * as migration_20261014_144607_ru_de_locales from './20261014_144607_ru_de_locales'
-import * as migration_20261014_145205_ar_locale from './20261014_145205_ar_locale'
-import * as migration_20261014_161144_media_portrait from './20261014_161144_media_portrait'
-import * as migration_20261014_220922_contact_map from './20261014_220922_contact_map'
-import * as migration_20261015_085755_search_guides from './20261015_085755_search_guides'
-import * as migration_20261015_085928_guide_cover from './20261015_085928_guide_cover'
-import * as migration_20261016_095824_media_watermark from './20261016_095824_media_watermark'
-import * as migration_20261016_115000_tag_type_axis from './20261016_115000_tag_type_axis'
-import * as migration_20261016_235956_hero_slides from './20261016_235956_hero_slides'
-import * as migration_20261017_224837_translate_media from './20261017_224837_translate_media'
-import * as migration_20261018_093407_seo_rename from './20261018_093407_seo_rename'
-import * as migration_20261018_095155_seo_retired_stems from './20261018_095155_seo_retired_stems'
-import * as migration_20261018_143027_ai_failure from './20261018_143027_ai_failure'
-import * as migration_20261019_092522_google_review from './20261019_092522_google_review'
-import * as migration_20261021_113137_outgoing_emails from './20261021_113137_outgoing_emails'
-import * as migration_20261021_121236_email_templates from './20261021_121236_email_templates'
-import * as migration_20261130_172652_ai_budget_reservation from './20261130_172652_ai_budget_reservation'
-import * as migration_20261130_175236_ai_budget_alerts from './20261130_175236_ai_budget_alerts'
-import * as migration_20261201_102012_media_trash from './20261201_102012_media_trash'
-import * as migration_20261201_103852_legacy_tombstones from './20261201_103852_legacy_tombstones'
-import * as migration_20261201_104722_purge_trash_task from './20261201_104722_purge_trash_task'
-import * as migration_20261201_105706_taxonomy_trash from './20261201_105706_taxonomy_trash'
-import * as migration_20261201_111250_content_trash from './20261201_111250_content_trash'
-import * as migration_20261201_133125_ai_runs from './20261201_133125_ai_runs'
-import * as migration_20261201_141746_draft_project from './20261201_141746_draft_project'
-import * as migration_20261201_152147_category_wizard from './20261201_152147_category_wizard'
-import * as migration_20261201_154940_auto_translate_i18n_sync from './20261201_154940_auto_translate_i18n_sync'
-import * as migration_20261201_161609_agent_actions from './20261201_161609_agent_actions'
-import * as migration_20261201_163436_agent_settings from './20261201_163436_agent_settings'
-import * as migration_20261202_003132_regions_no_auto_translate from './20261202_003132_regions_no_auto_translate'
-import * as migration_20261202_012956_agent_actions_purge from './20261202_012956_agent_actions_purge'
-import * as migration_20261202_014757_tags_auto_translate from './20261202_014757_tags_auto_translate'
-import * as migration_20261202_030259_agent_conversations from './20261202_030259_agent_conversations'
-import * as migration_20261202_033616_agent_conversations_unique from './20261202_033616_agent_conversations_unique'
+import * as migration_20261014_010551_initial from './20261014_010551_initial';
+import * as migration_20261014_011722_categories_body from './20261014_011722_categories_body';
+import * as migration_20261014_012616_review_fixes from './20261014_012616_review_fixes';
+import * as migration_20261014_015435_core_collections from './20261014_015435_core_collections';
+import * as migration_20261014_021522_globals from './20261014_021522_globals';
+import * as migration_20261014_022343_projects_references_pages from './20261014_022343_projects_references_pages';
+import * as migration_20261014_023200_leads from './20261014_023200_leads';
+import * as migration_20261014_024225_ai from './20261014_024225_ai';
+import * as migration_20261014_025409_media_seed_key from './20261014_025409_media_seed_key';
+import * as migration_20261014_033742_search from './20261014_033742_search';
+import * as migration_20261014_043715_lead_consent from './20261014_043715_lead_consent';
+import * as migration_20261014_065329_media_prefix from './20261014_065329_media_prefix';
+import * as migration_20261014_070517_guides from './20261014_070517_guides';
+import * as migration_20261014_075707_home_hero_mobile_image from './20261014_075707_home_hero_mobile_image';
+import * as migration_20261014_090734_regions from './20261014_090734_regions';
+import * as migration_20261014_100749_media_w480 from './20261014_100749_media_w480';
+import * as migration_20261014_130823_media_w800 from './20261014_130823_media_w800';
+import * as migration_20261014_144607_ru_de_locales from './20261014_144607_ru_de_locales';
+import * as migration_20261014_145205_ar_locale from './20261014_145205_ar_locale';
+import * as migration_20261014_161144_media_portrait from './20261014_161144_media_portrait';
+import * as migration_20261014_220922_contact_map from './20261014_220922_contact_map';
+import * as migration_20261015_085755_search_guides from './20261015_085755_search_guides';
+import * as migration_20261015_085928_guide_cover from './20261015_085928_guide_cover';
+import * as migration_20261016_095824_media_watermark from './20261016_095824_media_watermark';
+import * as migration_20261016_115000_tag_type_axis from './20261016_115000_tag_type_axis';
+import * as migration_20261016_235956_hero_slides from './20261016_235956_hero_slides';
+import * as migration_20261017_224837_translate_media from './20261017_224837_translate_media';
+import * as migration_20261018_093407_seo_rename from './20261018_093407_seo_rename';
+import * as migration_20261018_095155_seo_retired_stems from './20261018_095155_seo_retired_stems';
+import * as migration_20261018_143027_ai_failure from './20261018_143027_ai_failure';
+import * as migration_20261019_092522_google_review from './20261019_092522_google_review';
+import * as migration_20261021_113137_outgoing_emails from './20261021_113137_outgoing_emails';
+import * as migration_20261021_121236_email_templates from './20261021_121236_email_templates';
+import * as migration_20261130_172652_ai_budget_reservation from './20261130_172652_ai_budget_reservation';
+import * as migration_20261130_175236_ai_budget_alerts from './20261130_175236_ai_budget_alerts';
+import * as migration_20261201_102012_media_trash from './20261201_102012_media_trash';
+import * as migration_20261201_103852_legacy_tombstones from './20261201_103852_legacy_tombstones';
+import * as migration_20261201_104722_purge_trash_task from './20261201_104722_purge_trash_task';
+import * as migration_20261201_105706_taxonomy_trash from './20261201_105706_taxonomy_trash';
+import * as migration_20261201_111250_content_trash from './20261201_111250_content_trash';
+import * as migration_20261201_133125_ai_runs from './20261201_133125_ai_runs';
+import * as migration_20261201_141746_draft_project from './20261201_141746_draft_project';
+import * as migration_20261201_152147_category_wizard from './20261201_152147_category_wizard';
+import * as migration_20261201_154940_auto_translate_i18n_sync from './20261201_154940_auto_translate_i18n_sync';
+import * as migration_20261201_161609_agent_actions from './20261201_161609_agent_actions';
+import * as migration_20261201_163436_agent_settings from './20261201_163436_agent_settings';
+import * as migration_20261202_003132_regions_no_auto_translate from './20261202_003132_regions_no_auto_translate';
+import * as migration_20261202_012956_agent_actions_purge from './20261202_012956_agent_actions_purge';
+import * as migration_20261202_014757_tags_auto_translate from './20261202_014757_tags_auto_translate';
+import * as migration_20261202_030259_agent_conversations from './20261202_030259_agent_conversations';
+import * as migration_20261202_033616_agent_conversations_unique from './20261202_033616_agent_conversations_unique';
+import * as migration_20261203_130057_agent_conversations_purge from './20261203_130057_agent_conversations_purge';
 
 export const migrations = [
   {
@@ -306,4 +307,9 @@ export const migrations = [
     down: migration_20261202_033616_agent_conversations_unique.down,
     name: '20261202_033616_agent_conversations_unique',
   },
-]
+  {
+    up: migration_20261203_130057_agent_conversations_purge.up,
+    down: migration_20261203_130057_agent_conversations_purge.down,
+    name: '20261203_130057_agent_conversations_purge'
+  },
+];

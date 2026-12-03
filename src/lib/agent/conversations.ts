@@ -2,12 +2,20 @@ import type { UIMessage } from 'ai'
 import type { Payload, Where } from 'payload'
 import { Err } from 'tsentials/errors'
 import { Result } from 'tsentials/result'
+import type { DateTimeProvider } from 'tsentials/time'
 
 import { MAX_MESSAGE_CHARS } from '@/ai/agent/limits'
 
 // shortcut: a long chat keeps only its last 200 messages in Geçmiş; raise it if people scroll back further.
 export const MAX_SAVED_MESSAGES = 200
 const TITLE_CHARS = 80
+
+/** Owner 2026-12-03: a chat whose last message (updatedAt) is older than this ISO time is deleted (12 calendar months). */
+export function conversationPurgeCutoff(clock: DateTimeProvider): string {
+  const d = new Date(clock.utcNowMs()) // a copy: the clock's own Date is not ours to change
+  d.setUTCFullYear(d.getUTCFullYear() - 1)
+  return d.toISOString()
+}
 
 /** "Geçmiş" lists a chat by its first message, cut to one line. */
 export function conversationTitle(messages: UIMessage[]): string {
