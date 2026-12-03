@@ -119,3 +119,9 @@ Analiz ve spike raporları: `docs/kolay-panel/`. Plan: `docs/PLAN.md` §15.
 102. Etiketler (Tags) otomatik çeviriye girer (#382). AI, elle yazılan etiketin türünü önerir (#300, #383). Karar 80'in otomatik çeviri kapsamını etiketlere genişletir.
 103. Bölge sayfaları otomatik çeviriye girmez (#303, #379). Karar 25 ve karar 91'in "bölge sayfaları AI'a açılmaz" maddesi geçerlidir.
 104. Brief §5'teki tam ekran Asistan görünümü (öneri hapları, Geçmiş, makbuzda Geri al) F4 kapsamına alınır (#310, #384).
+105. **2026-12-03 F4 PR sorularına sahip cevapları (karar 105–110).** Karar 98 yalnız editörün «Yayınla: TR» butonu için geçerlidir. Admin'in kullandığı Payload'ın kendi yayın butonu ve yeni kaydın ilk kaydında yayınlanması bugünkü yolunda kalır (#380, PR #387). Karar 98'in kapsamını daraltır.
+106. AI'ın yazdığı diğer dil etiket adları onay beklemeden canlıya çıkar (karar 90'daki fotoğraf kuralı gibi). #382'den önce yalnız Türkçe adla açılmış etiketlere tek seferlik doldurma yapılır (`scripts/seed/tags-translate.ts`, PR #389). Karar 80'in taslak kuralı etiketlere uygulanmaz; karar 102'yi uygular.
+107. Etiket türü önerisi (#383, PR #390) yeni bir etiket adı yazılınca kendiliğinden çalışır. Varsayılan zincir Haiku 5.5 → Gemini 3.8 Flash'tır ve AI Ayarları'ndan değiştirilebilir. Karar 102'yi uygular.
+108. Çöp listelerindeki Payload'ın toplu «Geri yükle» butonu editörden gizlenir (#393). Editör kendi Çöp kutusu ekranından geri yükler. Karar 93'ü genişletir.
+109. Asistan sohbetleri (#384, PR #391) son mesajdan 12 ay sonra silinir. Admin dahil herkes yalnız kendi sohbetlerini görür. Kullanıcı silinince sohbetleri sahipsiz kalır. Karar 104'ü uygular.
+110. #303 döneminden dev/staging'de kalan, AI'ın yazdığı EN bölge taslakları için işlem yapılmaz; prod'da bu taslaklar hiç olmadı (PR #386 sorusu kapandı). Karar 103'ü tamamlar.
