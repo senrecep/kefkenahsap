@@ -1,6 +1,6 @@
 'use client'
 
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 
 import type { Locale } from '@/i18n/routing'
 import { AXIS_LABELS } from '@/lib/media/galeri'
@@ -19,6 +19,8 @@ export const createTag = (api: Api, tag: NewTag) => api<{ tag: TagRef; created: 
  * user's; with AI on, "Diğer dilleri öner" fills the other-language names, which he can change or clear. Nothing is
  * written before "Oluştur": Tags has no drafts, so a created tag is live at once. A name an existing tag already has
  * offers that tag instead. Not a <form>: it sits inside the panel's form.
+ * #383 (decision 102): with AI on, a typed name gets a suggested axis, preselected until the user picks one himself. A
+ * failed suggestion is silent: the card works by hand as before.
  */
 export function NewTagCard({
   api,
@@ -44,6 +46,29 @@ export function NewTagCard({
   const [busy, setBusy] = useState<'names' | 'create' | null>(null)
   const [error, setError] = useState('')
   const similar = findSimilarTag(name, tags)
+  // 'ai': the select shows the AI's suggestion; 'user': he chose (or a caller preset it), so no suggestion overrides it.
+  const [axisBy, setAxisBy] = useState<'ai' | 'user' | null>(initialAxis ? 'user' : null)
+  const askable = aiEnabled && axisBy !== 'user' && !similar.hasValue ? name.trim() : ''
+
+  useEffect(() => {
+    if (!askable) return
+    // A new name or the user's own choice cancels: a late answer never overrides either.
+    let current = true
+    // Wait for typing to pause: each suggestion is a paid call under the per-user AI rate limit.
+    const timer = setTimeout(() => {
+      api<{ axis: Axis }>('/api/ai/tag-axis', json({ name: askable }))
+        .then(({ axis: suggested }) => {
+          if (!current) return
+          setAxis(suggested)
+          setAxisBy('ai')
+        })
+        .catch(() => {})
+    }, 700)
+    return () => {
+      current = false
+      clearTimeout(timer)
+    }
+  }, [api, askable])
 
   async function suggestNames() {
     setBusy('names')
@@ -89,7 +114,18 @@ export function NewTagCard({
       </p>
       <label className="galeri__field">
         <span>Etiketin adı</span>
-        <input value={name} maxLength={TAG_NAME_MAX} onChange={(e) => setName(e.target.value)} />
+        <input
+          value={name}
+          maxLength={TAG_NAME_MAX}
+          onChange={(e) => {
+            setName(e.target.value)
+            // The AI's axis was for the old name: a new (or cleared) name must not keep it, even if its own ask fails.
+            if (axisBy === 'ai') {
+              setAxis('')
+              setAxisBy(null)
+            }
+          }}
+        />
       </label>
       {similar.hasValue ? (
         <div className="galeri-newtag__similar" role="status">
@@ -107,7 +143,14 @@ export function NewTagCard({
         <>
           <label className="galeri__field">
             <span>Ne tür bir etiket?</span>
-            <select value={axis} onChange={(e) => setAxis(e.target.value as Axis | '')}>
+            <select
+              value={axis}
+              aria-describedby={axisBy === 'ai' ? `${id}-ai` : undefined}
+              onChange={(e) => {
+                setAxis(e.target.value as Axis | '')
+                setAxisBy('user')
+              }}
+            >
               <option value="">Seçin</option>
               {AXIS_LABELS.map(([value, label]) => (
                 <option key={value} value={value}>
@@ -116,6 +159,11 @@ export function NewTagCard({
               ))}
             </select>
           </label>
+          {axisBy === 'ai' && (
+            <p id={`${id}-ai`} className="galeri-newtag__hint" role="status">
+              Türü yapay zekâ önerdi. Doğru değilse değiştirin.
+            </p>
+          )}
           <fieldset className="galeri-sheet__group">
             <legend>Diğer dillerdeki adı (isteğe bağlı)</legend>
             {aiEnabled && (
