@@ -8,8 +8,9 @@ import { autoTranslateTargets } from './doc'
 /**
  * Owner, 2026-12-03 (#382): tags created before decision 102 have only a Turkish name. Queues one translateDoc job per
  * live tag that lacks a name in a served locale and has no unfinished job yet; the job itself keeps any hand-written
- * name (provenance), so nothing is overwritten. A re-run queues nothing new. Only the panel switch is checked here:
- * the API key lives in the app, whose job reports a missing one.
+ * name (provenance), so nothing is overwritten. A re-run queues nothing new, except a tag whose AI name another tag
+ * already has: the job leaves that locale empty, so every run queues it again (one more AI call). Only the panel switch
+ * is checked here: the API key lives in the app, whose job reports a missing one.
  */
 export async function queueTagBackfill(payload: Payload, { dryRun }: { dryRun: boolean }): Promise<Result<{ targets: string[]; queued: number[] }>> {
   const settings = await payload.findGlobal({ slug: 'aiSettings', depth: 0 })

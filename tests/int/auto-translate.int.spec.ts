@@ -268,12 +268,13 @@ describe('tags are auto-translated (decision 102, #382)', () => {
     if (!r.ok) throw new Error(r.errors[0]!.code)
     // Leftover TR-only tags of other runs are queued too; their jobs are dropped so no other test runs them.
     const foreign = r.value.queued.filter((id) => id !== old.id)
-    if (foreign.length) await payload.delete({ collection: 'payload-jobs', where: { and: [{ taskSlug: { equals: 'translateDoc' } }, { completedAt: { exists: false } }, { 'input.collection': { equals: 'tags' } }, { 'input.id': { in: foreign.map(String) } }] } })
+    for (const id of foreign) for (const j of await openJobs('tags', id)) await payload.delete({ collection: 'payload-jobs', id: j.id })
     expect(r.value.queued).toContain(old.id)
     for (const id of [hand.id, done.id, trashed.id]) expect(r.value.queued).not.toContain(id)
-    // A re-run before the job ran queues nothing twice.
-    const again = await queueTagBackfill(payload, { dryRun: false })
+    // A re-run before the job ran queues nothing twice (dry: a real run would re-queue the foreign tags just dropped).
+    const again = await queueTagBackfill(payload, { dryRun: true })
     expect(again.ok && again.value.queued).not.toContain(old.id)
+    for (const id of foreign) expect(await openJobs('tags', id)).toHaveLength(0)
 
     await runQueued('tags', old.id)
     for (const l of targets) expect((await readTag(old.id, l)).name).toBe(tag(l, `Çardak önü ${stamp}`))

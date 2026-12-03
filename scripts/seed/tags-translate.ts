@@ -2,7 +2,8 @@
 // translateDoc job per live tag missing a name in a language the site serves; the running app's job queue (src/jobs/kick.ts)
 // translates them within seconds, with the same model chain, budget and provenance as a Turkish save. A hand-written
 // name is never overwritten (the job keeps it); a tag with every served name, or with an unfinished job, is skipped,
-// so a re-run queues nothing new. Refused while AI is switched off in the panel.
+// so a re-run queues nothing new, except a tag whose AI name another tag already has (the job leaves it empty, so it is
+// queued, and paid for, again). Refused while AI is switched off in the panel.
 // --dry-run queues nothing; a non-local database needs --yes; SITE_ENV=production is refused (run it tunnelled).
 // Run: bun run payload run scripts/seed/tags-translate.ts [-- --dry-run | --yes]
 import { getPayload } from 'payload'
