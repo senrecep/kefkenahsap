@@ -12,8 +12,9 @@ const STATUS_LABELS: Record<(typeof ACTION_STATUSES)[number], string> = {
 }
 
 /**
- * #305 (decision 79): the audit log of the agent's card tools. A card tool only writes a `pending` row
- * (openAgentAction); "Evet" runs it at POST /api/ai/agent/confirm. Only the server writes rows (Local API); the admin reads.
+ * #305 (decision 79): the audit log of the agent's write tools. A card tool only writes a `pending` row
+ * (openAgentAction); "Evet" runs it at POST /api/ai/agent/confirm. A draft tool writes a finished row per call (#311,
+ * recordAgentWrite). Only the server writes rows (Local API); the admin reads.
  */
 export const AgentActions: CollectionConfig = {
   slug: 'agent-actions',

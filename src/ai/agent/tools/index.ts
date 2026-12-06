@@ -21,9 +21,9 @@ export const agentTools = (req: PayloadRequest, ctx?: CardContext) => ({
   listCategories: listCategoriesTool(req),
   listTags: listTagsTool(req),
   listTrash: listTrashTool(req),
-  createGuideDraft: createGuideDraftTool(req),
-  createProjectDraft: createProjectDraftTool(req),
-  draftCategoryText: draftCategoryTextTool(req),
-  updateFields: updateFieldsTool(req),
+  createGuideDraft: createGuideDraftTool(req, ctx),
+  createProjectDraft: createProjectDraftTool(req, ctx),
+  draftCategoryText: draftCategoryTextTool(req, ctx),
+  updateFields: updateFieldsTool(req, ctx),
   ...cardTools(req, ctx),
 })
