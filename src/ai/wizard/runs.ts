@@ -64,8 +64,13 @@ export function saveErrorOf(e: unknown, guideId: number) {
   return Err.unexpected('Run.SaveFailed', detail)
 }
 
+const PROJECT_MESSAGES: Record<string, string> = {
+  'AI.BudgetInsufficient': 'Bu proje aylık yapay zekâ bütçesinin kalanını aşabilir. Anlatımı kısaltın ya da yöneticiden bütçeyi artırmasını isteyin.',
+}
+
 /** The text a failed run shows the editor; the error's description goes to the log only. */
-export const runErrorMessage = (code: string) => MESSAGES[code] ?? GENERAL
+export const runErrorMessage = (code: string, kind?: unknown) =>
+  kind === 'draftProject' ? (PROJECT_MESSAGES[code] ?? MESSAGES[code] ?? 'Proje hazırlanamadı. Sihirbazı yeniden başlatın.') : (MESSAGES[code] ?? GENERAL)
 
 /** The admin reads every run, an editor only their own (GET /api/ai/runs/:id answers 403 otherwise). */
 export function canReadRun(user: { id: number | string; role?: string } | null | undefined, run: { user?: number | { id: number } | null }): boolean {

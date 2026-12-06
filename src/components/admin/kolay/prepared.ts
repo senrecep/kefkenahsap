@@ -1,6 +1,6 @@
 import { type AdminViews, viewHref } from './tabs'
 
-export type PreparedRun = { id: number; status: string; input?: unknown; resultRef?: string | null; error?: string | null; createdAt: string }
+export type PreparedRun = { id: number; kind?: string; status: string; input?: unknown; resultRef?: string | null; error?: string | null; createdAt: string }
 export type PreparedItem = { id: number; topic: string; when: string; href: string | null; error: string | null }
 export type PreparedGroup = { key: 'ready' | 'busy' | 'failed'; title: string; items: PreparedItem[] }
 
@@ -33,6 +33,8 @@ export function preparedGroups(runs: PreparedRun[], views: AdminViews, nowMs: nu
   const item = (r: PreparedRun): PreparedItem => {
     const [collection, docId] = r.resultRef?.split(':') ?? []
     const form = r.status === 'ready' && collection && docId ? `${admin}/collections/${collection}/${docId}` : null
+    // #299: a project run opens its project form until the project wizard screen comes (kp-project-wizard-ui).
+    if (r.kind === 'draftProject') return { id: r.id, topic: 'Fotoğraflardan proje', when: ago(r.createdAt, nowMs), href: form, error: r.status === 'failed' ? (r.error ?? null) : null }
     const topic = (r.input as { topic?: unknown } | null)?.topic
     return {
       id: r.id,
