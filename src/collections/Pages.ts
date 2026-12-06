@@ -9,6 +9,7 @@ import { pageTrashEndpoints } from '@/endpoints/trash'
 import { i18nSyncField, keepI18nSync, queueTranslateDoc } from '@/hooks/autoTranslate'
 import { revalidateAfterChange, revalidateAfterDelete } from '@/hooks/revalidate'
 import { cmsPagePath } from '@/lib/i18n/cms-pages'
+import { publishEndpoint } from '@/endpoints/publish'
 import { aiTranslateField, localeStatusField } from './aiFields'
 import { seoField } from './seoField'
 
@@ -31,7 +32,7 @@ export const Pages: CollectionConfig = {
         `${process.env.NEXT_PUBLIC_SITE_URL}${cmsPagePath(locale?.code ?? 'tr', data?.slug ?? '')}?preview=1`,
     },
   },
-  endpoints: pageTrashEndpoints,
+  endpoints: [...pageTrashEndpoints, publishEndpoint('pages')],
   hooks: { beforeOperation: [editorPublishesDefaultLocaleOnly], beforeChange: [adminRestoresOnly, serverTrashTime, trashedSlugGuard, rememberLiveLocales, keepI18nSync], afterChange: [revalidateAfterChange('pages'), notifyOnPublish, queueTranslateDoc('pages')], afterDelete: [revalidateAfterDelete('pages')] },
   // Drafts: Payload's Delete/Restore stay with the admin (decision 93); staff trash through POST /api/pages/:id/trash (decision 92).
   access: { read: publishedOrStaff, create: isStaff, update: staffUpdatesUntrashed, delete: isAdmin },

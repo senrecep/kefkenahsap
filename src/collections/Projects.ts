@@ -10,6 +10,7 @@ import { restoreAsDraftEndpoint } from '@/endpoints/restoreAsDraft'
 import { trashEndpoints } from '@/endpoints/trash'
 import { i18nSyncField, keepI18nSync, queueTranslateDoc } from '@/hooks/autoTranslate'
 import { revalidateAfterChange, revalidateAfterDelete } from '@/hooks/revalidate'
+import { publishEndpoint } from '@/endpoints/publish'
 import { aiDraftField, aiTranslateField, localeStatusField } from './aiFields'
 
 // Testimonial text is readable by the public only with recorded consent (API and frontend alike).
@@ -36,7 +37,7 @@ export const Projects: CollectionConfig = {
       },
     },
   },
-  endpoints: [...trashEndpoints({ collection: 'projects', label: 'Proje' }), restoreAsDraftEndpoint('projects')],
+  endpoints: [...trashEndpoints({ collection: 'projects', label: 'Proje' }), restoreAsDraftEndpoint('projects'), publishEndpoint('projects')],
   hooks: { beforeOperation: [editorPublishesDefaultLocaleOnly], beforeChange: [adminRestoresOnly, serverTrashTime, trashedSlugGuard, rememberLiveLocales, keepI18nSync], afterChange: [linkMediaOnPublish, revalidateAfterChange('projects', 'references'), notifyOnPublish, queueTranslateDoc('projects')], afterDelete: [revalidateAfterDelete('projects', 'references')] },
   // Drafts: Payload's Delete/Restore stay with the admin (decision 93); staff trash through POST /api/projects/:id/trash (decision 92).
   access: { read: publishedOrStaff, create: isStaff, update: staffUpdatesUntrashed, delete: isAdmin },
