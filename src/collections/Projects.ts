@@ -36,7 +36,7 @@ export const Projects: CollectionConfig = {
       },
     },
   },
-  endpoints: [...trashEndpoints({ collection: 'projects', label: 'Proje', revalidate: ['references'] }), restoreAsDraftEndpoint('projects')],
+  endpoints: [...trashEndpoints({ collection: 'projects', label: 'Proje' }), restoreAsDraftEndpoint('projects')],
   hooks: { beforeOperation: [editorPublishesDefaultLocaleOnly], beforeChange: [adminRestoresOnly, serverTrashTime, trashedSlugGuard, rememberLiveLocales, keepI18nSync], afterChange: [linkMediaOnPublish, revalidateAfterChange('projects', 'references'), notifyOnPublish, queueTranslateDoc('projects')], afterDelete: [revalidateAfterDelete('projects', 'references')] },
   // Drafts: Payload's Delete/Restore stay with the admin (decision 93); staff trash through POST /api/projects/:id/trash (decision 92).
   access: { read: publishedOrStaff, create: isStaff, update: staffUpdatesUntrashed, delete: isAdmin },

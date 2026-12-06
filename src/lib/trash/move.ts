@@ -5,6 +5,9 @@ import { SystemDateTimeProvider, type DateTimeProvider } from 'tsentials/time'
 
 import { bust } from '@/hooks/revalidate'
 
+/** Cache tags a trash move busts besides the collection's own, as its afterChange hook does (#309: one map for every caller). */
+export const TRASH_REVALIDATE: Partial<Record<CollectionSlug, string[]>> = { categories: ['media'], projects: ['references'] }
+
 /**
  * #281 (decision 92, spike #275 §2): moves a document of a drafts collection to the trash by writing only `deleted_at`
  * on the main row and `version_deleted_at` on the latest version row, in one transaction. Payload's own trash PATCH
@@ -17,7 +20,6 @@ export async function moveToTrash(input: {
   collection: CollectionSlug
   id: number
   clock?: DateTimeProvider
-  revalidate?: string[]
 }): Promise<Result<{ deletedAt: string }>> {
   const { req, collection, id, clock = SystemDateTimeProvider } = input
   const { payload } = req
@@ -28,7 +30,7 @@ export async function moveToTrash(input: {
   const deletedAt = clock.utcNow().toISOString()
   const written = await writeTrashColumns({ req, collection, id, deletedAt })
   if (!written.ok) return written
-  bust([collection, ...(input.revalidate ?? [])])
+  bust([collection, ...(TRASH_REVALIDATE[collection] ?? [])])
   return Result.success({ deletedAt })
 }
 
