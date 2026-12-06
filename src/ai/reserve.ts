@@ -12,7 +12,15 @@ import { estimateRun, failureUsage, runStructured, type StructuredRun } from './
 
 /** Where a paid call comes from; the per-user rate limit (AI_RATE_LIMIT) leaves out `job` rows. */
 export type AiSource = 'button' | 'wizard' | 'agent' | 'job'
-export type UsageMeta = { task: string; source: AiSource; docRef?: string; userId?: number; conversationId?: string }
+export type UsageMeta = {
+  task: string
+  source: AiSource
+  docRef?: string
+  userId?: number
+  conversationId?: string
+  /** The rate limit was already applied when the work was accepted (a wizard run, counted at POST /api/ai/runs). */
+  rateChecked?: boolean
+}
 
 /** A reservation still open this long after it was made belongs to a process that died mid-call. */
 export const RESERVATION_TTL_MS = 15 * 60_000
@@ -26,9 +34,12 @@ export const AI_RATE_LIMIT = { limit: 10, windowMs: 10 * 60_000 }
 /**
  * The user's non-job ai_usage rows of the last window, read from the DB (so restarts and replicas share it). When the
  * limit is reached, `retryAfterSec` says when the limit-th newest row leaves the window. Window and rows use one clock.
+ * `pending` counts accepted requests that have no row yet (the user's queued/running wizard runs).
  */
-export async function checkRateLimit(exec: Executor, userId: number, clock: DateTimeProvider): Promise<Result<void>> {
-  const { limit, windowMs } = AI_RATE_LIMIT
+export async function checkRateLimit(exec: Executor, userId: number, clock: DateTimeProvider, pending = 0): Promise<Result<void>> {
+  const { windowMs } = AI_RATE_LIMIT
+  const limit = AI_RATE_LIMIT.limit - pending
+  if (limit <= 0) return Result.failure(Err.forbidden('AI.RateLimited', `user ${userId}: ${pending} runs pending`))
   const nowMs = clock.utcNowMs()
   // The limit-th newest row: while it is inside the window the user has `limit` requests in it.
   const res = await exec.execute(sql`
@@ -38,7 +49,7 @@ export async function checkRateLimit(exec: Executor, userId: number, clock: Date
   const row = res.rows[0] as { created_at: string | Date } | undefined
   if (!row) return Result.success(undefined)
   const retryAfterSec = Math.max(1, Math.ceil((new Date(row.created_at).getTime() + windowMs - nowMs) / 1000))
-  return Result.failure(Err.forbidden('AI.RateLimited', `user ${userId}: ${limit} requests in ${windowMs / 60_000} min`, ErrorMetadata.fromRecord({ retryAfterSec })))
+  return Result.failure(Err.forbidden('AI.RateLimited', `user ${userId}: ${AI_RATE_LIMIT.limit} requests (${pending} pending) in ${windowMs / 60_000} min`, ErrorMetadata.fromRecord({ retryAfterSec })))
 }
 
 /** The signed-in staff user of a request, for the ai-usage row (only the users collection is related). */
@@ -67,7 +78,7 @@ export async function reserveBudget(
       db(payload).transaction(async (tx) => {
         await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('ai-budget'))`)
         // The same lock serialises the user's count and insert: parallel presses cannot pass the limit together.
-        if (a.source !== 'job' && a.userId !== undefined) {
+        if (a.source !== 'job' && !a.rateChecked && a.userId !== undefined) {
           const limited = await checkRateLimit(tx, a.userId, a.clock)
           if (Result.isFailure(limited)) return limited
         }

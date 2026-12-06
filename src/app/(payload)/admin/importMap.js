@@ -45,6 +45,7 @@ import { Logo as Logo_81fda60f3e3709e861f40982a767707d } from '../../../componen
 import { EditorHome as EditorHome_426da62a07fcd76c5a00429d8532f993 } from '../../../components/admin/EditorHome'
 import { GaleriNavLink as GaleriNavLink_8811e78826f3066716fd0c6422330b03 } from '../../../components/admin/GaleriNavLink'
 import { GaleriView as GaleriView_fcbc911e12e1a7ce03b1876ece917f94 } from '../../../components/admin/GaleriView'
+import { HazirlananlarView as HazirlananlarView_b097d71e988074864d871eaf602de35e } from '../../../components/admin/HazirlananlarView'
 import { TrashView as TrashView_5676da9959801ec0afef13cca24fca95 } from '../../../components/admin/TrashView'
 import { CollectionCards as CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1 } from '@payloadcms/next/rsc'
 import { S3ClientUploadHandler as S3ClientUploadHandler_f97aa6c64367fa259c5bc0567239ef24 } from '@payloadcms/storage-s3/client'
@@ -98,6 +99,7 @@ export const importMap = {
   "/components/admin/EditorHome#EditorHome": EditorHome_426da62a07fcd76c5a00429d8532f993,
   "/components/admin/GaleriNavLink#GaleriNavLink": GaleriNavLink_8811e78826f3066716fd0c6422330b03,
   "/components/admin/GaleriView#GaleriView": GaleriView_fcbc911e12e1a7ce03b1876ece917f94,
+  "/components/admin/HazirlananlarView#HazirlananlarView": HazirlananlarView_b097d71e988074864d871eaf602de35e,
   "/components/admin/TrashView#TrashView": TrashView_5676da9959801ec0afef13cca24fca95,
   "@payloadcms/next/rsc#CollectionCards": CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1,
   "@payloadcms/storage-s3/client#S3ClientUploadHandler": S3ClientUploadHandler_f97aa6c64367fa259c5bc0567239ef24

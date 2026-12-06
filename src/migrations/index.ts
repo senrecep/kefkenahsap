@@ -38,6 +38,7 @@ import * as migration_20261201_103852_legacy_tombstones from './20261201_103852_
 import * as migration_20261201_104722_purge_trash_task from './20261201_104722_purge_trash_task';
 import * as migration_20261201_105706_taxonomy_trash from './20261201_105706_taxonomy_trash';
 import * as migration_20261201_111250_content_trash from './20261201_111250_content_trash';
+import * as migration_20261201_133125_ai_runs from './20261201_133125_ai_runs';
 
 export const migrations = [
   {
@@ -238,6 +239,11 @@ export const migrations = [
   {
     up: migration_20261201_111250_content_trash.up,
     down: migration_20261201_111250_content_trash.down,
-    name: '20261201_111250_content_trash'
+    name: '20261201_111250_content_trash',
+  },
+  {
+    up: migration_20261201_133125_ai_runs.up,
+    down: migration_20261201_133125_ai_runs.down,
+    name: '20261201_133125_ai_runs'
   },
 ];
