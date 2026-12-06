@@ -81,6 +81,7 @@ export interface Config {
     'outgoing-emails': OutgoingEmail;
     'email-templates': EmailTemplate;
     'ai-usage': AiUsage;
+    'legacy-tombstones': LegacyTombstone;
     redirects: Redirect;
     'payload-kv': PayloadKv;
     'payload-jobs': PayloadJob;
@@ -114,6 +115,7 @@ export interface Config {
     'outgoing-emails': OutgoingEmailsSelect<false> | OutgoingEmailsSelect<true>;
     'email-templates': EmailTemplatesSelect<false> | EmailTemplatesSelect<true>;
     'ai-usage': AiUsageSelect<false> | AiUsageSelect<true>;
+    'legacy-tombstones': LegacyTombstonesSelect<false> | LegacyTombstonesSelect<true>;
     redirects: RedirectsSelect<false> | RedirectsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-jobs': PayloadJobsSelect<false> | PayloadJobsSelect<true>;
@@ -802,6 +804,28 @@ export interface AiUsage {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "legacy-tombstones".
+ */
+export interface LegacyTombstone {
+  id: number;
+  seedKey: string;
+  stems?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  seoFilename?: string | null;
+  category?: (number | null) | Category;
+  categorySlug?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "redirects".
  */
 export interface Redirect {
@@ -1012,6 +1036,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'ai-usage';
         value: number | AiUsage;
+      } | null)
+    | ({
+        relationTo: 'legacy-tombstones';
+        value: number | LegacyTombstone;
       } | null)
     | ({
         relationTo: 'redirects';
@@ -1489,6 +1517,19 @@ export interface AiUsageSelect<T extends boolean = true> {
   user?: T;
   source?: T;
   conversationId?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "legacy-tombstones_select".
+ */
+export interface LegacyTombstonesSelect<T extends boolean = true> {
+  seedKey?: T;
+  stems?: T;
+  seoFilename?: T;
+  category?: T;
+  categorySlug?: T;
   updatedAt?: T;
   createdAt?: T;
 }

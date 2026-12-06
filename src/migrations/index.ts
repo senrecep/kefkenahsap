@@ -34,6 +34,7 @@ import * as migration_20261021_121236_email_templates from './20261021_121236_em
 import * as migration_20261130_172652_ai_budget_reservation from './20261130_172652_ai_budget_reservation';
 import * as migration_20261130_175236_ai_budget_alerts from './20261130_175236_ai_budget_alerts';
 import * as migration_20261201_102012_media_trash from './20261201_102012_media_trash';
+import * as migration_20261201_103852_legacy_tombstones from './20261201_103852_legacy_tombstones';
 
 export const migrations = [
   {
@@ -214,6 +215,11 @@ export const migrations = [
   {
     up: migration_20261201_102012_media_trash.up,
     down: migration_20261201_102012_media_trash.down,
-    name: '20261201_102012_media_trash'
+    name: '20261201_102012_media_trash',
+  },
+  {
+    up: migration_20261201_103852_legacy_tombstones.up,
+    down: migration_20261201_103852_legacy_tombstones.down,
+    name: '20261201_103852_legacy_tombstones',
   },
 ];

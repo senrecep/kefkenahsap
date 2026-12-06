@@ -29,6 +29,8 @@ import { applyWatermark, isStampable } from '@/lib/media/watermark'
 import { trashTimestamp } from '@/lib/trash/time'
 import { revalidateAfterChangeIf, revalidateAfterDelete } from '@/hooks/revalidate'
 import { mediaDownloadEndpoint } from '@/endpoints/mediaDownload'
+import { tombstonesEndpoint } from '@/endpoints/tombstones'
+import { tombstoneOnDelete, tombstoneOnTrash } from '@/hooks/legacyTombstone'
 import { mediaReplaceHeroEndpoint, mediaWhereUsedEndpoint } from '@/endpoints/mediaWhereUsed'
 import { isHomeHeroPhoto } from '@/lib/home/heroSwap'
 
@@ -346,14 +348,15 @@ export const Media: CollectionConfig = {
     pagination: { defaultLimit: 50 },
   },
   defaultSort: '-createdAt',
-  endpoints: [mediaDownloadEndpoint, mediaWhereUsedEndpoint, mediaReplaceHeroEndpoint],
+  endpoints: [tombstonesEndpoint, mediaDownloadEndpoint, mediaWhereUsedEndpoint, mediaReplaceHeroEndpoint],
   // Payload asks delete access with the trash PATCH's data: staff may trash, only the admin deletes for good (decision 86).
   access: { read: approvedOrStaff, create: isStaff, update: isStaff, delete: (args) => (args.data?.deletedAt ? isStaff(args) : isAdmin(args)) },
   hooks: {
     beforeOperation: [stampUpload],
     afterOperation: [sendCdnPurge],
-    beforeChange: [keepHeroPhoto, serverTrashTime, truthfulWatermark, placeholder, publishGate, attachSuggestedTags, trackTranslations],
+    beforeChange: [keepHeroPhoto, serverTrashTime, tombstoneOnTrash, truthfulWatermark, placeholder, publishGate, attachSuggestedTags, trackTranslations],
     afterChange: [cacheNewFiles, purgeReplacedFile, revalidateAfterChangeIf(changeIsPublic, 'media', 'categories', 'projects'), queueAiSuggestion, queueTranslation, queueSeoRename],
+    beforeDelete: [tombstoneOnDelete],
     afterDelete: [revalidateAfterDelete('media', 'categories', 'projects'), purgeDeletedFile],
   },
   fields: [
