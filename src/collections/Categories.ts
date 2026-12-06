@@ -6,6 +6,7 @@ import { editorPublishesDefaultLocaleOnly } from '@/access/publish'
 import { notifyOnPublish, rememberLiveLocales } from '@/hooks/publishNotify'
 import { slugFrom, trashedSlugGuard, validSlug } from '@/hooks/slug'
 import { RESERVED_CATEGORY_SLUGS } from '@/lib/slug'
+import { i18nSyncField, keepI18nSync, queueTranslateDoc } from '@/hooks/autoTranslate'
 import { revalidateAfterChange, revalidateAfterDelete } from '@/hooks/revalidate'
 import { adminRestoresOnly, serverTrashTime } from '@/hooks/trash'
 import { aiTranslateField, localeStatusField } from './aiFields'
@@ -36,8 +37,8 @@ export const Categories: CollectionConfig = {
   endpoints: categoryTrashEndpoints,
   hooks: {
     beforeOperation: [editorPublishesDefaultLocaleOnly],
-    beforeChange: [adminRestoresOnly, serverTrashTime, trashedSlugGuard, rememberLiveLocales],
-    afterChange: [revalidateAfterChange('categories', 'media'), notifyOnPublish],
+    beforeChange: [adminRestoresOnly, serverTrashTime, trashedSlugGuard, rememberLiveLocales, keepI18nSync],
+    afterChange: [revalidateAfterChange('categories', 'media'), notifyOnPublish, queueTranslateDoc('categories')],
     afterDelete: [revalidateAfterDelete('categories', 'media')],
   },
   // Drafts: Payload's trash PATCH re-saves the latest (EN AI) draft into the main row, so its Delete/Restore stay with the
@@ -46,6 +47,7 @@ export const Categories: CollectionConfig = {
   orderable: true,
   versions: { drafts: true },
   fields: [
+    i18nSyncField,
     { name: 'name', type: 'text', localized: true, required: true, label: 'Ad' },
     localeStatusField,
     aiTranslateField,

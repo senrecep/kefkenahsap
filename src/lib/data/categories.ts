@@ -1,8 +1,9 @@
 import { unstable_cache } from 'next/cache'
 
 import { getPathname } from '@/i18n/navigation'
-import { routing, type Locale } from '@/i18n/routing'
+import type { Locale } from '@/i18n/routing'
 import { pickCover } from '@/lib/gallery/curate'
+import { contentLocales } from '@/lib/i18n/published'
 import type { Media } from '@/payload-types'
 
 import { withDefaultAlt } from './media-alt'
@@ -87,10 +88,7 @@ export const getServiceTiles = (locale: Locale) =>
  * One light all-locale query (names and slugs only), not five service-tile queries with their photos: every fixed
  * route's hreflang and the sitemap ask for this, and cold those took ~9 s.
  */
-export const getContentLocales = async () => {
-  const services = await getServicesAllLocales()
-  return routing.locales.filter((l) => l === routing.defaultLocale || services.some((s) => s.paths[l]))
-}
+export const getContentLocales = async () => contentLocales(await getServicesAllLocales())
 
 /** Published guides that list this category under "İlgili hizmetler", with their own slug + title in this locale. */
 export const getCategoryGuides = (locale: Locale, categoryId: number) =>

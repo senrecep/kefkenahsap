@@ -159,6 +159,7 @@ export interface Config {
       purgeTrash: TaskPurgeTrash;
       tagImage: TaskTagImage;
       translateMedia: TaskTranslateMedia;
+      translateDoc: TaskTranslateDoc;
       seoRename: TaskSeoRename;
       wizardGuide: TaskWizardGuide;
       draftProject: TaskDraftProject;
@@ -379,6 +380,15 @@ export interface Media {
 export interface Category {
   id: number;
   _order?: string | null;
+  i18nSync?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   name: string;
   /**
    * Boş bırakılırsa addan üretilir.
@@ -457,6 +467,15 @@ export interface Tag {
  */
 export interface Project {
   id: number;
+  i18nSync?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   title: string;
   slug?: string | null;
   featured?: boolean | null;
@@ -512,6 +531,15 @@ export interface Project {
  */
 export interface Region {
   id: number;
+  i18nSync?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   name: string;
   /**
    * Boş bırakılırsa addan üretilir.
@@ -568,6 +596,15 @@ export interface Reference {
  */
 export interface Page {
   id: number;
+  i18nSync?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   title: string;
   slug?: string | null;
   body?: {
@@ -606,6 +643,15 @@ export interface Page {
  */
 export interface Guide {
   id: number;
+  i18nSync?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   title: string;
   /**
    * Boş bırakılırsa başlıktan üretilir.
@@ -976,6 +1022,7 @@ export interface PayloadJob {
           | 'purgeTrash'
           | 'tagImage'
           | 'translateMedia'
+          | 'translateDoc'
           | 'seoRename'
           | 'wizardGuide'
           | 'draftProject'
@@ -1019,6 +1066,7 @@ export interface PayloadJob {
         | 'purgeTrash'
         | 'tagImage'
         | 'translateMedia'
+        | 'translateDoc'
         | 'seoRename'
         | 'wizardGuide'
         | 'draftProject'
@@ -1328,6 +1376,7 @@ export interface MediaSelect<T extends boolean = true> {
  */
 export interface CategoriesSelect<T extends boolean = true> {
   _order?: T;
+  i18nSync?: T;
   name?: T;
   slug?: T;
   shortDesc?: T;
@@ -1381,6 +1430,7 @@ export interface TagsSelect<T extends boolean = true> {
  * via the `definition` "projects_select".
  */
 export interface ProjectsSelect<T extends boolean = true> {
+  i18nSync?: T;
   title?: T;
   slug?: T;
   featured?: T;
@@ -1438,6 +1488,7 @@ export interface ReferencesSelect<T extends boolean = true> {
  * via the `definition` "pages_select".
  */
 export interface PagesSelect<T extends boolean = true> {
+  i18nSync?: T;
   title?: T;
   slug?: T;
   body?: T;
@@ -1457,6 +1508,7 @@ export interface PagesSelect<T extends boolean = true> {
  * via the `definition` "guides_select".
  */
 export interface GuidesSelect<T extends boolean = true> {
+  i18nSync?: T;
   title?: T;
   slug?: T;
   showAuthor?: T;
@@ -1487,6 +1539,7 @@ export interface GuidesSelect<T extends boolean = true> {
  * via the `definition` "regions_select".
  */
 export interface RegionsSelect<T extends boolean = true> {
+  i18nSync?: T;
   name?: T;
   slug?: T;
   body?: T;
@@ -2328,6 +2381,19 @@ export interface TaskTagImage {
 export interface TaskTranslateMedia {
   input: {
     mediaId: string;
+  };
+  output: {
+    result?: string | null;
+  };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskTranslateDoc".
+ */
+export interface TaskTranslateDoc {
+  input: {
+    collection: string;
+    id: string;
   };
   output: {
     result?: string | null;

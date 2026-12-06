@@ -8,6 +8,7 @@ import { slugFrom, trashedSlugGuard, validSlug } from '@/hooks/slug'
 import { adminRestoresOnly, serverTrashTime } from '@/hooks/trash'
 import { restoreAsDraftEndpoint } from '@/endpoints/restoreAsDraft'
 import { trashEndpoints } from '@/endpoints/trash'
+import { i18nSyncField, keepI18nSync, queueTranslateDoc } from '@/hooks/autoTranslate'
 import { revalidateAfterChange, revalidateAfterDelete } from '@/hooks/revalidate'
 import { aiDraftField, aiTranslateField, localeStatusField } from './aiFields'
 
@@ -36,11 +37,12 @@ export const Projects: CollectionConfig = {
     },
   },
   endpoints: [...trashEndpoints({ collection: 'projects', label: 'Proje', revalidate: ['references'] }), restoreAsDraftEndpoint('projects')],
-  hooks: { beforeOperation: [editorPublishesDefaultLocaleOnly], beforeChange: [adminRestoresOnly, serverTrashTime, trashedSlugGuard, rememberLiveLocales], afterChange: [linkMediaOnPublish, revalidateAfterChange('projects', 'references'), notifyOnPublish], afterDelete: [revalidateAfterDelete('projects', 'references')] },
+  hooks: { beforeOperation: [editorPublishesDefaultLocaleOnly], beforeChange: [adminRestoresOnly, serverTrashTime, trashedSlugGuard, rememberLiveLocales, keepI18nSync], afterChange: [linkMediaOnPublish, revalidateAfterChange('projects', 'references'), notifyOnPublish, queueTranslateDoc('projects')], afterDelete: [revalidateAfterDelete('projects', 'references')] },
   // Drafts: Payload's Delete/Restore stay with the admin (decision 93); staff trash through POST /api/projects/:id/trash (decision 92).
   access: { read: publishedOrStaff, create: isStaff, update: staffUpdatesUntrashed, delete: isAdmin },
   versions: { drafts: true },
   fields: [
+    i18nSyncField,
     { name: 'title', type: 'text', localized: true, required: true, label: 'Başlık' },
     localeStatusField,
     aiTranslateField,

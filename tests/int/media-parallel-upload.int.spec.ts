@@ -30,7 +30,7 @@ beforeAll(async () => {
   payload = await getPayload({ config: await config })
   categoryId = (await payload.create({ collection: 'categories', locale: 'tr', data: { name: `Paralel ${stamp}` } })).id
   // Jobs other int files left on the queues would take round slots and spend budget here.
-  await payload.delete({ collection: 'payload-jobs', where: { taskSlug: { in: ['tagImage', 'translateMedia', 'seoRename'] }, completedAt: { exists: false } } })
+  await payload.delete({ collection: 'payload-jobs', where: { taskSlug: { in: ['tagImage', 'translateMedia', 'translateDoc', 'seoRename'] }, completedAt: { exists: false } } })
 })
 afterAll(async () => {
   fakeHooks.beforeAnswer = undefined
