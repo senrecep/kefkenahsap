@@ -105,6 +105,11 @@ const RESPONDERS: Partial<Record<AiTask, Responder>> = {
       _status: 'published',
     }
   },
+  // #383: a wood name is "wood", anything else "setting"; `name` proves the caller keeps only the axis.
+  suggestTagAxis: (call) => {
+    const { name } = JSON.parse(userText(call)) as { name: string }
+    return { axis: /iroko|teak|çam|thermowood|meşe/iu.test(name) ? 'wood' : 'setting', name }
+  },
 }
 
 /** Tests only: runs before the fake answers, e.g. a person saving while the model is working (#203). */

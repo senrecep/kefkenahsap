@@ -115,11 +115,15 @@ test.describe('Fotoğraf panelinde satır içi etiket (#300)', () => {
     await expect(card.getByRole('button', { name: 'Oluştur' })).toHaveCount(0)
 
     await card.getByLabel('Etiketin adı').fill(byHand)
+    // #383: the AI's axis arrives preselected (the fake says "setting" for a non-wood name); clear it to test Enter.
+    const axisSelect = card.getByRole('combobox', { name: 'Ne tür bir etiket?' })
+    await expect(axisSelect).toHaveValue('setting')
+    await axisSelect.selectOption('')
     // Enter in the card neither saves nor closes the panel (it sits inside the panel's form), nor creates without an axis.
     await card.getByLabel('Etiketin adı').press('Enter')
     await expect(card).toBeVisible()
     expect(await tagByName(byHand)).toBeUndefined()
-    await card.getByRole('combobox', { name: 'Ne tür bir etiket?' }).selectOption({ label: 'Mekan' })
+    await axisSelect.selectOption({ label: 'Mekan' })
     await audit(page)
     await card.getByRole('button', { name: 'Yapay zekâ önersin' }).click()
     await expect(card.getByLabel('İngilizce')).toHaveValue(`[EN] ${byHand}`)
@@ -135,6 +139,45 @@ test.describe('Fotoğraf panelinde satır içi etiket (#300)', () => {
     const ru = await (await getPayload({ config })).findByID({ collection: 'tags', id: tag!.id, locale: 'ru', fallbackLocale: false, depth: 0 })
     expect(ru.name ?? null).toBeNull()
     expect(await photoTags()).toEqual([similarId, (await tagByName(suggested))!.id, tag!.id])
+    await page.context().close()
+  })
+
+  test('editor at 390px: typing a name preselects the AI\'s axis, which he can change; nothing is written', async ({ browser }) => {
+    const page = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage()
+    await login({ page, user })
+    await page.goto('/admin/galeri')
+    await page.getByRole('combobox', { name: 'Kategori', exact: true }).selectOption({ label: categoryName })
+    await page.getByRole('button', { name: new RegExp(`^Etiket ${run}, .*: düzenle$`) }).click()
+    const panel = page.getByRole('dialog', { name: 'Fotoğrafı düzenle' })
+    await panel.getByRole('button', { name: '+ Yeni etiket' }).click()
+    const card = panel.getByRole('group', { name: 'Yeni etiket' })
+    const axisSelect = card.getByRole('combobox', { name: 'Ne tür bir etiket?' })
+    const wood = `Iroko ${run}`
+
+    await card.getByLabel('Etiketin adı').fill(wood)
+    await expect(axisSelect).toHaveValue('wood')
+    await expect(card.getByRole('status')).toHaveText('Türü yapay zekâ önerdi. Doğru değilse değiştirin.')
+    await audit(page)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+
+    // A new name drops the old suggestion; a failed one (here the rate limit) leaves the card to work by hand.
+    await page.route('**/api/ai/tag-axis', (r) => r.fulfill({ status: 429, json: { code: 'AI.RateLimited', message: 'sınır' } }))
+    const failed = page.waitForResponse('**/api/ai/tag-axis')
+    await card.getByLabel('Etiketin adı').fill(`Havuz kenarı ${run}`)
+    await expect(axisSelect).toHaveValue('')
+    await expect(card.getByRole('status')).toHaveCount(0)
+    await failed
+    await expect(axisSelect).toHaveValue('')
+    await expect(card.getByRole('status')).toHaveCount(0)
+    await expect(card.getByRole('button', { name: 'Oluştur' })).toBeDisabled()
+    await page.unroute('**/api/ai/tag-axis')
+
+    // His own choice wins and the AI note goes away; nothing exists until "Oluştur".
+    await axisSelect.selectOption({ label: 'Mekan' })
+    await expect(card.getByRole('status')).toHaveCount(0)
+    await expect(axisSelect).toHaveValue('setting')
+    expect(await tagByName(wood)).toBeUndefined()
+    await card.getByRole('button', { name: 'Vazgeç' }).click()
     await page.context().close()
   })
 })

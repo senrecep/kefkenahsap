@@ -12,6 +12,7 @@ const TASK_LABELS: Record<string, string> = {
   wizardGuide: 'Rehber sihirbazı',
   draftProject: 'Fotoğraflardan proje',
   draftCategory: 'Kategori metni',
+  suggestTagAxis: 'Etiket türü önerisi',
 }
 const usd = (n: number) => `${n.toFixed(2)} $`
 

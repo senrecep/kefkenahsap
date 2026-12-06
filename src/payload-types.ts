@@ -2128,6 +2128,7 @@ export interface AiSetting {
   wizardGuide?: string[] | null;
   draftProject?: string[] | null;
   draftCategory?: string[] | null;
+  suggestTagAxis?: string[] | null;
   agent?: string[] | null;
   agentMonthlyCapUsd?: number | null;
   glossary?:
@@ -2382,6 +2383,7 @@ export interface AiSettingsSelect<T extends boolean = true> {
   wizardGuide?: T;
   draftProject?: T;
   draftCategory?: T;
+  suggestTagAxis?: T;
   agent?: T;
   agentMonthlyCapUsd?: T;
   glossary?:

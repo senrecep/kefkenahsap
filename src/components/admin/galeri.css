@@ -1208,3 +1208,9 @@
 .galeri-newtag__similar p {
   margin: 0;
 }
+
+.galeri-newtag__hint {
+  margin: 0;
+  font-size: 16px;
+  color: var(--theme-elevation-650);
+}
