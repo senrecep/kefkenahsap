@@ -4,7 +4,8 @@ import { SystemDateTimeProvider } from 'tsentials/time'
 
 import { checkBudget } from '@/ai/budget'
 import { routing } from '@/i18n/routing'
-import { aiModel, resolveChain } from '@/ai/models'
+import { modelPrices } from '@/ai/catalog'
+import { aiModel, MAX_OUTPUT_TOKENS, resolveChain } from '@/ai/models'
 import { knownTypes, TAG_IMAGE_PROMPT_VERSION, TagImageSchema, tagImageSystem, tagImageTypesLine } from '@/ai/prompts/tagImage'
 import { failureUsage, runStructured } from '@/ai/run'
 import { monthUsage } from '@/ai/usage'
@@ -56,6 +57,8 @@ export const tagImageTask: TaskConfig<'tagImage'> = {
     const run = await runStructured({
       chain: resolveChain('tagImage', { tagImage: settings.tagImage }, process.env),
       getModel: aiModel('tagImage'),
+      maxOutputTokens: MAX_OUTPUT_TOKENS.tagImage,
+      prices: await modelPrices(),
       schema: TagImageSchema,
       system: tagImageSystem(SystemDateTimeProvider.utcNow().toISOString().slice(0, 10)),
       messages: [

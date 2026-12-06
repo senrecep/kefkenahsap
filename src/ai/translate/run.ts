@@ -4,9 +4,10 @@ import { Result } from 'tsentials/result'
 
 import { routing } from '@/i18n/routing'
 import type { AiSetting } from '@/payload-types'
-import { aiModel, resolveChain } from '../models'
+import { modelPrices } from '../catalog'
+import { aiModel, MAX_OUTPUT_TOKENS, resolveChain } from '../models'
 import { glossaryFrom, toSegmentMap, TRANSLATE_PROMPT_VERSION, translateInput, translateSchema, translateSystem } from '../prompts/translate'
-import { estimateCost, failureUsage, runStructured } from '../run'
+import { chainCost, failureUsage, runStructured } from '../run'
 import { applySegments, collectSegments, isMissing, sourceChars, TRANSLATE_SPECS, type Segment, type TranslatableCollection } from './segments'
 
 type Doc = Record<string, unknown>
@@ -51,12 +52,22 @@ export async function translateDocument(a: {
   const chain = resolveChain('translate', { translate: a.settings.translate }, process.env)
   const system = translateSystem({ glossary: glossaryFrom(a.settings.glossary), source, targets })
   const prompt = translateInput(segments, source, targets)
-  // Worst case: every model in the chain answers once; output ≈ 1.5 × the source per target (JSON + longer languages).
-  const estimate = chain.length * estimateCost(Math.ceil((system.length + prompt.length) / 4), Math.ceil((chars / 4) * 1.5 * targets.length))
+  // Worst case: every model in the chain answers once, each at the chain's highest price; output ≈ 1.5 × the source per
+  // target (JSON + longer languages).
+  const prices = await modelPrices()
+  const estimate = chain.length * chainCost(chain, Math.ceil((system.length + prompt.length) / 4), Math.ceil((chars / 4) * 1.5 * targets.length), prices)
   if (estimate > a.remainingUsd)
     return Result.failure(Err.forbidden('AI.BudgetInsufficient', `estimate ${estimate.toFixed(4)} > remaining ${a.remainingUsd.toFixed(4)}`))
 
-  const run = await runStructured({ chain, getModel: aiModel('translate'), schema: translateSchema(targets), system, prompt })
+  const run = await runStructured({
+    chain,
+    getModel: aiModel('translate'),
+    maxOutputTokens: MAX_OUTPUT_TOKENS.translate,
+    prices,
+    schema: translateSchema(targets),
+    system,
+    prompt,
+  })
   const docRef = `${collection}:${id}`
   if (!run.ok) {
     await payload.create({ collection: 'ai-usage', data: { task: 'translate', ok: false, docRef, costUsd: failureUsage(run.errors).costUsd, error: run.errors[0]!.description } })
