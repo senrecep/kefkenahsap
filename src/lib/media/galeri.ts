@@ -117,6 +117,22 @@ export function whereParams(where: Where): string {
   return params.toString()
 }
 
+/** #291: the `?durum=` value for each pill (Turkish, as the surface brief names the URL state). */
+export const FILTER_PARAM: Record<PhotoFilter, string> = {
+  all: 'tumu',
+  pending: 'onay-bekleyen',
+  approved: 'sitede',
+  hidden: 'gizli',
+  uncategorized: 'kategorisiz',
+  trash: 'cop',
+}
+
+/** #291: a `?durum=` search param → its pill; anything unknown (or repeated) → undefined, so the opening rule applies. */
+export function filterFromParam(value: string | string[] | undefined): PhotoFilter | undefined {
+  if (typeof value !== 'string') return undefined
+  return (Object.keys(FILTER_PARAM) as PhotoFilter[]).find((f) => FILTER_PARAM[f] === value)
+}
+
 const DAY_MS = 86_400_000
 
 /** #286: the Çöp kutusu card line. The purge deletes TRASH_DAYS after `deletedAt`; whole days left, rounded up. */
