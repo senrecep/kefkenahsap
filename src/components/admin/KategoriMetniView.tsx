@@ -1,5 +1,6 @@
 import type { AdminViewServerProps } from 'payload'
 import { DefaultTemplate } from '@payloadcms/next/templates'
+import { SetStepNav } from '@payloadcms/ui'
 import { RichText } from '@payloadcms/richtext-lexical/react'
 import type { SerializedEditorState } from '@payloadcms/richtext-lexical/lexical'
 import { FilePen, TriangleAlert } from 'lucide-react'
@@ -163,6 +164,8 @@ export async function KategoriMetniView({ initPageResult, params, searchParams }
       user={req.user ?? undefined}
       visibleEntities={{ collections: visibleEntities?.collections, globals: visibleEntities?.globals }}
     >
+      {/* #395: name this view, or the previous page's breadcrumb stays after a client navigation. */}
+      <SetStepNav nav={[{ label: 'Kategori metni' }]} />
       <main className="wizard">
         <div className="wizard__panel">{step}</div>
       </main>

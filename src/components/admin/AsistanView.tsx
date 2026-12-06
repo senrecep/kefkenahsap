@@ -1,5 +1,6 @@
 import type { AdminViewServerProps } from 'payload'
 import { DefaultTemplate } from '@payloadcms/next/templates'
+import { SetStepNav } from '@payloadcms/ui'
 import type { UIMessage } from 'ai'
 import { redirect } from 'next/navigation'
 
@@ -51,6 +52,8 @@ export async function AsistanView({ initPageResult, params, searchParams }: Admi
       user={req.user ?? undefined}
       visibleEntities={{ collections: visibleEntities?.collections, globals: visibleEntities?.globals }}
     >
+      {/* #395: name this view, or the previous page's breadcrumb stays after a client navigation. */}
+      <SetStepNav nav={[{ label: 'Asistan' }]} />
       <AsistanClient
         api={payload.config.routes.api}
         self={`${admin}/asistan`}

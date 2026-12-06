@@ -2,7 +2,9 @@
    on the primary button, checkboxes and the selected-photo ring. The preview gets plain reading CSS: the admin has no
    Tailwind, so the site's prose classes on GuideBody do not apply here. */
 .wizard {
-  max-inline-size: 760px;
+  /* #395: Payload's side gutter, like Fotoğraflar and Çöp kutusu; the 760px text column stays inside it. */
+  max-inline-size: calc(760px + 2 * var(--gutter-h, 16px));
+  padding-inline: var(--gutter-h, 16px);
   margin-block: 24px 96px;
   font-size: 18px;
   line-height: 1.5;

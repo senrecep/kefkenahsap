@@ -1,5 +1,6 @@
 import type { AdminViewServerProps } from 'payload'
 import { DefaultTemplate } from '@payloadcms/next/templates'
+import { SetStepNav } from '@payloadcms/ui'
 import { redirect } from 'next/navigation'
 import { SystemDateTimeProvider } from 'tsentials/time'
 
@@ -85,6 +86,8 @@ export async function YeniYaziView({ initPageResult, params, searchParams }: Adm
       user={req.user ?? undefined}
       visibleEntities={{ collections: visibleEntities?.collections, globals: visibleEntities?.globals }}
     >
+      {/* #395: name this view, or the previous page's breadcrumb stays after a client navigation. */}
+      <SetStepNav nav={[{ label: 'Yeni yazı' }]} />
       <GuideWizard
         admin={admin}
         api={req.payload.config.routes.api}
