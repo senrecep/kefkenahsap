@@ -122,6 +122,44 @@ const systemText = (call: FakeCall) =>
  * none (the default) answers in text, so local dev gets a reply. It may be async (e.g. to spend budget mid-message). `prompts` keeps what each call was sent, newest last.
  */
 type FakeToolCall = { toolName: string; input: unknown }
+
+type PromptPart = { type?: string; text?: string; toolName?: string; output?: { value?: unknown } }
+type PromptMessage = { role: string; content: unknown }
+const COUNTS: Record<string, number> = { birini: 1, ikisini: 2, üçünü: 3, dördünü: 4, beşini: 5 }
+const partsOf = (m: PromptMessage) => (Array.isArray(m.content) ? (m.content as PromptPart[]) : [])
+const resultValue = (p: PromptPart) => {
+  const v = String(p.output?.value ?? '').replace(/^<arac_sonucu>\n?|\n?<\/arac_sonucu>$/g, '')
+  try {
+    return JSON.parse(v) as { items?: { id: number; name?: string }[] }
+  } catch {
+    return {}
+  }
+}
+
+/**
+ * #310: the agent fake's default when a test set no `respond`, so the E2E (another process) can drive a card:
+ * "<kategori> fotoğraflarından ikisini sil" → listCategories → searchMedia → trashDocs → text. Only the last request
+ * (after the last user message) is read; anything else answers "Tamam.".
+ */
+export function agentScript(prompt: PromptMessage[]): { tools: FakeToolCall[] } | { text: string } {
+  const lastUser = prompt.map((m) => m.role).lastIndexOf('user')
+  const ask = lastUser < 0 ? '' : partsOf(prompt[lastUser]!).map((p) => (p.type === 'text' ? p.text : '')).join('')
+  const m = /^\s*(.+?)\s+fotoğraflarından\s+(\S+)\s+sil/iu.exec(ask)
+  if (!m) return { text: 'Tamam.' }
+  const result = prompt.slice(lastUser + 1).flatMap(partsOf).filter((p) => p.type === 'tool-result').at(-1)
+  if (!result) return { tools: [{ toolName: 'listCategories', input: {} }] }
+  const items = resultValue(result).items ?? []
+  if (result.toolName === 'listCategories') {
+    const word = m[1]!.toLocaleLowerCase('tr')
+    const cat = items.find((c) => (c.name ?? '').toLocaleLowerCase('tr').startsWith(word))
+    const limit = COUNTS[m[2]!.toLocaleLowerCase('tr')] ?? (Number.parseInt(m[2]!, 10) || 2)
+    return cat ? { tools: [{ toolName: 'searchMedia', input: { categoryId: cat.id, limit } }] } : { text: 'Bu kategoriyi bulamadım.' }
+  }
+  if (result.toolName === 'searchMedia')
+    return items.length ? { tools: [{ toolName: 'trashDocs', input: { collection: 'media', ids: items.map((i) => i.id) } }] } : { text: 'Fotoğraf bulamadım.' }
+  return { text: 'Onay kartını hazırladım, onaylarsanız yapılacak.' }
+}
+
 export const fakeAgent: { respond?: (call: number) => FakeToolCall[] | Promise<FakeToolCall[]>; calls: number; prompts: unknown[] } = { calls: 0, prompts: [] }
 
 function fakeAgentModel(id: string): LanguageModel {
@@ -132,7 +170,9 @@ function fakeAgentModel(id: string): LanguageModel {
       const n = fakeAgent.calls++
       fakeAgent.prompts.push(call.prompt)
       if (fakeAgent.prompts.length > 20) fakeAgent.prompts.shift()
-      const tools = (await fakeAgent.respond?.(n)) ?? []
+      const script = fakeAgent.respond ? { tools: await fakeAgent.respond(n) } : agentScript(call.prompt as PromptMessage[])
+      const tools = 'tools' in script ? script.tools : []
+      const text = 'text' in script ? script.text : 'Tamam.'
       return {
         stream: simulateReadableStream({
           initialDelayInMs: null,
@@ -141,7 +181,7 @@ function fakeAgentModel(id: string): LanguageModel {
             { type: 'stream-start' as const, warnings: [] },
             ...(tools.length
               ? tools.map((t, i) => ({ type: 'tool-call' as const, toolCallId: `fake-${n}-${i}`, toolName: t.toolName, input: JSON.stringify(t.input) }))
-              : [{ type: 'text-start' as const, id: 't' }, { type: 'text-delta' as const, id: 't', delta: 'Tamam.' }, { type: 'text-end' as const, id: 't' }]),
+              : [{ type: 'text-start' as const, id: 't' }, { type: 'text-delta' as const, id: 't', delta: text }, { type: 'text-end' as const, id: 't' }]),
             {
               type: 'finish' as const,
               finishReason: { unified: tools.length ? ('tool-calls' as const) : ('stop' as const), raw: undefined },

@@ -23,6 +23,7 @@
     "og:generate": "bun scripts/og/generate.ts"
   },
   "dependencies": {
+    "@ai-sdk/react": "4.0.142",
     "@openrouter/ai-sdk-provider": "3.1.0",
     "@payloadcms/db-postgres": "3.90.2",
     "@payloadcms/email-resend": "3.90.2",

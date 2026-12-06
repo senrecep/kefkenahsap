@@ -2,9 +2,9 @@ import { convertLexicalToPlaintext } from '@payloadcms/richtext-lexical/plaintex
 import { Err } from 'tsentials/errors'
 import { Result } from 'tsentials/result'
 
-/** Tool output reaches the model only between these markers; the system prompt says everything inside is data (#306). */
-export const RESULT_OPEN = '<arac_sonucu>'
-export const RESULT_CLOSE = '</arac_sonucu>'
+import { RESULT_CLOSE, RESULT_OPEN } from './markers'
+
+export { RESULT_CLOSE, RESULT_OPEN }
 
 /** JSON between the markers. "<" is escaped, so stored text (a caption, a tag name) can never close the block early. */
 export const toolResult = (value: unknown) => `${RESULT_OPEN}\n${JSON.stringify(value).replace(/</g, '\\u003c')}\n${RESULT_CLOSE}`
