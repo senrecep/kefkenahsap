@@ -220,6 +220,8 @@ services:
           failed=
           # Age-based cap for files whose upload failed; pre-* manual dumps never match.
           find /backups -maxdepth 1 \( -name 'kefken-*.dump' -o -name 'lead-photos-*.tar.gz' -o -name 'media-originals-*.tar.gz' \) -mtime +13 -delete
+          # CI pre-deploy dumps (#263) hold personal data: 30 days, like the R2 copies, even when no migration ships for months.
+          find /backups -maxdepth 1 -name 'pre-deploy-*.dump' -mtime +29 -delete
           f=/backups/kefken-$$(date -u +%Y%m%d-%H%M%S).dump
           # Temp name + readable-archive check first: a failed or corrupt dump never replaces or rotates out a good one.
           if pg_dump -h kefken-postgres -U kefken -d kefken -Fc -f "$$f.part" && pg_restore -l "$$f.part" >/dev/null && mv "$$f.part" "$$f"; then
