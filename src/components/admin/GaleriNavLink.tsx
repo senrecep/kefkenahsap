@@ -5,7 +5,7 @@ import { roleOf } from '@/access'
 import { editorHiddenEntities, navLinks } from './kolay/nav'
 
 /**
- * The Kolay links at the top of the admin sidebar: Ana sayfa (editors), Fotoğraflar (the /admin/galeri view, karar 68), and later Kategoriler (metin) (reuses Payload's nav link classes).
+ * The Kolay links at the top of the admin sidebar: Ana sayfa (editors), Fotoğraflar (the /admin/galeri view, karar 68) and Kategoriler (metin) (#302; reuses Payload's nav link classes).
  * The nav itself is cut per role in kolay/Nav (#293). Payload's dashboard cards compute their own visibility, so the editor's are hidden here.
  */
 export function GaleriNavLink({ user, payload }: ServerProps) {

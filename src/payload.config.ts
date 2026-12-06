@@ -33,6 +33,7 @@ import { AiRuns } from './collections/AiRuns'
 import { aiRunSaveEndpoint, aiRunStartEndpoint, aiRunStatusEndpoint } from './endpoints/aiRuns'
 import { draftProjectTask } from './jobs/draftProject'
 import { wizardGuideTask } from './jobs/wizardGuide'
+import { draftCategoryTask } from './jobs/draftCategory'
 import { AiSettings } from './globals/AiSettings'
 import { isFakeAi } from './ai/models'
 import { aiDraftEndpoint, aiTagNamesEndpoint, aiTranslateEndpoint, aiTagMediaEndpoint, aiTranslateMediaEndpoint } from './endpoints/ai'
@@ -86,6 +87,7 @@ export default buildConfig({
         'yeni-proje': { Component: '/components/admin/YeniProjeView#YeniProjeView', path: '/yeni-proje' },
         'yeni-yazi': { Component: '/components/admin/YeniYaziView#YeniYaziView', path: '/yeni-yazi' },
         'cop-kutusu': { Component: '/components/admin/TrashView#TrashView', path: '/cop-kutusu' },
+        'kategori-metni': { Component: '/components/admin/KategoriMetniView#KategoriMetniView', path: '/kategori-metni' },
       },
     },
   },
@@ -198,7 +200,7 @@ export default buildConfig({
     if (runs) payload.logger.warn(`ai: marked ${runs} stuck wizard run(s) failed`)
   },
   jobs: {
-    tasks: [purgeExpiredLeads, purgeTrash, tagImageTask, translateMediaTask, seoRenameTask, wizardGuideTask, draftProjectTask],
+    tasks: [purgeExpiredLeads, purgeTrash, tagImageTask, translateMediaTask, seoRenameTask, wizardGuideTask, draftProjectTask, draftCategoryTask],
     // #272: no Payload crons. This hook only starts the in-process job kick (src/jobs/kick.ts): handleSchedules, then each
     // queue with its own limit, every 10 s. Payload calls it exactly where it would
     // start its crons (first admin/REST request after a start; not next build, migrations or scripts). Assumes one app replica (docs/RUNBOOK.md).
