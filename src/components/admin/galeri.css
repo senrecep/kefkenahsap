@@ -173,6 +173,36 @@
   color: var(--theme-error-650);
 }
 
+.galeri__queue li .galeri__btn {
+  justify-self: start;
+  margin-block-start: 6px;
+}
+
+.galeri__queue-status {
+  margin-block: 0 8px;
+  font-weight: 700;
+}
+
+/* #288: total progress of the current batch, by file count. */
+.galeri__progress {
+  display: block;
+  inline-size: 100%;
+  block-size: 12px;
+  margin-block-end: 12px;
+  accent-color: var(--galeri-action);
+}
+
+.galeri__leftover {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  margin-block-end: 12px;
+}
+
+.galeri__leftover p {
+  margin: 0;
+}
+
 .galeri__queue-name {
   font-weight: 600;
   overflow-wrap: anywhere;

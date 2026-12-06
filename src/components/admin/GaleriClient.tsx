@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Media } from '@/payload-types'
 import { BULK_MAX, checkApprovable, type BulkAction } from '@/lib/media/bulk'
 import { aiReview, aiStalled, fitWithin, mediaBadge, mediaWhere, PAGE_SIZE, type PhotoFilter, reorder, stillQueued, trashLabel, whereParams } from '@/lib/media/galeri'
+import { createPool, dropNames, LEFTOVER_KEY, parseLeftover, runProgress, serial, UPLOAD_CONCURRENCY } from '@/lib/media/uploadPool'
 import type { I18nSync } from '@/lib/media/i18nSync'
 import type { TagRef } from '@/lib/media/taxonomy'
 import { MediaLocalesSync } from './ai/MediaLocalesSync'
@@ -20,7 +21,8 @@ type Item = Pick<
   Media,
   'id' | 'status' | 'title' | 'alt' | 'aiSuggestion' | 'aiFailure' | 'updatedAt' | 'i18nSync' | 'tags' | 'url' | 'filename' | 'sizes' | '_media_media_order' | 'category' | 'deletedAt'
 >
-type QueueEntry = { key: string; name: string; state: 'waiting' | 'working' | 'done' | 'error'; message?: string }
+type QueueEntry = { key: string; name: string; run: number; state: 'waiting' | 'working' | 'done' | 'error'; message?: string }
+type Upload = { file: File; key: string; target: { category: number; project?: number; skipWatermark?: boolean } }
 type View = { filter: PhotoFilter; category?: number; q: string }
 type Page = { docs: Item[]; hasNextPage: boolean }
 type BulkReport = { done: number[]; skipped: { id: number; code: string; reason: string }[]; failed: { id: number; message: string }[] }
@@ -107,6 +109,28 @@ async function prepare(file: File): Promise<File> {
 
 const nameOf = (m: Item) => m.title || m.filename || `Görsel ${m.id}`
 
+function readLeftover(): string[] {
+  try {
+    return parseLeftover(localStorage.getItem(LEFTOVER_KEY))
+  } catch {
+    return []
+  }
+}
+
+/**
+ * #288: localStorage holds the names of files whose upload has not finished. Written at each step, not from an effect:
+ * an upload that finishes after the editor left the screen must still take its name off the list.
+ */
+function updateLeftover(update: (names: string[]) => string[]) {
+  try {
+    const names = update(readLeftover())
+    if (names.length) localStorage.setItem(LEFTOVER_KEY, JSON.stringify(names))
+    else localStorage.removeItem(LEFTOVER_KEY)
+  } catch {
+    // Private mode / blocked storage: the list is a convenience only.
+  }
+}
+
 function readStored(): { category?: number; project?: number } {
   try {
     return JSON.parse(localStorage.getItem(STORE_KEY) ?? '{}')
@@ -189,12 +213,21 @@ export function GaleriClient({
   const depth = useRef(PAGE_SIZE)
   const dragFrom = useRef<number | null>(null)
   const thumbs = useRef(new Map<number, HTMLButtonElement>())
-  // Files picked while a run is in progress join the same strictly sequential run.
-  const pending = useRef<{ file: File; key: string; target: { category: number; project?: number } }[]>([])
-  const uploading = useRef(false)
+  // #288: up to UPLOAD_CONCURRENCY uploads at once; files picked mid-run join the same run. A file stays here until it
+  // is uploaded or the list is closed, so "Tekrar dene" can send it again.
+  const uploads = useRef(new Map<string, Upload>())
+  const pool = useRef<{ push: (...u: Upload[]) => void } | null>(null)
+  // Decoding a phone photo takes full-resolution memory: the downscale runs one at a time, only the sending is parallel.
+  const prepareOne = useRef(serial())
+  const active = useRef(0)
+  /** Run number of the current count (see runProgress). */
+  const run = useRef(0)
+  // Names of files the last screen did not upload (a closed tab cannot keep the files themselves).
+  const [leftover, setLeftover] = useState<string[]>([])
 
   // Restore the last choice after hydration (localStorage is client-only).
   useEffect(() => {
+    setLeftover(readLeftover())
     const stored = readStored()
     if (categories.some((c) => c.id === stored.category)) setCategory(stored.category)
     if (projects.some((p) => p.id === stored.project)) setProject(stored.project)
@@ -332,37 +365,62 @@ export function GaleriClient({
   const setEntry = (key: string, patch: Partial<QueueEntry>) =>
     setQueue((q) => q.map((e) => (e.key === key ? { ...e, ...patch } : e)))
 
-  async function upload(files: FileList | null) {
+  async function send({ file, key, target }: Upload) {
+    try {
+      const form = new FormData()
+      form.append('file', await prepareOne.current(() => prepare(file)))
+      setEntry(key, { state: 'working' })
+      form.append('_payload', JSON.stringify(target))
+      const { doc } = await api<{ doc: Item }>('/api/media?depth=0&locale=tr', { method: 'POST', body: form })
+      uploads.current.delete(key)
+      setEntry(key, { state: 'done' })
+      updateLeftover((names) => dropNames(names, [file.name]))
+      setLeftover((names) => dropNames(names, [file.name]))
+      // A new photo is pending in its category: show it if the grid's view takes it.
+      const v = viewRef.current
+      if ((v.filter === 'all' || v.filter === 'pending') && !v.q.trim() && (!v.category || v.category === target.category))
+        setItems((list) => (v.category ? [...list, doc] : [doc, ...list]))
+      refreshCounts()
+    } catch (e) {
+      setEntry(key, { state: 'error', message: (e as Error).message })
+    } finally {
+      active.current--
+    }
+  }
+
+  function enqueue(list: Upload[]) {
+    active.current += list.length
+    ;(pool.current ??= createPool(UPLOAD_CONCURRENCY, send)).push(...list)
+  }
+
+  function upload(files: FileList | null) {
     if (!files?.length || !category) return
     const target = { category, project, ...(skipWatermark && { skipWatermark }) }
     const entries = Array.from(files).map((file, i) => ({ file, key: `${Date.now()}-${i}`, target }))
-    setQueue((q) => [
-      ...(uploading.current ? q : q.filter((e) => e.state !== 'done')),
-      ...entries.map(({ key, file }) => ({ key, name: file.name, state: 'waiting' as const })),
-    ])
-    pending.current.push(...entries)
-    if (uploading.current) return
-    uploading.current = true
-    // One at a time keeps phones responsive and memory bounded.
-    for (let next = pending.current.shift(); next; next = pending.current.shift()) {
-      const { file, key, target } = next
-      setEntry(key, { state: 'working' })
-      try {
-        const form = new FormData()
-        form.append('file', await prepare(file))
-        form.append('_payload', JSON.stringify(target))
-        const { doc } = await api<{ doc: Item }>('/api/media?depth=0&locale=tr', { method: 'POST', body: form })
-        setEntry(key, { state: 'done' })
-        // A new photo is pending in its category: show it if the grid's view takes it.
-        const v = viewRef.current
-        if ((v.filter === 'all' || v.filter === 'pending') && !v.q.trim() && (!v.category || v.category === target.category))
-          setItems((list) => (v.category ? [...list, doc] : [doc, ...list]))
-        refreshCounts()
-      } catch (e) {
-        setEntry(key, { state: 'error', message: (e as Error).message })
-      }
-    }
-    uploading.current = false
+    // A new pick after the last run finished starts a new count; a pick during a run adds to it.
+    const fresh = active.current === 0
+    if (fresh) run.current++
+    const r = run.current
+    setQueue((q) => [...(fresh ? q.filter((e) => e.state !== 'done') : q), ...entries.map(({ key, file }) => ({ key, name: file.name, run: r, state: 'waiting' as const }))])
+    for (const u of entries) uploads.current.set(u.key, u)
+    updateLeftover((names) => [...names, ...entries.map((u) => u.file.name)])
+    enqueue(entries)
+  }
+
+  function retry(key: string) {
+    const u = uploads.current.get(key)
+    if (!u) return
+    if (active.current === 0) run.current++
+    setEntry(key, { state: 'waiting', message: undefined, run: run.current })
+    enqueue([u])
+  }
+
+  function closeQueue() {
+    // Only failed files are left here (the list closes when nothing runs): the editor has seen them fail.
+    const failed = [...uploads.current.values()].map((u) => u.file.name)
+    updateLeftover((names) => dropNames(names, failed))
+    uploads.current.clear()
+    setQueue([])
   }
 
   function closeEditor(id: number) {
@@ -592,7 +650,8 @@ export function GaleriClient({
   }
 
   const activeQueue = queue.filter((e) => e.state !== 'done')
-  const doneCount = queue.filter((e) => e.state === 'done').length
+  const { done: doneCount, total } = runProgress(queue)
+  const running = activeQueue.some((e) => e.state !== 'error')
   const dragProps = (m: Item, i: number) => ({
     draggable: !moving,
     onDragStart: (e: React.DragEvent) => {
@@ -662,7 +721,7 @@ export function GaleriClient({
               accept="image/*"
               multiple
               onChange={(e) => {
-                void upload(e.target.files)
+                upload(e.target.files)
                 e.target.value = ''
               }}
             />
@@ -677,13 +736,37 @@ export function GaleriClient({
 
       {/* Always mounted so screen readers announce updates. */}
       <section className="galeri__queue" aria-live="polite" aria-label="Yükleme durumu">
+        {leftover.length > 0 && (
+          <div className="galeri__leftover">
+            <p>
+              Sayfa kapandığında şu fotoğrafların yüklenmesi bitmemişti: <span className="galeri__queue-name">{leftover.join(', ')}</span>. Listede görmüyorsanız yeniden seçin.
+            </p>
+            <button
+              type="button"
+              className="galeri__btn"
+              onClick={() => {
+                updateLeftover((names) => dropNames(names, leftover))
+                setLeftover([])
+              }}
+            >
+              Listeyi kapat
+            </button>
+          </div>
+        )}
         {queue.length > 0 && (
           <>
-            {doneCount > 0 && (
-              <p className="galeri__queue-ok">
-                {doneCount} fotoğraf yüklendi. <span>Sitede görünmesi için “Onay bekleyen” listesinden onaylayın.</span>
+            {running ? (
+              <p className="galeri__queue-status">
+                Yükleniyor… {doneCount}/{total}
               </p>
+            ) : (
+              doneCount > 0 && (
+                <p className="galeri__queue-ok">
+                  {doneCount} fotoğraf yüklendi. <span>Sitede görünmesi için “Onay bekleyen” listesinden onaylayın.</span>
+                </p>
+              )
             )}
+            <progress className="galeri__progress" value={doneCount} max={total} aria-label={`${total} fotoğraftan ${doneCount} tanesi yüklendi`} />
             <ul>
               {activeQueue.map((e) => (
                 <li key={e.key} data-state={e.state}>
@@ -693,10 +776,15 @@ export function GaleriClient({
                     {e.state === 'working' && 'Yükleniyor…'}
                     {e.state === 'error' && `Yüklenemedi: ${e.message}`}
                   </span>
+                  {e.state === 'error' && (
+                    <button type="button" className="galeri__btn" aria-label={`Tekrar dene: ${e.name}`} onClick={() => retry(e.key)}>
+                      Tekrar dene
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>
-            {activeQueue.length === 0 && (
+            {!running && (
               <div className="galeri__actions">
                 {doneCount > 0 && (
                   <button
@@ -705,13 +793,13 @@ export function GaleriClient({
                     onClick={() => {
                       setView((v) => ({ ...v, filter: 'pending' }))
                       setSortCat(null)
-                      setQueue([])
+                      closeQueue()
                     }}
                   >
                     Onay bekleyenleri göster
                   </button>
                 )}
-                <button type="button" className="galeri__btn" onClick={() => setQueue([])}>
+                <button type="button" className="galeri__btn" onClick={closeQueue}>
                   Tamam
                 </button>
               </div>

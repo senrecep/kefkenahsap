@@ -38,7 +38,7 @@ test('Galeri: upload three photos, reorder (↑, En başa, En sona, fast ↓↓)
     await pill(/^Tümü/).click()
     await expect(page.getByText('Bu kategoride henüz fotoğraf yok.')).toBeVisible()
 
-    const [a, b, c] = ['birinci', 'ikinci', 'ucuncu'].map((n) => `${n}-${run}.webp`) as [string, string, string]
+    const stored = ['birinci', 'ikinci', 'ucuncu'].map((n) => `${n}-${run}.webp`)
     await page.locator('input[type="file"]').setInputFiles([
       { name: `birinci-${run}.jpg`, mimeType: 'image/jpeg', buffer: await photo(160, 110, 60) },
       { name: `ikinci-${run}.jpg`, mimeType: 'image/jpeg', buffer: await photo(60, 110, 160) },
@@ -46,12 +46,16 @@ test('Galeri: upload three photos, reorder (↑, En başa, En sona, fast ↓↓)
     ])
     await expect(page.getByText('3 fotoğraf yüklendi.')).toBeVisible({ timeout: 90_000 })
     // #169: admin uploads are stamped with the site watermark.
-    const uploaded = await payload.find({ collection: 'media', where: { filename: { in: [a, b, c] } }, depth: 0 })
+    // #288: the three go up in parallel, so the site order is the order they finished in.
+    const uploaded = await payload.find({ collection: 'media', where: { filename: { in: stored } }, sort: '_media_media_order', depth: 0 })
     expect(uploaded.docs.map((d) => d.watermark)).toEqual(['applied', 'applied', 'applied'])
+    const [a, b, c] = uploaded.docs.map((d) => d.filename!) as [string, string, string]
+    expect([a, b, c].sort()).toEqual(stored)
     await expect(page.getByRole('button', { name: 'Onay bekleyenleri göster' })).toBeVisible()
 
     const names = page.locator('.galeri__card .galeri__name')
-    await expect(names).toHaveText([a, b, c])
+    await expect(names).toHaveCount(3)
+    expect((await names.allInnerTexts()).sort()).toEqual(stored)
     await expect(page.locator('.galeri__badge').first()).toHaveText('Yapay zekâ kapalı')
 
     const rows = page.locator('.galeri__row .galeri__name')
