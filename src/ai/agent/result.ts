@@ -31,9 +31,12 @@ export const truncate = cut
  * Runs a read tool and wraps its value (toolResult). A failure is logged and the model gets a fixed Turkish note: no
  * exception text (SQL, stack) ever reaches it.
  */
-export async function readTool(log: { error: (o: object, msg: string) => void }, name: string, read: () => Promise<unknown>): Promise<string> {
+export async function readTool(log: { error: (o: object, msg: string) => void }, name: string, read: () => Promise<unknown>, note = 'Bu bilgi şu an okunamadı.'): Promise<string> {
   const r = await Result.tryAsync(read, (e) => Err.unexpected('Agent.ToolFailed', String((e as Error)?.message ?? e).slice(0, 300)))
   if (r.ok) return toolResult(r.value)
   log.error({ tool: name, err: r.errors[0]?.description }, 'agent tool failed')
-  return toolResult({ hata: 'Bu bilgi şu an okunamadı.' })
+  return toolResult({ hata: note })
 }
+
+/** readTool for the draft tools (#308): same wrapping, a write's note. */
+export const writeTool = (log: { error: (o: object, msg: string) => void }, name: string, write: () => Promise<unknown>) => readTool(log, name, write, 'Bu iş şu an yapılamadı.')

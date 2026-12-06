@@ -1,39 +1,18 @@
-import type { PostgresAdapter } from '@payloadcms/db-postgres'
 import { addDataAndFileToRequest, type Endpoint, type Payload } from 'payload'
 import { Err } from 'tsentials/errors'
 import { Result } from 'tsentials/result'
-import { SystemDateTimeProvider } from 'tsentials/time'
 
 import { aiErrorResponse, aiGate, isJsonRequest, positiveId } from '@/ai/guard'
 import { parseProjectRunInput } from '@/ai/project/project'
 import { saveProjectRun, startProjectRun } from '@/ai/project/runProject'
-import { checkRateLimit } from '@/ai/reserve'
+import { checkWizardRunLimit } from '@/ai/reserve'
 import { parseCategoryRunInput } from '@/ai/wizard/category'
 import { parseSaveInput } from '@/ai/wizard/review'
 import { saveCategoryRun, startCategoryRun } from '@/ai/wizard/runCategory'
 import { saveGuideRun, startGuideRun } from '@/ai/wizard/runGuide'
-import { canReadRun, parseGuideRunInput, runErrorMessage } from '@/ai/wizard/runs'
+import { canReadRun, parseGuideRunInput, runErrorMessage, WIZARD_MESSAGES } from '@/ai/wizard/runs'
 import { kickJobs } from '@/jobs/kick'
 
-const WIZARD_MESSAGES: Record<string, { status: number; message: string }> = {
-  'Wizard.TopicRequired': { status: 400, message: 'Yazının konusunu birkaç kelimeyle yazın.' },
-  'Wizard.TopicTooLong': { status: 400, message: 'Konu en çok 200 karakter olabilir. Ayrıntıları notlara yazın.' },
-  'Wizard.BadRequest': { status: 400, message: 'Seçilen fotoğraflar okunamadı. Sayfayı yenileyip yeniden seçin.' },
-  'Wizard.NarrationRequired': { status: 400, message: 'İşi birkaç cümleyle anlatın.' },
-  'Wizard.NarrationTooLong': { status: 400, message: 'Anlatım en çok 4.000 karakter olabilir. Kısaltıp yeniden deneyin.' },
-  'Wizard.PhotosRequired': { status: 400, message: 'Projeye en az bir fotoğraf seçin.' },
-  'Wizard.BadFact': { status: 400, message: 'Künyede hatalı bir değer var. Yılı 1980–2100 arasında, alanı birimiyle yazın.' },
-  'Wizard.CategoryRequired': { status: 400, message: 'Bir kategori seçin.' },
-  'Run.AlreadySaved': { status: 409, message: 'Bu metin zaten taslak olarak kaydedildi.' },
-  'Run.NotFound': { status: 404, message: 'Bu hazırlık bulunamadı.' },
-  'Run.Forbidden': { status: 403, message: 'Bu hazırlığı yalnızca başlatan kişi görebilir.' },
-  // #302: "Metin", not "Yazı": a category text and a project are not guides.
-  'Run.NotReady': { status: 409, message: 'Metin hâlâ hazırlanıyor ya da hazırlanamadı. Hazır olunca kaydedebilirsiniz.' },
-  'Run.DraftGone': { status: 404, message: 'Bu yazının taslağı silinmiş. Sihirbazı yeniden başlatın.' },
-  'Run.SaveForbidden': { status: 403, message: 'Bu taslağı kaydetme yetkiniz yok. Yöneticiye haber verin.' },
-  'Run.SaveInvalid': { status: 400, message: 'Taslakta eksik ya da hatalı bir alan var. «Formda aç»a dokunup düzeltin.' },
-  'Run.SaveFailed': { status: 500, message: 'Taslak kaydedilemedi. Biraz sonra yeniden «Taslağı kaydet»e dokunun.' },
-}
 const respond = (err: { code: string; description: string }, log: (o: { code: string; detail: string }) => void) => {
   const m = WIZARD_MESSAGES[err.code]
   if (!m) return aiErrorResponse(Err.failure(err.code, err.description), log)
@@ -70,14 +49,8 @@ export const aiRunStartEndpoint: Endpoint = {
     if (!parse) return respond(Err.validation('Wizard.BadRequest', `kind=${String(body.kind)}`), log)
     const start = parse(body)
     if (!start.ok) return respond(start.errors[0]!, log)
-    // One wizard run counts once against #269's rate limit, here: its queued/running runs have no ai_usage row yet, and
-    // the job skips the check (rateChecked), so it never fails a run already accepted (ANALYSIS.md question 38b).
-    // shortcut: two parallel starts can both pass (not under the reserve lock); fine for one editor's button presses.
-    const pending = await req.payload.count({ collection: 'ai-runs', where: { user: { equals: userId }, status: { in: ['queued', 'running'] } } })
-    if (pending.totalDocs > 0) {
-      const limited = await checkRateLimit((req.payload.db as unknown as PostgresAdapter).drizzle, userId, SystemDateTimeProvider, pending.totalDocs)
-      if (!limited.ok) return aiErrorResponse(limited.errors[0]!, log)
-    }
+    const limited = await checkWizardRunLimit(req.payload, userId)
+    if (!limited.ok) return aiErrorResponse(limited.errors[0]!, log)
     const run = await start.value(req.payload, userId)
     if (!run.ok) return respond(run.errors[0]!, log)
     kickJobs()
