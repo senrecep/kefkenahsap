@@ -6,7 +6,8 @@ import { Result } from 'tsentials/result'
 import { type DateTimeProvider, SystemDateTimeProvider } from 'tsentials/time'
 import type { z } from 'zod'
 
-import { checkBudget, monthStart } from './budget'
+import { alertKey, checkBudget, dueAlerts, monthStart } from './budget'
+import { budgetAlertEmail } from './budget-email'
 import { estimateRun, failureUsage, runStructured, type StructuredRun } from './run'
 
 /** Where a paid call comes from; the per-user rate limit (AI_RATE_LIMIT) leaves out `job` rows. */
@@ -111,7 +112,10 @@ export async function budgetedRun<S extends z.ZodType>(
   const estimateUsd = estimateRun(args)
   const { budgetUsd, clock = SystemDateTimeProvider, ...usage } = meta
   const reserved = await reserveBudget(payload, { ...usage, estimateUsd, budgetUsd, clock })
-  if (!reserved.ok) return reserved
+  if (!reserved.ok) {
+    if (reserved.errors[0]?.code.startsWith('AI.Budget')) await alertSafely(payload, budgetUsd, clock, true)
+    return reserved
+  }
   const run = await runStructured(args)
   const settled = await Result.tryAsync(() =>
     settleUsage(
@@ -125,7 +129,52 @@ export async function budgetedRun<S extends z.ZodType>(
   )
   // The call is paid for: a failed settle must not lose its output. The row stays counted at its estimate until the TTL sweep.
   if (!settled.ok) payload.logger.error({ usageId: reserved.value.id, err: settled.errors[0]?.description }, 'ai budget: settle failed')
+  await alertSafely(payload, budgetUsd, clock)
   return run
+}
+
+/**
+ * #271: e-mails the owner (LEADS_NOTIFY_EMAIL) when this month's spend reaches 80 % / 100 % of the budget, once per
+ * month, threshold and budget. The send is claimed first with one conditional UPDATE on aiSettings.alertsSent, so parallel
+ * calls send it once; a failed send gives the claim back. Without Resend or a recipient nothing is claimed (logged).
+ */
+export async function notifyBudget(payload: Payload, budgetUsd: number | null | undefined, clock: DateTimeProvider, refused = false): Promise<number> {
+  const spentUsd = await monthSpentUsd(payload, clock)
+  const due = dueAlerts(spentUsd, budgetUsd, refused)
+  if (!due.length || budgetUsd == null) return 0
+  const to = process.env.LEADS_NOTIFY_EMAIL
+  if (!process.env.RESEND_API_KEY || !to) {
+    payload.logger.warn({ due }, 'ai budget alert skipped: RESEND_API_KEY or LEADS_NOTIFY_EMAIL is not set')
+    return 0
+  }
+  // The global's row exists only once it has been saved; the claim below needs it.
+  if (!(await db(payload).execute(sql`SELECT 1 FROM "ai_settings" LIMIT 1`)).rows.length) await payload.updateGlobal({ slug: 'aiSettings', data: {} })
+  let sent = 0
+  for (const t of due) {
+    const key = alertKey(clock, t, budgetUsd)
+    const claim = await db(payload).execute(sql`
+      UPDATE "ai_settings" SET "alerts_sent" = COALESCE("alerts_sent", '{}'::jsonb) || jsonb_build_object(${key}::text, ${clock.utcNow().toISOString()}::text)
+      WHERE NOT (COALESCE("alerts_sent", '{}'::jsonb) ? ${key}::text) RETURNING "id"`)
+    if (!claim.rows.length) continue
+    const mail = await Result.tryAsync(
+      () => payload.sendEmail({ to, ...budgetAlertEmail({ threshold: t, spentUsd, budgetUsd, at: clock.utcNow(), siteUrl: process.env.NEXT_PUBLIC_SITE_URL ?? '' }) }),
+      (e) => Err.unexpected('AI.AlertSendFailed', String((e as Error)?.message ?? e).slice(0, 300)),
+    )
+    if (mail.ok) {
+      sent++
+      payload.logger.info({ key, spentUsd, budgetUsd }, 'ai budget alert sent')
+    } else {
+      await db(payload).execute(sql`UPDATE "ai_settings" SET "alerts_sent" = "alerts_sent" - ${key}::text`)
+      payload.logger.error({ key, err: mail.errors[0]?.description }, 'ai budget alert failed')
+    }
+  }
+  return sent
+}
+
+/** The alert never fails the AI call that triggered it. */
+async function alertSafely(payload: Payload, budgetUsd: number | null | undefined, clock: DateTimeProvider, refused = false) {
+  const r = await Result.tryAsync(() => notifyBudget(payload, budgetUsd, clock, refused))
+  if (!r.ok) payload.logger.error({ err: r.errors[0]?.description }, 'ai budget alert check failed')
 }
 
 /**
