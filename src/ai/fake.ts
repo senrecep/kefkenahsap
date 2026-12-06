@@ -1,4 +1,5 @@
 import type { LanguageModel } from 'ai'
+import { simulateReadableStream } from 'ai'
 import { MockLanguageModelV4 } from 'ai/test'
 
 import { type Locale, routing } from '@/i18n/routing'
@@ -116,8 +117,47 @@ const fileCount = (call: FakeCall) =>
 const systemText = (call: FakeCall) =>
   call.prompt.filter((m) => m.role === 'system').map((m) => (typeof m.content === 'string' ? m.content : '')).join('\n')
 
+/**
+ * The agent's fake (#306). Tests set `respond`: the tool calls for the n-th model call (0-based, counted in `calls`);
+ * none (the default) answers in text, so local dev gets a reply. It may be async (e.g. to spend budget mid-message). `prompts` keeps what each call was sent, newest last.
+ */
+type FakeToolCall = { toolName: string; input: unknown }
+export const fakeAgent: { respond?: (call: number) => FakeToolCall[] | Promise<FakeToolCall[]>; calls: number; prompts: unknown[] } = { calls: 0, prompts: [] }
+
+function fakeAgentModel(id: string): LanguageModel {
+  return new MockLanguageModelV4({
+    provider: 'fake',
+    modelId: id,
+    doStream: async (call) => {
+      const n = fakeAgent.calls++
+      fakeAgent.prompts.push(call.prompt)
+      if (fakeAgent.prompts.length > 20) fakeAgent.prompts.shift()
+      const tools = (await fakeAgent.respond?.(n)) ?? []
+      return {
+        stream: simulateReadableStream({
+          initialDelayInMs: null,
+          chunkDelayInMs: null,
+          chunks: [
+            { type: 'stream-start' as const, warnings: [] },
+            ...(tools.length
+              ? tools.map((t, i) => ({ type: 'tool-call' as const, toolCallId: `fake-${n}-${i}`, toolName: t.toolName, input: JSON.stringify(t.input) }))
+              : [{ type: 'text-start' as const, id: 't' }, { type: 'text-delta' as const, id: 't', delta: 'Tamam.' }, { type: 'text-end' as const, id: 't' }]),
+            {
+              type: 'finish' as const,
+              finishReason: { unified: tools.length ? ('tool-calls' as const) : ('stop' as const), raw: undefined },
+              usage: { inputTokens: { total: 1000, noCache: 1000, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 50, text: 50, reasoning: 0 } },
+              providerMetadata: { openrouter: { usage: { cost: FAKE_COST_USD } } },
+            },
+          ],
+        }),
+      }
+    },
+  })
+}
+
 /** Deterministic stand-in for an OpenRouter model (AI_FAKE_PROVIDER=1). Answers with the model id it was asked for. */
 export function fakeModel(task: AiTask, id: string): LanguageModel {
+  if (task === 'agent') return fakeAgentModel(id)
   return new MockLanguageModelV4({
     provider: 'fake',
     modelId: id,

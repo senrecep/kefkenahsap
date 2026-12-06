@@ -38,7 +38,7 @@ import { wizardGuideTask } from './jobs/wizardGuide'
 import { draftCategoryTask } from './jobs/draftCategory'
 import { AiSettings } from './globals/AiSettings'
 import { isFakeAi } from './ai/models'
-import { aiAgentConfirmEndpoint, aiDraftEndpoint, aiTagNamesEndpoint, aiTranslateEndpoint, aiTagMediaEndpoint, aiTranslateMediaEndpoint } from './endpoints/ai'
+import { aiAgentConfirmEndpoint, aiAgentEndpoint, aiDraftEndpoint, aiTagNamesEndpoint, aiTranslateEndpoint, aiTagMediaEndpoint, aiTranslateMediaEndpoint } from './endpoints/ai'
 import { trashEmptyEndpoint } from './endpoints/trashEmpty'
 import { resendAdapter } from '@payloadcms/email-resend'
 import { redirectsPlugin } from '@payloadcms/plugin-redirects'
@@ -134,6 +134,7 @@ export default buildConfig({
     aiAgentConfirmEndpoint,
     aiDraftEndpoint,
     trashEmptyEndpoint,
+    aiAgentEndpoint,
   ],
   // The admin is Turkish only (one editor, one language); content localization below is separate.
   i18n: {

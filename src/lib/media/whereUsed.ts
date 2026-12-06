@@ -1,4 +1,4 @@
-import type { Payload } from 'payload'
+import type { Payload, PayloadRequest } from 'payload'
 import { Err } from 'tsentials/errors'
 import { Result, ResultAsync } from 'tsentials/result'
 
@@ -48,9 +48,11 @@ const GLOBALS = ['homepage', 'siteSettings'] as const
 /**
  * #278: where this photo is shown, in the published and the latest draft version of every document and global, every
  * language. Plus the category the photo itself belongs to (its gallery: `media.category`). A trashed photo is found too.
+ * With `as.req` (the agent, #306) every read runs as that user (`overrideAccess: false`) and a trashed photo is not found.
  * shortcut: reads every document of these collections (dozens today); move to per-field queries if they grow to thousands.
  */
-export function loadWhereUsed(payload: Payload, mediaId: number): ResultAsync<MediaUse[]> {
+export function loadWhereUsed(payload: Payload, mediaId: number, as?: { req: PayloadRequest }): ResultAsync<MediaUse[]> {
+  const scope = as ? { req: as.req, overrideAccess: false } : {}
   const tr = routing.defaultLocale
   const titleOf = (doc: Record<string, unknown>, key: string) => {
     const v = doc[key]
@@ -58,23 +60,23 @@ export function loadWhereUsed(payload: Payload, mediaId: number): ResultAsync<Me
   }
   return ResultAsync.try(
     async () => {
-      const photo = await payload.findByID({ collection: 'media', id: mediaId, depth: 0, trash: true, disableErrors: true, select: { category: true } })
+      const photo = await payload.findByID({ collection: 'media', id: mediaId, depth: 0, trash: !as, ...scope, disableErrors: true, select: { category: true } })
       if (!photo) return null
       const sources: { collection: string; id: number | string; title: string; doc: unknown }[] = []
       for (const draft of [false, true]) {
         for (const collection of COLLECTIONS) {
           const key = payload.collections[collection].config.admin.useAsTitle ?? 'id'
-          const { docs } = await payload.find({ collection, draft, locale: 'all', pagination: false, depth: 0 })
+          const { docs } = await payload.find({ collection, draft, locale: 'all', pagination: false, depth: 0, ...scope })
           for (const doc of docs) sources.push({ collection, id: doc.id, title: titleOf(doc as never, key), doc })
         }
         for (const slug of GLOBALS) {
           const label = payload.config.globals.find((g) => g.slug === slug)?.label
-          sources.push({ collection: slug, id: slug, title: typeof label === 'string' ? label : slug, doc: await payload.findGlobal({ slug, draft, locale: 'all', depth: 0 }) })
+          sources.push({ collection: slug, id: slug, title: typeof label === 'string' ? label : slug, doc: await payload.findGlobal({ slug, draft, locale: 'all', depth: 0, ...scope }) })
         }
       }
       const uses = whereUsedIn(sources, mediaId)
       const categoryId = idOf(photo.category)
-      const category = categoryId === undefined ? null : await payload.findByID({ collection: 'categories', id: categoryId, locale: tr, depth: 0, draft: true, disableErrors: true, select: { name: true } })
+      const category = categoryId === undefined ? null : await payload.findByID({ collection: 'categories', id: categoryId, locale: tr, depth: 0, draft: true, disableErrors: true, select: { name: true }, ...scope })
       if (category) uses.push({ collection: 'categories', id: category.id, title: category.name ?? '', field: 'media.category' })
       return uses
     },

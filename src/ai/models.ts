@@ -2,8 +2,8 @@ import { createOpenRouter } from '@openrouter/ai-sdk-provider'
 import type { LanguageModel } from 'ai'
 
 
-export type AiTask = 'tagImage' | 'translate' | 'draftGuide' | 'draftProjectStory' | 'wizardGuide' | 'draftProject' | 'draftCategory'
-export const AI_TASKS: AiTask[] = ['tagImage', 'translate', 'draftGuide', 'draftProjectStory', 'wizardGuide', 'draftProject', 'draftCategory']
+export type AiTask = 'tagImage' | 'translate' | 'draftGuide' | 'draftProjectStory' | 'wizardGuide' | 'draftProject' | 'draftCategory' | 'agent'
+export const AI_TASKS: AiTask[] = ['tagImage', 'translate', 'draftGuide', 'draftProjectStory', 'wizardGuide', 'draftProject', 'draftCategory', 'agent']
 
 /** Defaults verified in the F0 spike (docs/SPIKE.md); admins override per task in aiSettings. */
 export const DEFAULT_CHAINS: Record<AiTask, string[]> = {
@@ -15,6 +15,8 @@ export const DEFAULT_CHAINS: Record<AiTask, string[]> = {
   // Vision (up to 6 photos) + narration: both models read images (tagImage chain).
   draftProject: ['anthropic/claude-sonnet-5.5', 'google/gemini-3.8-flash'],
   draftCategory: ['anthropic/claude-sonnet-5.5', 'google/gemini-3.8-flash'],
+  // Decision 89; tool calling verified for both in the #304 spike.
+  agent: ['anthropic/claude-haiku-5.5', 'google/gemini-3.8-flash'],
 }
 
 /**
@@ -32,6 +34,8 @@ export const MAX_OUTPUT_TOKENS: Record<AiTask, number> = {
   draftProject: 8000,
   // 600 words + FAQ (~1.5k tokens) with room for a reasoning model's thinking.
   draftCategory: 8000,
+  // Per agent step (a tool call or a short answer); the #304 spike's 3-tool command ran within 800.
+  agent: 1500,
 }
 
 /**
