@@ -11,7 +11,7 @@ Tablo erişim katmanını (Payload access) anlatır, menüde görünüp görünm
 | İş | Hedef (karar 86) | Bugün | Hedefe çeviren |
 |---|---|---|---|
 | Türkçe içeriği yayınla | editör + admin | editör + admin | — (karar 72) |
-| Diğer dilleri yayınla | yalnızca admin | editör de yayınlayabiliyor | #265 “Tüm dilleri yayınla”yı editörden kaldırır; editörün tek başına EN'i yayınlamasını erişim katmanında kapatan issue henüz yok (#264 PR'ında soruldu) |
+| Diğer dilleri yayınla | yalnızca admin | yalnızca admin | — (#265: `src/access/publish.ts` editörün TR dışı ve tüm dilleri yayınını, sürümü yayında olarak geri yüklemesini 403 ile reddeder (“taslak olarak geri yükle” açık); editör “Tüm dilleri yayınla”yı ve başka dil sekmesinde yayın butonunu görmez) |
 | Çöpe at | editör + admin | çöp kutusu yok | #277 (fotoğraf), #281 (kategori, etiket), #282 (proje, yazı, sayfa, bölge, referans) |
 | Çöpten geri yükle | editör + admin | çöp kutusu yok | aynı issue'lar, #283 |
 | Kalıcı sil | yalnızca admin | editör de kalıcı siliyor (`delete: isStaff`) | aynı issue'lar (`delete` ikiye ayrılır) |
