@@ -3,6 +3,7 @@ import type { Block, CollectionConfig } from 'payload'
 
 import { isStaff, publishedOrStaff } from '@/access'
 import { editorPublishesDefaultLocaleOnly } from '@/access/publish'
+import { notifyOnPublish, rememberLiveLocales } from '@/hooks/publishNotify'
 import { slugFrom, validSlug } from '@/hooks/slug'
 import { revalidateAfterChange, revalidateAfterDelete } from '@/hooks/revalidate'
 import { type Locale, routing } from '@/i18n/routing'
@@ -47,7 +48,7 @@ export const Guides: CollectionConfig = {
       },
     },
   },
-  hooks: { beforeOperation: [editorPublishesDefaultLocaleOnly], afterChange: [revalidateAfterChange('guides')], afterDelete: [revalidateAfterDelete('guides')] },
+  hooks: { beforeOperation: [editorPublishesDefaultLocaleOnly], beforeChange: [rememberLiveLocales], afterChange: [revalidateAfterChange('guides'), notifyOnPublish], afterDelete: [revalidateAfterDelete('guides')] },
   access: { read: publishedOrStaff, create: isStaff, update: isStaff, delete: isStaff },
   versions: { drafts: true },
   fields: [

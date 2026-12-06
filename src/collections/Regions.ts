@@ -2,6 +2,7 @@ import type { CollectionConfig } from 'payload'
 
 import { hiddenFromEditor, isStaff, publishedOrStaff } from '@/access'
 import { editorPublishesDefaultLocaleOnly } from '@/access/publish'
+import { notifyOnPublish, rememberLiveLocales } from '@/hooks/publishNotify'
 import { slugFrom, validSlug } from '@/hooks/slug'
 import { revalidateAfterChange, revalidateAfterDelete } from '@/hooks/revalidate'
 
@@ -29,7 +30,7 @@ export const Regions: CollectionConfig = {
       },
     },
   },
-  hooks: { beforeOperation: [editorPublishesDefaultLocaleOnly], afterChange: [revalidateAfterChange('regions')], afterDelete: [revalidateAfterDelete('regions')] },
+  hooks: { beforeOperation: [editorPublishesDefaultLocaleOnly], beforeChange: [rememberLiveLocales], afterChange: [revalidateAfterChange('regions'), notifyOnPublish], afterDelete: [revalidateAfterDelete('regions')] },
   access: { read: publishedOrStaff, create: isStaff, update: isStaff, delete: isStaff },
   versions: { drafts: true },
   fields: [
