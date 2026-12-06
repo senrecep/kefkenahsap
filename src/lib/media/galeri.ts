@@ -184,3 +184,29 @@ export function localesStatus(sync: I18nSync | null | undefined): { tone: BadgeT
   const label = parts.filter(([l]) => l.length).map(([l, text]) => `${text}: ${l.join(', ')}`).join(' · ')
   return label ? { tone: 'wait', label } : { tone: 'ok', label: 'Diller: güncel' }
 }
+
+// The Tags collection's axis order (src/collections/Tags.ts); labels shortened and in plain Turkish for the editor.
+const AXIS_LABELS: [string, string][] = [
+  ['type', 'Ürün türü'],
+  ['wood', 'Ahşap türü'],
+  ['setting', 'Mekan'],
+  ['finish', 'Renk / cila'],
+  ['stage', 'Aşama'],
+]
+
+/** #289: the edit panel's tag checkboxes, under their axis; names sorted the Turkish way, empty axes left out. */
+export function tagGroups(tags: readonly TagRef[]): { axis: string; label: string; tags: TagRef[] }[] {
+  return AXIS_LABELS.map(([axis, label]) => ({
+    axis,
+    label,
+    tags: tags.filter((t) => t.axis === axis).sort((a, b) => a.name.localeCompare(b.name, 'tr')),
+  })).filter((g) => g.tags.length > 0)
+}
+
+/**
+ * #289: the keys of the edit panel's form that differ from what it opened with. Only those are saved, so a field the
+ * editor did not touch never overwrites a value written meanwhile (the AI's title and tarif on a fresh upload).
+ */
+export function editChanges<T extends Record<string, unknown>>(before: T, after: T): Partial<T> {
+  return Object.fromEntries(Object.entries(after).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(before[k]))) as Partial<T>
+}

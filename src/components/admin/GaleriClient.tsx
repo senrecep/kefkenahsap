@@ -9,17 +9,16 @@ import type { Media } from '@/payload-types'
 import { BULK_MAX, checkApprovable, type BulkAction } from '@/lib/media/bulk'
 import { aiReview, aiStalled, fitWithin, mediaBadge, mediaWhere, PAGE_SIZE, type PhotoFilter, reorder, stillQueued, trashLabel, whereParams } from '@/lib/media/galeri'
 import { createPool, dropNames, LEFTOVER_KEY, parseLeftover, runProgress, serial, UPLOAD_CONCURRENCY } from '@/lib/media/uploadPool'
-import type { I18nSync } from '@/lib/media/i18nSync'
 import type { TagRef } from '@/lib/media/taxonomy'
-import { MediaLocalesSync } from './ai/MediaLocalesSync'
 import { mediaDownloadHref } from './MediaDownload'
+import { PhotoEditDrawer, type PhotoEdit } from './PhotoEditDrawer'
 import { DeleteDialog, PurgeDialog, type TrashPhoto } from './PhotoTrashDialogs'
 import './galeri.css'
 
 type Option = { id: number; name: string }
 type Item = Pick<
   Media,
-  'id' | 'status' | 'title' | 'alt' | 'aiSuggestion' | 'aiFailure' | 'updatedAt' | 'i18nSync' | 'tags' | 'url' | 'filename' | 'sizes' | '_media_media_order' | 'category' | 'deletedAt'
+  'id' | 'status' | 'title' | 'alt' | 'aiSuggestion' | 'aiFailure' | 'updatedAt' | 'i18nSync' | 'tags' | 'url' | 'filename' | 'sizes' | '_media_media_order' | 'category' | 'deletedAt' | 'caption' | 'project'
 >
 type QueueEntry = { key: string; name: string; run: number; state: 'waiting' | 'working' | 'done' | 'error'; message?: string }
 type Upload = { file: File; key: string; target: { category: number; project?: number; skipWatermark?: boolean } }
@@ -428,7 +427,7 @@ export function GaleriClient({
     thumbs.current.get(id)?.focus()
   }
 
-  async function patch(id: number, data: Partial<Pick<Media, 'status' | 'title' | 'alt'>>) {
+  async function patch(id: number, data: Partial<PhotoEdit>) {
     setBusy(id)
     setCardError(({ [id]: _, ...rest }) => rest)
     try {
@@ -439,7 +438,7 @@ export function GaleriClient({
       })
       // The card stays where it is even if it left the filter: no card vanishes on "Onayla".
       setItems((list) => list.map((m) => (m.id === id ? doc : m)))
-      if (data.status) refreshCounts()
+      if (data.status || data.category !== undefined) refreshCounts()
       return true
     } catch (e) {
       setCardError((errs) => ({ ...errs, [id]: (e as Error).message }))
@@ -667,6 +666,8 @@ export function GaleriClient({
       dragFrom.current = null
     },
   })
+  // #289: the photo whose edit panel is open; it closes if the photo leaves the grid (a filter change, the trash).
+  const editingItem = editing === null ? undefined : items.find((m) => m.id === editing)
   const trashPhoto = (m: Item): TrashPhoto => ({ id: m.id, name: nameOf(m), thumb: m.sizes?.w320?.url || m.url || '' })
   const inTrash = view.filter === 'trash'
   const filtered = view.filter !== 'all' || !!view.category || !!view.q
@@ -992,6 +993,28 @@ export function GaleriClient({
             />
           )}
           {purging && <PurgeDialog photo={purging} onClose={() => setPurging(null)} onPurge={() => purge(purging.id)} />}
+          {editingItem && (
+            <PhotoEditDrawer
+              key={editingItem.id}
+              item={editingItem}
+              name={nameOf(editingItem)}
+              categories={categories}
+              projects={projects}
+              tags={tags}
+              isAdmin={isAdmin}
+              busy={busy === editingItem.id}
+              error={cardError[editingItem.id]}
+              onClose={() => closeEditor(editingItem.id)}
+              onSave={async (data) => {
+                // Approving attaches the AI's suggested tags (#183): tags the editor set go in a second write, so one he unticked stays off.
+                const { tags, ...rest } = data
+                const split = tags !== undefined && data.status === 'approved'
+                const ok = split ? (await patch(editingItem.id, rest)) && (await patch(editingItem.id, { tags })) : await patch(editingItem.id, data)
+                if (ok) closeEditor(editingItem.id)
+              }}
+              onLocalesDone={() => void refresh(editingItem.id)}
+            />
+          )}
 
           {loading && <p className="galeri__note">Fotoğraflar yükleniyor…</p>}
           {!loading && !loadError && items.length === 0 && (
@@ -1028,10 +1051,10 @@ export function GaleriClient({
                     }}
                     // Çöp kutusu has no text editor: a trashed photo is restored first.
                     disabled={inTrash && !selecting}
-                    onClick={() => (selecting ? toggle(m.id) : setEditing(editing === m.id ? null : m.id))}
-                    aria-expanded={selecting || inTrash ? undefined : editing === m.id}
+                    onClick={() => (selecting ? toggle(m.id) : setEditing(m.id))}
+                    aria-haspopup={selecting || inTrash ? undefined : 'dialog'}
                     aria-pressed={selecting ? selected.includes(m.id) : undefined}
-                    aria-label={selecting ? `${label}, ${badge.label}: seç` : inTrash ? `${label}, ${badge.label}` : `${label}, ${badge.label}: metni düzenle`}
+                    aria-label={selecting ? `${label}, ${badge.label}: seç` : inTrash ? `${label}, ${badge.label}` : `${label}, ${badge.label}: düzenle`}
                   >
                     {selecting && (
                       <span className="galeri__tick" aria-hidden="true">
@@ -1080,33 +1103,10 @@ export function GaleriClient({
                     <>
                       {m.status !== 'approved' && <AiFacts review={aiReview(m, tags)} />}
 
-                      <div className="galeri__langs">
-                        <MediaLocalesSync
-                          id={m.id}
-                          sync={m.i18nSync as I18nSync | null}
-                          // The editor may hold unsaved TR text: translating now would use the saved one.
-                          blocked={editing === m.id ? 'Önce metni kaydedin ya da vazgeçin.' : null}
-                          buttonClassName="galeri__btn"
-                          statusClassName="galeri__langs-status"
-                          onDone={() => void refresh(m.id)}
-                        />
-                      </div>
-
                       {cardError[m.id] && (
                         <p className="galeri__error" role="alert">
                           {cardError[m.id]}
                         </p>
-                      )}
-
-                      {editing === m.id && (
-                        <Editor
-                          item={m}
-                          busy={busy === m.id}
-                          onCancel={() => closeEditor(m.id)}
-                          onSave={async (data) => {
-                            if (await patch(m.id, data)) closeEditor(m.id)
-                          }}
-                        />
                       )}
 
                       {/* #284/#286 (decision 91): primary Onayla, secondary Sil (red outline, after it), the rest under "Daha fazla". */}
@@ -1154,7 +1154,14 @@ export function GaleriClient({
                                   Gizle
                                 </PopupList.Button>
                               )}
-                              <PopupList.Button href={`/admin/collections/media/${m.id}`}>Düzenle</PopupList.Button>
+                              <PopupList.Button
+                                onClick={() => {
+                                  close()
+                                  setEditing(m.id)
+                                }}
+                              >
+                                Düzenle
+                              </PopupList.Button>
                               {/* A plain link: PopupList.Button's next/link would route the attachment client-side. */}
                               <a className="popup-button-list__button" href={mediaDownloadHref(m.id)} download onClick={close} aria-label={`İndir: ${label}`}>
                                 İndir
@@ -1354,59 +1361,5 @@ function AiFacts({ review }: { review: ReturnType<typeof aiReview> }) {
         </div>
       </dl>
     </div>
-  )
-}
-
-function Editor({
-  item,
-  busy,
-  onCancel,
-  onSave,
-}: {
-  item: Item
-  busy: boolean
-  onCancel: () => void
-  onSave: (data: { title: string; alt: string; status?: 'approved' }) => Promise<void>
-}) {
-  const [title, setTitle] = useState(item.title ?? '')
-  const [alt, setAlt] = useState(item.alt ?? '')
-  const first = useRef<HTMLInputElement>(null)
-  useEffect(() => first.current?.focus(), [])
-  return (
-    <form
-      className="galeri__editor"
-      onSubmit={(e) => {
-        e.preventDefault()
-        void onSave({ title, alt })
-      }}
-    >
-      <label className="galeri__field">
-        <span>Başlık</span>
-        <input ref={first} value={title} onChange={(e) => setTitle(e.target.value)} />
-      </label>
-      <label className="galeri__field">
-        <span>Alt metin (fotoğrafta ne görünüyor?)</span>
-        <textarea value={alt} maxLength={125} rows={3} onChange={(e) => setAlt(e.target.value)} />
-        <small>{alt.length} / 125</small>
-      </label>
-      <div className="galeri__actions">
-        {item.status !== 'approved' && (
-          <button
-            type="button"
-            className="galeri__btn galeri__btn--primary"
-            disabled={busy}
-            onClick={() => void onSave({ title, alt, status: 'approved' })}
-          >
-            Kaydet ve onayla
-          </button>
-        )}
-        <button type="submit" className="galeri__btn" disabled={busy}>
-          Kaydet
-        </button>
-        <button type="button" className="galeri__btn" onClick={onCancel}>
-          Vazgeç
-        </button>
-      </div>
-    </form>
   )
 }
