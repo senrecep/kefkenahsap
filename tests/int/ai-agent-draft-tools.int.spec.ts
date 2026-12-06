@@ -115,6 +115,9 @@ describe('agent create tools (#308)', () => {
     // #301's project wizard is in the chain: the project run previews there, like the guide and category runs.
     expect(r).toMatchObject({ status: 'queued', preview: `/admin/yeni-proje?run=${r.runId}` })
     made.push({ collection: 'ai-runs', id: r.runId })
+    // #384: the answer carries its audit row, which "Geri al" points to.
+    const audit = await payload.findByID({ collection: 'agent-actions', id: r.islem, depth: 0 })
+    expect(audit).toMatchObject({ tool: 'createProjectDraft', status: 'executed', result: { runId: r.runId } })
     await runJobs()
     const ref = (await run(r.runId)).resultRef!
     expect(ref).toMatch(/^projects:\d+$/)

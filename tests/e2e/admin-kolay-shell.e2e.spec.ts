@@ -21,7 +21,7 @@ test.describe('admin Kolay shell', () => {
     await payload.delete({ collection: 'users', where: { email: { in: [editor.email, admin.email] } } })
   })
 
-  test('editor on a phone: four tabs, Ekle opens three rows, targets ≥56px, light under a dark device', async ({ browser }) => {
+  test('editor on a phone: five tabs, Ekle opens three rows, targets ≥56px, light under a dark device', async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width: 360, height: 740 }, colorScheme: 'dark' })
     const page = await context.newPage()
     await login({ page, user: editor })
@@ -29,7 +29,7 @@ test.describe('admin Kolay shell', () => {
 
     const bar = page.getByRole('navigation', { name: 'Ana menü' })
     await expect(bar).toBeVisible()
-    await expect(bar.locator('.kp-tabbar__cell')).toHaveText(['Ana sayfa', 'Fotoğraflar', 'Ekle', 'Talepler'])
+    await expect(bar.locator('.kp-tabbar__cell')).toHaveText(['Ana sayfa', 'Fotoğraflar', 'Ekle', 'Asistan', 'Talepler'])
     await expect(bar.getByRole('link', { name: 'Ana sayfa' })).toHaveAttribute('aria-current', 'page')
     for (const box of await bar.locator('.kp-tabbar__cell').evaluateAll((els) => els.map((e) => e.getBoundingClientRect())))
       expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(56)

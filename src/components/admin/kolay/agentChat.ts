@@ -2,13 +2,15 @@ import { RESULT_CLOSE, RESULT_OPEN } from '@/ai/agent/markers'
 import type { AgentTool } from '@/lib/agent/actions'
 import type { CardDetails, Target, TargetResult } from '@/lib/agent/confirm'
 import { ACTION_TTL_MS } from '@/lib/agent/ttl'
+import { UNDO_DRAFT_TOOLS, undoIds } from '@/lib/agent/undoable'
+import type { UIMessage } from 'ai'
 
 /**
  * #310: the chat's pure side. Tool parts arrive as the model got them (JSON between the result markers); everything a
  * card shows comes from there, as the server read it, never from the model's own text.
  */
 export type Card = { id: number; tool: AgentTool; args: unknown; targets: Target[]; details: CardDetails }
-export type ToolView = { kind: 'card'; card: Card } | { kind: 'links'; preview?: string; form?: string } | { kind: 'note'; text: string } | { kind: 'none' }
+export type ToolView = { kind: 'card'; card: Card } | { kind: 'links'; preview?: string; form?: string; undo?: number } | { kind: 'note'; text: string } | { kind: 'none' }
 
 const parse = (output: unknown): Record<string, unknown> | undefined => {
   if (typeof output !== 'string' || !output.startsWith(RESULT_OPEN) || !output.endsWith(RESULT_CLOSE)) return undefined
@@ -31,7 +33,39 @@ export function toolView(toolName: string, output: unknown): ToolView {
     return { kind: 'card', card: { id: k.id, tool: toolName as AgentTool, args: k.girdi, targets: k.hedefler as Target[], details: (k.ayrintilar ?? {}) as CardDetails } }
   const preview = adminHref(r.preview)
   const form = adminHref(r.form)
-  return preview || form ? { kind: 'links', ...(preview ? { preview } : {}), ...(form ? { form } : {}) } : { kind: 'none' }
+  // #384: a guide/project draft the agent started can be undone by its audit row (the draft goes to the trash).
+  const undo = (UNDO_DRAFT_TOOLS as readonly string[]).includes(toolName) && typeof r.islem === 'number' ? r.islem : undefined
+  return preview || form ? { kind: 'links', ...(preview ? { preview } : {}), ...(form ? { form } : {}), ...(undo ? { undo } : {}) } : { kind: 'none' }
+}
+
+/** #384: the card ids in a saved chat's tool outputs, to read their current status when it is reopened. */
+export const cardIds = (messages: UIMessage[]): number[] =>
+  messages.flatMap((m) =>
+    m.parts.flatMap((p) => {
+      if (!p.type.startsWith('tool-') || !('output' in p)) return []
+      const v = toolView(p.type.slice('tool-'.length), p.output)
+      return v.kind === 'card' ? [v.card.id] : []
+    }),
+  )
+
+export type CardState =
+  | { kind: 'open'; until?: number }
+  | { kind: 'busy' }
+  | { kind: 'done'; text: string; errors: string[]; undo: boolean }
+  | { kind: 'cancelled' }
+  | { kind: 'expired'; note?: string }
+  | { kind: 'error'; note: string }
+export type StoredCard = { status: string; expiresAt: string; result?: unknown }
+
+/** The receipt after "Evet"; #384: `undo` = "Geri al" has something to reverse. */
+export const doneState = (card: Card, result: { status: string; targets: TargetResult[] }): CardState => ({ kind: 'done', ...receiptText(card, result), undo: undoIds(card.tool, result.targets).length > 0 })
+
+/** #384: a card of a reopened chat as the server last saw it: done → its receipt, still pending → open until its expiry, else passive. */
+export function restoredCard(card: Card, row: StoredCard | undefined, nowMs: number): CardState {
+  const targets = (row?.result as { targets?: TargetResult[] } | null | undefined)?.targets
+  if ((row?.status === 'executed' || row?.status === 'failed') && targets) return doneState(card, { status: row.status, targets })
+  const until = row ? Date.parse(row.expiresAt) : NaN
+  return row?.status === 'pending' && until > nowMs ? { kind: 'open', until } : { kind: 'expired' }
 }
 
 const NOUN: Record<string, string> = { media: 'fotoğraf', projects: 'proje', guides: 'yazı', pages: 'sayfa', categories: 'kategori', tags: 'etiket', references: 'referans' }
