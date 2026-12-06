@@ -1,6 +1,6 @@
 import type { CollectionConfig, FieldAccess } from 'payload'
 
-import { isAdmin, isStaff, publishedOrStaff, staffUpdatesUntrashed } from '@/access'
+import { isAdmin, isStaff, notForEditor, notForEditorUnlessInvalid, publishedOrStaff, staffUpdatesUntrashed } from '@/access'
 import { editorPublishesDefaultLocaleOnly } from '@/access/publish'
 import { notifyOnPublish, rememberLiveLocales } from '@/hooks/publishNotify'
 import { slugFrom, trashedSlugGuard, validSlug } from '@/hooks/slug'
@@ -50,7 +50,7 @@ export const Projects: CollectionConfig = {
       index: true,
       hooks: { beforeValidate: [slugFrom('title')] },
       validate: validSlug,
-      admin: { position: 'sidebar' },
+      admin: { position: 'sidebar', condition: notForEditorUnlessInvalid('slug', validSlug) },
     },
     { name: 'featured', type: 'checkbox', label: 'Öne çıkan', admin: { position: 'sidebar' } },
     {
@@ -96,20 +96,21 @@ export const Projects: CollectionConfig = {
               { name: 'year', type: 'number', label: 'Yıl', min: 1980, max: 2100 },
             ] },
             { type: 'row', fields: [
-              { name: 'areaValue', type: 'number', label: 'Alan / uzunluk' },
-              { name: 'areaUnit', type: 'select', label: 'Birim', options: [
+              { name: 'areaValue', type: 'number', label: 'Alan / uzunluk', admin: { condition: notForEditor } },
+              { name: 'areaUnit', type: 'select', label: 'Birim', admin: { condition: notForEditor }, options: [
                 { label: 'm²', value: 'm2' }, { label: 'metre', value: 'm' }, { label: 'adet', value: 'piece' },
               ] },
-              { name: 'duration', type: 'text', localized: true, label: 'Süre (ör. 3 hafta)' },
+              { name: 'duration', type: 'text', localized: true, label: 'Süre (ör. 3 hafta)', admin: { condition: notForEditor } },
             ] },
             { name: 'woodSpecies', type: 'relationship', relationTo: 'tags', hasMany: true, label: 'Ahşap türü',
               filterOptions: { axis: { equals: 'wood' } } },
             { name: 'finish', type: 'text', localized: true, label: 'Finish / renk' },
-            { name: 'reference', type: 'relationship', relationTo: 'references', label: 'Referans' },
+            { name: 'reference', type: 'relationship', relationTo: 'references', label: 'Referans', admin: { condition: notForEditor } },
             {
               name: 'mapPin',
               type: 'group',
               label: 'Yaklaşık konum (opsiyonel, tam adres değil)',
+              admin: { condition: notForEditor },
               fields: [{ type: 'row', fields: [{ name: 'lat', type: 'number', label: 'Enlem' }, { name: 'lng', type: 'number', label: 'Boylam' }] }],
             },
           ],
