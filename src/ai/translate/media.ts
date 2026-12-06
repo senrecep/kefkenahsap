@@ -1,17 +1,14 @@
 import type { Payload, PayloadRequest } from 'payload'
 import { Err } from 'tsentials/errors'
 import { Result } from 'tsentials/result'
-import { SystemDateTimeProvider } from 'tsentials/time'
 
 import { routing, type Locale } from '@/i18n/routing'
 import { type I18nSync, planSync, rebasePlan, remainingPending, settleSync, SYNC_FIELDS, type SyncField, type SyncPlan, type Texts } from '@/lib/media/i18nSync'
-import { checkBudget } from '../budget'
 import { modelPrices } from '../catalog'
 import { aiModel, resolveChain, translateOutputCap } from '../models'
 import { glossaryFrom, toSegmentMap, translateInput } from '../prompts/translate'
 import { TRANSLATE_MEDIA_PROMPT_VERSION, translateMediaSchema, translateMediaSystem } from '../prompts/translateMedia'
-import { failureUsage, runStructured } from '../run'
-import { monthUsage } from '../usage'
+import { type AiSource, budgetedRun, usageUser } from '../reserve'
 
 /** Writes made here never queue another translation (Media trackTranslations) nor an AI suggestion. Fresh per write:
  * Payload keeps the object as req.context and hooks add keys to it. */
@@ -31,6 +28,7 @@ export async function syncMediaLocales(a: {
   req: PayloadRequest
   id: number | string
   force: boolean
+  source: AiSource
 }): Promise<Result<{ locales: string[]; stale: string[]; model?: string; promptVersion: string }>> {
   const { payload, req, id } = a
   const read = async () =>
@@ -65,28 +63,22 @@ export async function syncMediaLocales(a: {
       return Result.failure(err)
     }
     const settings = await payload.findGlobal({ slug: 'aiSettings', req })
-    const spent = (await monthUsage(payload, req, SystemDateTimeProvider)).reduce((s, d) => s + (d.costUsd ?? 0), 0)
-    const budget = checkBudget(spent, settings.monthlyBudgetUsd)
-    if (Result.isFailure(budget)) return fail(budget.errors[0]!)
-
     const segments = SYNC_FIELDS.filter((f) => locales.some((l) => plan.translate[l]!.includes(f))).map((f) => ({ id: f, text: tr[f]!.trim() }))
-    const run = await runStructured({
-      chain: resolveChain('translate', { translate: settings.translate }, process.env),
-      getModel: aiModel('translate'),
-      maxOutputTokens: translateOutputCap(segments.reduce((n, s) => n + s.text.length, 0), locales.length),
-      prices: await modelPrices(),
-      schema: translateMediaSchema(locales),
-      system: translateMediaSystem({ glossary: glossaryFrom(settings.glossary), targets: locales }),
-      prompt: translateInput(segments, routing.defaultLocale, locales),
-    })
-    const docRef = `media:${id}`
-    if (!run.ok) {
-      await payload.create({ collection: 'ai-usage', data: { task: 'translate', ok: false, docRef, costUsd: failureUsage(run.errors).costUsd, error: run.errors[0]!.description }, req })
-      return fail(run.errors[0]!)
-    }
-    const { costUsd, inputTokens, outputTokens } = run.value
+    const run = await budgetedRun(
+      payload,
+      { task: 'translate', source: a.source, docRef: `media:${id}`, userId: usageUser(req), budgetUsd: settings.monthlyBudgetUsd },
+      {
+        chain: resolveChain('translate', { translate: settings.translate }, process.env),
+        getModel: aiModel('translate'),
+        maxOutputTokens: translateOutputCap(segments.reduce((n, s) => n + s.text.length, 0), locales.length),
+        prices: await modelPrices(),
+        schema: translateMediaSchema(locales),
+        system: translateMediaSystem({ glossary: glossaryFrom(settings.glossary), targets: locales }),
+        prompt: translateInput(segments, routing.defaultLocale, locales),
+      },
+    )
+    if (!run.ok) return fail(run.errors[0]!)
     model = run.value.model
-    await payload.create({ collection: 'ai-usage', data: { task: 'translate', ok: true, model, costUsd, inputTokens, outputTokens, docRef }, req })
     const mapped = toSegmentMap(run.value.output as { items: Record<string, string>[] }, segments, locales)
     if (!mapped.ok) return fail(mapped.errors[0]!)
     written = Object.fromEntries(locales.map((l) => [l, Object.fromEntries(plan.translate[l]!.map((f) => [f, mapped.value[l]![f]!]))]))
