@@ -94,8 +94,8 @@ test.describe('Fotoğraf panelinde satır içi etiket (#300)', () => {
     const tag = await tagByName(suggested)
     expect(tag).toMatchObject({ axis: 'setting', name: suggested })
     expect(await photoTags()).toEqual([similarId, tag!.id])
-    // Tags has no drafts, but nothing beyond the Turkish name was written without the user's say (decision 91).
-    expect((await tagByName(suggested, 'en'))?.name ?? null).toBeNull()
+    // The chip writes only the Turkish name; the other languages come from the translateDoc job (decision 102, #382:
+    // tests/int/auto-translate.int.spec.ts), which the running server may already have done, so no locale check here.
     await page.context().close()
   })
 

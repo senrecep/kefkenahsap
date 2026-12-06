@@ -1,14 +1,16 @@
 // #303 (decision 80): a TR save queues translateDoc, which writes the other locales as DRAFT versions only (fake model).
 // Hand-edited locales are kept, an unchanged TR text costs nothing, the job's own writes never queue another job, the
 // Homepage is never written, and "Çevirisi bekleyenler" counts what the admin still has to publish.
-import { createLocalReq, getPayload, type Payload } from 'payload'
+import { commitTransaction, createLocalReq, getPayload, initTransaction, type Payload } from 'payload'
 import { Result } from 'tsentials/result'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { fakeCalls } from '@/ai/fake'
+import { queueTagBackfill } from '@/ai/translate/backfillTags'
 import { autoTranslateTargets, syncDocLocales } from '@/ai/translate/doc'
 import { pendingTranslations } from '@/ai/translate/pending'
 import { routing } from '@/i18n/routing'
+import { findOrCreateTag } from '@/lib/media/tagQuick'
 
 let payload: Payload
 const stamp = Date.now()
@@ -19,7 +21,7 @@ const en = routing.locales.find((l) => l !== tr)!
 let targets: string[] = [en]
 let inactive: string[] = []
 const tag = (l: string, t: string) => `[${l.toUpperCase()}] ${t}`
-const cleanup: { collection: 'guides' | 'regions' | 'categories' | 'ai-usage'; id: number }[] = []
+const cleanup: { collection: 'guides' | 'regions' | 'categories' | 'tags' | 'users' | 'ai-usage'; id: number }[] = []
 
 beforeAll(async () => {
   const { default: config } = await import('@/payload.config')
@@ -36,7 +38,7 @@ beforeAll(async () => {
   inactive = routing.locales.filter((l) => l !== tr && !live(l))
 })
 afterAll(async () => {
-  const usage = await payload.find({ collection: 'ai-usage', where: { docRef: { contains: 'guides:' } }, pagination: false, depth: 0 })
+  const usage = await payload.find({ collection: 'ai-usage', where: { or: [{ docRef: { contains: 'guides:' } }, { docRef: { contains: 'tags:' } }] }, pagination: false, depth: 0 })
   for (const c of [...cleanup.reverse(), ...usage.docs.map((d) => ({ collection: 'ai-usage' as const, id: d.id }))])
     await payload.delete({ collection: c.collection, id: c.id }).catch(() => {})
   await payload.updateGlobal({ slug: 'aiSettings', data: { monthlyBudgetUsd: 10 } })
@@ -164,6 +166,132 @@ describe('regions are never auto-translated (decision 103, #379)', () => {
     expect(docs.filter((j) => (j.input as { collection?: string; id?: string }).collection === 'regions' && (j.input as { id?: string }).id === String(r.id))).toEqual([])
     const res = await syncDocLocales({ payload, req: await createLocalReq({}, payload), collection: 'regions', id: r.id })
     expect(Result.isFailure(res) && res.errors[0]?.code).toBe('Translate.NotTranslatable')
+  })
+})
+
+describe('tags are auto-translated (decision 102, #382)', () => {
+  // The real hand path: the panel's "+ Oluştur" and the agent card both create through findOrCreateTag as staff.
+  const staffReq = async () => {
+    const admin = await payload.create({ collection: 'users', data: { email: `at-tags-${stamp}-${cleanup.length}@local.test`, password: `pw-${stamp}`, name: 'Yönetici', role: 'admin' } })
+    cleanup.push({ collection: 'users', id: admin.id })
+    return createLocalReq({ user: { ...admin, collection: 'users' } as never }, payload)
+  }
+  const newTag = async (name: string, names: Record<string, string> = {}) => {
+    const { tag } = await findOrCreateTag(await staffReq(), { name, axis: 'setting', names })
+    cleanup.push({ collection: 'tags', id: tag.id })
+    return tag
+  }
+  const readTag = (id: number, locale: string) => payload.findByID({ collection: 'tags', id, locale: locale as 'tr', fallbackLocale: false, depth: 0 })
+
+  it('a new Turkish tag gets its name and slug in every served locale, so the /en gallery can show it', async () => {
+    const t = await newTag(`Havuz başı ${stamp}`)
+    await runQueued('tags', t.id)
+    for (const l of targets) {
+      const doc = await readTag(t.id, l)
+      expect(doc.name).toBe(tag(l, `Havuz başı ${stamp}`))
+      expect(doc.slug).toBeTruthy()
+    }
+    for (const l of inactive) expect((await readTag(t.id, l)).name ?? null).toBeNull()
+    // Tags have no drafts: the public EN read is where the gallery finds it.
+    const pub = await payload.find({ collection: 'tags', locale: en, fallbackLocale: false, overrideAccess: false, depth: 0, where: { id: { equals: t.id } } })
+    expect(pub.docs[0]?.name).toBe(tag(en, `Havuz başı ${stamp}`))
+  })
+
+  it('a name the user confirmed on the creation card is never overwritten', async () => {
+    const t = await newTag(`Bahçe köşesi ${stamp}`, { [en]: `Garden nook ${stamp}` })
+    await runQueued('tags', t.id)
+    expect((await readTag(t.id, en)).name).toBe(`Garden nook ${stamp}`)
+  })
+
+  it('an AI name another tag already has in that language is not written (no second "Poolside"); the locale is marked behind', async () => {
+    const other = await newTag(`Kenar taşı ${stamp}`, { [en]: tag(en, `Havuz kenarı ${stamp}`) })
+    const t = await newTag(`Havuz kenarı ${stamp}`)
+    await runQueued('tags', t.id)
+    expect((await readTag(t.id, en)).name ?? null).toBeNull()
+    expect(((await readTag(t.id, tr)).i18nSync as { stale?: Record<string, string> } | null)?.stale?.[en]).toBe('failed')
+    expect((await readTag(other.id, en)).name).toBe(tag(en, `Havuz kenarı ${stamp}`))
+  })
+
+  it('a tag created in a transaction is translated once committed, even if the job first ran before the commit', async () => {
+    const req = await staffReq()
+    await initTransaction(req)
+    const { tag: t } = await findOrCreateTag(req, { name: `Pergola altı ${stamp}`, axis: 'setting', names: {} })
+    cleanup.push({ collection: 'tags', id: t.id })
+    const [job] = await openJobs('tags', t.id)
+    await payload.jobs.runByID({ id: job!.id })
+    await commitTransaction(req)
+    expect(await openJobs('tags', t.id)).toHaveLength(1)
+    await payload.jobs.runByID({ id: job!.id })
+    expect((await readTag(t.id, en)).name).toBe(tag(en, `Pergola altı ${stamp}`))
+  })
+
+  it('over budget the tag is still created in Turkish; the job only reports the refusal', async () => {
+    await payload.updateGlobal({ slug: 'aiSettings', data: { monthlyBudgetUsd: 0 } })
+    try {
+      const t = await newTag(`Teras ucu ${stamp}`)
+      expect((await readTag(t.id, tr)).name).toBe(`Teras ucu ${stamp}`)
+      const calls = fakeCalls.length
+      await runQueued('tags', t.id)
+      expect(fakeCalls.length).toBe(calls)
+      expect((await readTag(t.id, en)).name ?? null).toBeNull()
+      const after = await readTag(t.id, tr)
+      expect(after.name).toBe(`Teras ucu ${stamp}`)
+      // The refusal is recorded (the job's failure path writes the TR provenance): EN is marked behind, not dropped.
+      for (const l of targets) expect((after.i18nSync as { stale?: Record<string, string> } | null)?.stale?.[l]).toBe('failed')
+    } finally {
+      await payload.updateGlobal({ slug: 'aiSettings', data: { monthlyBudgetUsd: 1000 } })
+    }
+  })
+
+  it('the one-time backfill queues a job only for a tag missing a served-locale name; hand-written and translated names stay (owner, 2026-12-03)', async () => {
+    // Tags made before decision 102: Turkish only, no job ever queued (skipTranslate stands in for the old code path).
+    const skip = { skipTranslate: true }
+    const make = async (name: string) => {
+      const t = await payload.create({ collection: 'tags', locale: tr, context: skip, data: { name, axis: 'setting' } })
+      cleanup.push({ collection: 'tags', id: t.id })
+      return t
+    }
+    const old = await make(`Çardak önü ${stamp}`)
+    const hand = await make(`Bank yanı ${stamp}`)
+    for (const l of targets) await payload.update({ collection: 'tags', id: hand.id, locale: l as 'tr', context: skip, data: { name: `Bench side ${l} ${stamp}` } })
+    const done = await newTag(`Çit dibi ${stamp}`)
+    await runQueued('tags', done.id)
+    const doneEn = (await readTag(done.id, en)).name
+    const trashed = await make(`Saksı arası ${stamp}`)
+    await payload.update({ collection: 'tags', id: trashed.id, data: { deletedAt: new Date().toISOString() } })
+
+    const dry = await queueTagBackfill(payload, { dryRun: true })
+    expect(dry.ok && dry.value.queued).toContain(old.id)
+    expect(await openJobs('tags', old.id)).toHaveLength(0)
+
+    const r = await queueTagBackfill(payload, { dryRun: false })
+    if (!r.ok) throw new Error(r.errors[0]!.code)
+    // Leftover TR-only tags of other runs are queued too; their jobs are dropped so no other test runs them.
+    const foreign = r.value.queued.filter((id) => id !== old.id)
+    for (const id of foreign) for (const j of await openJobs('tags', id)) await payload.delete({ collection: 'payload-jobs', id: j.id })
+    expect(r.value.queued).toContain(old.id)
+    for (const id of [hand.id, done.id, trashed.id]) expect(r.value.queued).not.toContain(id)
+    // A re-run before the job ran queues nothing twice (dry: a real run would re-queue the foreign tags just dropped).
+    const again = await queueTagBackfill(payload, { dryRun: true })
+    expect(again.ok && again.value.queued).not.toContain(old.id)
+    for (const id of foreign) expect(await openJobs('tags', id)).toHaveLength(0)
+
+    await runQueued('tags', old.id)
+    for (const l of targets) expect((await readTag(old.id, l)).name).toBe(tag(l, `Çardak önü ${stamp}`))
+    for (const l of targets) expect((await readTag(hand.id, l)).name).toBe(`Bench side ${l} ${stamp}`)
+    expect((await readTag(done.id, en)).name).toBe(doneEn)
+    const after = await queueTagBackfill(payload, { dryRun: true })
+    expect(after.ok && after.value.queued).not.toContain(old.id)
+  })
+
+  it('the backfill refuses while AI is switched off in the panel', async () => {
+    await payload.updateGlobal({ slug: 'aiSettings', data: { enabled: false } })
+    try {
+      const r = await queueTagBackfill(payload, { dryRun: true })
+      expect(!r.ok && r.errors[0]!.code).toBe('Translate.AiOff')
+    } finally {
+      await payload.updateGlobal({ slug: 'aiSettings', data: { enabled: true } })
+    }
   })
 })
 
