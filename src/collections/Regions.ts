@@ -1,9 +1,9 @@
 import type { CollectionConfig } from 'payload'
 
-import { hiddenFromEditor, isAdmin, isStaff, publishedOrStaff } from '@/access'
+import { hiddenFromEditor, isAdmin, isStaff, publishedOrStaff, staffUpdatesUntrashed } from '@/access'
 import { editorPublishesDefaultLocaleOnly } from '@/access/publish'
 import { notifyOnPublish, rememberLiveLocales } from '@/hooks/publishNotify'
-import { slugFrom, validSlug } from '@/hooks/slug'
+import { slugFrom, trashedSlugGuard, validSlug } from '@/hooks/slug'
 import { adminRestoresOnly, serverTrashTime } from '@/hooks/trash'
 import { trashEndpoints } from '@/endpoints/trash'
 import { revalidateAfterChange, revalidateAfterDelete } from '@/hooks/revalidate'
@@ -35,9 +35,9 @@ export const Regions: CollectionConfig = {
     },
   },
   endpoints: trashEndpoints({ collection: 'regions', label: 'Bölge' }),
-  hooks: { beforeOperation: [editorPublishesDefaultLocaleOnly], beforeChange: [adminRestoresOnly, serverTrashTime, rememberLiveLocales], afterChange: [revalidateAfterChange('regions'), notifyOnPublish], afterDelete: [revalidateAfterDelete('regions')] },
+  hooks: { beforeOperation: [editorPublishesDefaultLocaleOnly], beforeChange: [adminRestoresOnly, serverTrashTime, trashedSlugGuard, rememberLiveLocales], afterChange: [revalidateAfterChange('regions'), notifyOnPublish], afterDelete: [revalidateAfterDelete('regions')] },
   // Drafts: Payload's Delete/Restore stay with the admin (decision 93); staff trash through POST /api/regions/:id/trash (decision 92).
-  access: { read: publishedOrStaff, create: isStaff, update: isStaff, delete: isAdmin },
+  access: { read: publishedOrStaff, create: isStaff, update: staffUpdatesUntrashed, delete: isAdmin },
   versions: { drafts: true },
   fields: [
     { name: 'name', type: 'text', localized: true, required: true, label: 'Bölge adı' },

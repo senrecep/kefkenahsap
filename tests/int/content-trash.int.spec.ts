@@ -112,7 +112,8 @@ describe.each(['projects', 'guides', 'pages', 'regions'] as const)('%s: drafts, 
     expect((await rest('editor', 'POST', `/${collection}/2000000000/trash`)).status).toBe(404)
     await seamTrash(collection, d.id)
     const restoreUrl = `/${collection}?trash=true&where[and][0][id][equals]=${d.id}&where[and][1][deletedAt][exists]=true`
-    expect(JSON.stringify((await rest('editor', 'PATCH', restoreUrl, { deletedAt: null, _status: 'draft' })).json)).toContain('yalnızca yönetici geri yükleyebilir')
+    // staffUpdatesUntrashed is a Where on the stored doc: the editor's bulk restore matches nothing.
+    expect((await rest('editor', 'PATCH', restoreUrl, { deletedAt: null, _status: 'draft' })).json.docs).toEqual([])
     expect(await deletedAt(collection, d.id)).toBeTruthy()
   })
 

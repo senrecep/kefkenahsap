@@ -1,10 +1,10 @@
 import { BlocksFeature, EXPERIMENTAL_TableFeature, FixedToolbarFeature, HeadingFeature, lexicalEditor, type FeatureProviderServer } from '@payloadcms/richtext-lexical'
 import type { Block, CollectionConfig } from 'payload'
 
-import { isAdmin, isStaff, publishedOrStaff } from '@/access'
+import { isAdmin, isStaff, publishedOrStaff, staffUpdatesUntrashed } from '@/access'
 import { editorPublishesDefaultLocaleOnly } from '@/access/publish'
 import { notifyOnPublish, rememberLiveLocales } from '@/hooks/publishNotify'
-import { slugFrom, validSlug } from '@/hooks/slug'
+import { slugFrom, trashedSlugGuard, validSlug } from '@/hooks/slug'
 import { adminRestoresOnly, serverTrashTime } from '@/hooks/trash'
 import { trashEndpoints } from '@/endpoints/trash'
 import { revalidateAfterChange, revalidateAfterDelete } from '@/hooks/revalidate'
@@ -53,9 +53,9 @@ export const Guides: CollectionConfig = {
     },
   },
   endpoints: trashEndpoints({ collection: 'guides', label: 'Yazı' }),
-  hooks: { beforeOperation: [editorPublishesDefaultLocaleOnly], beforeChange: [adminRestoresOnly, serverTrashTime, rememberLiveLocales], afterChange: [revalidateAfterChange('guides'), notifyOnPublish], afterDelete: [revalidateAfterDelete('guides')] },
+  hooks: { beforeOperation: [editorPublishesDefaultLocaleOnly], beforeChange: [adminRestoresOnly, serverTrashTime, trashedSlugGuard, rememberLiveLocales], afterChange: [revalidateAfterChange('guides'), notifyOnPublish], afterDelete: [revalidateAfterDelete('guides')] },
   // Drafts: Payload's Delete/Restore stay with the admin (decision 93); staff trash through POST /api/guides/:id/trash (decision 92).
-  access: { read: publishedOrStaff, create: isStaff, update: isStaff, delete: isAdmin },
+  access: { read: publishedOrStaff, create: isStaff, update: staffUpdatesUntrashed, delete: isAdmin },
   versions: { drafts: true },
   fields: [
     { name: 'title', type: 'text', localized: true, required: true, label: 'Başlık' },

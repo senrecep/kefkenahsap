@@ -1,7 +1,7 @@
 import type { CollectionConfig } from 'payload'
 
 import { hiddenFromEditor, isStaff, liveOrStaff } from '@/access'
-import { slugFrom, validSlug } from '@/hooks/slug'
+import { slugFrom, trashedSlugGuard, validSlug } from '@/hooks/slug'
 import { revalidateAfterChange, revalidateAfterDelete } from '@/hooks/revalidate'
 import { serverTrashTime, trashOrAdminDelete } from '@/hooks/trash'
 
@@ -11,7 +11,7 @@ export const Tags: CollectionConfig = {
   trash: true,
   labels: { singular: 'Etiket', plural: 'Etiketler' },
   admin: { hidden: hiddenFromEditor, useAsTitle: 'name', defaultColumns: ['name', 'axis'], group: 'İçerik', hideAPIURL: true },
-  hooks: { beforeChange: [serverTrashTime], afterChange: [revalidateAfterChange('tags', 'media')], afterDelete: [revalidateAfterDelete('tags', 'media')] },
+  hooks: { beforeChange: [serverTrashTime, trashedSlugGuard], afterChange: [revalidateAfterChange('tags', 'media')], afterDelete: [revalidateAfterDelete('tags', 'media')] },
   access: { read: liveOrStaff, create: isStaff, update: isStaff, delete: trashOrAdminDelete },
   fields: [
     { name: 'name', type: 'text', localized: true, required: true, label: 'Ad' },

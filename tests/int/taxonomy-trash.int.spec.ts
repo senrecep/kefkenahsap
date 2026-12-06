@@ -181,7 +181,7 @@ describe('category endpoints and access (decisions 86, 93)', () => {
     const trashed = await snapshot(c.id)
     const restoreUrl = `/categories?trash=true&where[and][0][id][equals]=${c.id}&where[and][1][deletedAt][exists]=true`
     const refused = await rest('editor', 'PATCH', restoreUrl, { deletedAt: null, _status: 'draft' })
-    expect(JSON.stringify(refused.json)).toContain('Bu kaydı çöp kutusundan şimdilik yalnızca yönetici geri yükleyebilir.')
+    expect(refused.json.docs).toEqual([]) // the update access Where matches no trashed doc for the editor
     expect(withoutUpdatedAt(await snapshot(c.id))).toEqual(withoutUpdatedAt(trashed))
     expect((await rest('editor', 'PATCH', `/categories/${c.id}?trash=true`, { deletedAt: null })).status).toBe(403)
     expect(withoutUpdatedAt(await snapshot(c.id))).toEqual(withoutUpdatedAt(trashed))

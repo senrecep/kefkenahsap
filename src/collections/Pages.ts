@@ -1,9 +1,9 @@
 import type { CollectionConfig } from 'payload'
 
-import { hiddenFromEditor, isAdmin, isStaff, publishedOrStaff } from '@/access'
+import { hiddenFromEditor, isAdmin, isStaff, publishedOrStaff, staffUpdatesUntrashed } from '@/access'
 import { editorPublishesDefaultLocaleOnly } from '@/access/publish'
 import { notifyOnPublish, rememberLiveLocales } from '@/hooks/publishNotify'
-import { slugFrom, validSlug } from '@/hooks/slug'
+import { slugFrom, trashedSlugGuard, validSlug } from '@/hooks/slug'
 import { adminRestoresOnly, serverTrashTime } from '@/hooks/trash'
 import { pageTrashEndpoints } from '@/endpoints/trash'
 import { revalidateAfterChange, revalidateAfterDelete } from '@/hooks/revalidate'
@@ -31,9 +31,9 @@ export const Pages: CollectionConfig = {
     },
   },
   endpoints: pageTrashEndpoints,
-  hooks: { beforeOperation: [editorPublishesDefaultLocaleOnly], beforeChange: [adminRestoresOnly, serverTrashTime, rememberLiveLocales], afterChange: [revalidateAfterChange('pages'), notifyOnPublish], afterDelete: [revalidateAfterDelete('pages')] },
+  hooks: { beforeOperation: [editorPublishesDefaultLocaleOnly], beforeChange: [adminRestoresOnly, serverTrashTime, trashedSlugGuard, rememberLiveLocales], afterChange: [revalidateAfterChange('pages'), notifyOnPublish], afterDelete: [revalidateAfterDelete('pages')] },
   // Drafts: Payload's Delete/Restore stay with the admin (decision 93); staff trash through POST /api/pages/:id/trash (decision 92).
-  access: { read: publishedOrStaff, create: isStaff, update: isStaff, delete: isAdmin },
+  access: { read: publishedOrStaff, create: isStaff, update: staffUpdatesUntrashed, delete: isAdmin },
   versions: { drafts: true },
   fields: [
     { name: 'title', type: 'text', localized: true, required: true, label: 'Başlık' },

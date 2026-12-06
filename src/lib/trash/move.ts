@@ -1,4 +1,4 @@
-import { commitTransaction, initTransaction, killTransaction, type CollectionSlug, type PayloadRequest } from 'payload'
+import { commitTransaction, initTransaction, killTransaction, type CollectionSlug, type PayloadRequest, type Where } from 'payload'
 import { Err } from 'tsentials/errors'
 import { Result } from 'tsentials/result'
 import { SystemDateTimeProvider, type DateTimeProvider } from 'tsentials/time'
@@ -26,12 +26,26 @@ export async function moveToTrash(input: {
   if (doc.deletedAt) return Result.success({ deletedAt: doc.deletedAt })
 
   const deletedAt = clock.utcNow().toISOString()
+  const written = await writeTrashColumns({ req, collection, id, deletedAt })
+  if (!written.ok) return written
+  bust([collection, ...(input.revalidate ?? [])])
+  return Result.success({ deletedAt })
+}
+
+/**
+ * Decision 92: the only write of the trash and its undo. `deleted_at` on the main row and `version_deleted_at` on the
+ * latest version row (on restore: on every version row that has it), in one transaction; nothing else is re-saved.
+ */
+export async function writeTrashColumns(a: { req: PayloadRequest; collection: CollectionSlug; id: number; deletedAt: string | null }): Promise<Result<void>> {
+  const { req, collection, id, deletedAt } = a
+  const { payload } = req
   const ownsTransaction = await initTransaction(req)
   const written = await Result.tryAsync(
     async () => {
       await payload.db.updateOne({ collection, id, data: { deletedAt }, req })
-      const [latest] = (await payload.db.findVersions({ collection, where: { and: [{ parent: { equals: id } }, { latest: { equals: true } }] }, limit: 1, pagination: false, req })).docs
-      if (latest) await payload.db.updateVersion({ collection, id: latest.id, versionData: { version: { deletedAt } } as never, req })
+      const which: Where = deletedAt ? { latest: { equals: true } } : { 'version.deletedAt': { exists: true } }
+      const { docs } = await payload.db.findVersions({ collection, where: { and: [{ parent: { equals: id } }, which] }, limit: deletedAt ? 1 : 0, pagination: false, req })
+      for (const v of docs) await payload.db.updateVersion({ collection, id: v.id, versionData: { version: { deletedAt } } as never, req })
     },
     (e) => Err.unexpected('Trash.WriteFailed', String(e)),
   )
@@ -40,6 +54,5 @@ export async function moveToTrash(input: {
     return written
   }
   if (ownsTransaction) await commitTransaction(req)
-  bust([collection, ...(input.revalidate ?? [])])
-  return Result.success({ deletedAt })
+  return Result.success(undefined)
 }
