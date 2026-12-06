@@ -125,3 +125,4 @@ Analiz ve spike raporları: `docs/kolay-panel/`. Plan: `docs/PLAN.md` §15.
 108. Çöp listelerindeki Payload'ın toplu «Geri yükle» butonu editörden gizlenir (#393). Editör kendi Çöp kutusu ekranından geri yükler. Karar 93'ü genişletir.
 109. Asistan sohbetleri (#384, PR #391) son mesajdan 12 ay sonra silinir. Admin dahil herkes yalnız kendi sohbetlerini görür. Kullanıcı silinince sohbetleri sahipsiz kalır. Karar 104'ü uygular.
 110. #303 döneminden dev/staging'de kalan, AI'ın yazdığı EN bölge taslakları için işlem yapılmaz; prod'da bu taslaklar hiç olmadı (PR #386 sorusu kapandı). Karar 103'ü tamamlar.
+111. Fotoğraf kovası (`kefkenahsap`) için ayrı koruma yoktur. R2 object versioning'i desteklemiyor (2026-12-06'da dashboard ve S3 API belgesiyle doğrulandı); bucket lock kalıcı silmeyi ve çöpü boşaltmayı bozar. Kalıcı silinen fotoğrafın dosyası geri gelmez. Karar 91'deki «R2 medya versioning'i açılır (30 gün)» maddesinin yerini alır.
