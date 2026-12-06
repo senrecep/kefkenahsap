@@ -10,6 +10,7 @@ import { BULK_MAX, checkApprovable, type BulkAction } from '@/lib/media/bulk'
 import { aiReview, aiStalled, fitWithin, mediaBadge, mediaWhere, PAGE_SIZE, type PhotoFilter, reorder, stillQueued, trashLabel, whereParams } from '@/lib/media/galeri'
 import { createPool, dropNames, LEFTOVER_KEY, parseLeftover, runProgress, serial, UPLOAD_CONCURRENCY } from '@/lib/media/uploadPool'
 import type { TagRef } from '@/lib/media/taxonomy'
+import { api } from './api'
 import { mediaDownloadHref } from './MediaDownload'
 import { PhotoEditDrawer, type PhotoEdit } from './PhotoEditDrawer'
 import { DeleteDialog, PurgeDialog, type TrashPhoto } from './PhotoTrashDialogs'
@@ -34,7 +35,6 @@ const READY_FLASH_MS = 4_000
 const percent = new Intl.NumberFormat('tr', { style: 'percent' })
 const STORE_KEY = 'galeri.secim'
 const APPROVE_ALL_MODAL = 'galeri-approve-all'
-const NETWORK_ERROR = 'Bağlantı kurulamadı. İnternetinizi kontrol edip tekrar deneyin.'
 // #284: pill, label, empty-state text. Labels follow the Kolay Panel state table (surface brief).
 const FILTERS: [PhotoFilter, string, string][] = [
   ['all', 'Tümü', 'Henüz fotoğraf yok.'],
@@ -46,20 +46,6 @@ const FILTERS: [PhotoFilter, string, string][] = [
 ]
 // #286: "Geri al" stays well past the 10 s an older user needs to find it, and until closed (Payload's default is 4 s).
 const UNDO_MS = 30_000
-
-/** fetch + Payload error unwrapping; throws an Error with a Turkish, user-facing message. */
-async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  let res: Response
-  try {
-    res = await fetch(path, { credentials: 'include', ...init })
-  } catch {
-    throw new Error(NETWORK_ERROR)
-  }
-  const body = await res.json().catch(() => ({}))
-  // Payload errors, then our endpoints' `{ message }` (replace-hero's 409 on a pending homepage draft).
-  if (!res.ok) throw new Error(body?.errors?.[0]?.message || body?.error || body?.message || 'İşlem tamamlanamadı. Tekrar deneyin.')
-  return body as T
-}
 
 // #286: Payload leaves trashed photos out of every read unless trash=true (Çöp kutusu).
 const trashParam = (filter: PhotoFilter) => (filter === 'trash' ? 'trash=true' : '')

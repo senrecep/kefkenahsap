@@ -22,7 +22,7 @@ export const Categories: CollectionConfig = {
     listSearchableFields: ['name', 'slug'],
     hideAPIURL: true,
     // #265: the editor gets a Turkish-only publish button (no "Tüm dilleri yayınla"); the admin keeps Payload's.
-    components: { edit: { PublishButton: '/components/admin/PublishAllButton#LocalePublishButton' } },
+    components: { edit: { PublishButton: '/components/admin/PublishAllButton#LocalePublishButton' }, beforeList: ['/components/admin/EditorTrashRedirect#EditorTrashRedirect'] },
     group: 'İçerik',
     livePreview: {
       url: ({ data, locale }) =>

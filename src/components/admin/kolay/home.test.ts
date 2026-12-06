@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { budgetLine, homeCards } from './home'
 
 const counts = { pending: 12, leads: 2, failed: 1 }
-// Today's admin: the Galeri view exists, no wizard, Hazırlananlar or trash screen yet.
+// The Galeri view alone (no wizard, Hazırlananlar or trash screen registered).
 const today = { galeri: { path: '/galeri' } }
 
 describe('homeCards (editor home, #291)', () => {

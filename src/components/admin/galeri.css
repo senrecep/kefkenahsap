@@ -1115,3 +1115,50 @@
   outline: 3px solid var(--kp-ink);
   outline-offset: 2px;
 }
+
+/* #292: Çöp kutusu. The Sırala hairline row with a check box (48px target) in front and the actions on their own line. */
+.cop__row {
+  grid-template-columns: var(--galeri-tap) 64px 1fr;
+}
+
+.cop__pick {
+  display: grid;
+  place-items: center;
+  inline-size: var(--galeri-tap);
+  block-size: var(--galeri-tap);
+  cursor: pointer;
+}
+
+.cop__pick input {
+  inline-size: 24px;
+  block-size: 24px;
+  margin: 0;
+  accent-color: var(--galeri-action);
+}
+
+.cop__icon {
+  display: grid;
+  place-items: center;
+  color: var(--theme-elevation-650);
+}
+
+.cop__title {
+  overflow-wrap: anywhere;
+}
+
+.cop__actions {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: 12px;
+}
+
+@media (min-width: 768px) {
+  .cop__row {
+    grid-template-columns: var(--galeri-tap) 64px 1fr auto;
+  }
+
+  .cop__actions {
+    grid-column: auto;
+  }
+}

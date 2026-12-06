@@ -26,6 +26,7 @@ import { StrikethroughFeatureClient as StrikethroughFeatureClient_e70f5e05f09f93
 import { UnderlineFeatureClient as UnderlineFeatureClient_e70f5e05f09f93e00b997edb1ef0c864 } from '@payloadcms/richtext-lexical/client'
 import { BoldFeatureClient as BoldFeatureClient_e70f5e05f09f93e00b997edb1ef0c864 } from '@payloadcms/richtext-lexical/client'
 import { ItalicFeatureClient as ItalicFeatureClient_e70f5e05f09f93e00b997edb1ef0c864 } from '@payloadcms/richtext-lexical/client'
+import { EditorTrashRedirect as EditorTrashRedirect_d2124f04d5fe13b94418ef60c4722096 } from '../../../components/admin/EditorTrashRedirect'
 import { LocalePublishButton as LocalePublishButton_f258357479afd45f9a0ad2bc3e830eeb } from '../../../components/admin/PublishAllButton'
 import { AiDraftButton as AiDraftButton_74b3403b486755396cc9d93394c1a645 } from '../../../components/admin/ai/AiDraftButton'
 import { BlocksFeatureClient as BlocksFeatureClient_e70f5e05f09f93e00b997edb1ef0c864 } from '@payloadcms/richtext-lexical/client'
@@ -43,6 +44,7 @@ import { Logo as Logo_81fda60f3e3709e861f40982a767707d } from '../../../componen
 import { EditorHome as EditorHome_426da62a07fcd76c5a00429d8532f993 } from '../../../components/admin/EditorHome'
 import { GaleriNavLink as GaleriNavLink_8811e78826f3066716fd0c6422330b03 } from '../../../components/admin/GaleriNavLink'
 import { GaleriView as GaleriView_fcbc911e12e1a7ce03b1876ece917f94 } from '../../../components/admin/GaleriView'
+import { TrashView as TrashView_5676da9959801ec0afef13cca24fca95 } from '../../../components/admin/TrashView'
 import { CollectionCards as CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1 } from '@payloadcms/next/rsc'
 import { S3ClientUploadHandler as S3ClientUploadHandler_f97aa6c64367fa259c5bc0567239ef24 } from '@payloadcms/storage-s3/client'
 
@@ -76,6 +78,7 @@ export const importMap = {
   "@payloadcms/richtext-lexical/client#UnderlineFeatureClient": UnderlineFeatureClient_e70f5e05f09f93e00b997edb1ef0c864,
   "@payloadcms/richtext-lexical/client#BoldFeatureClient": BoldFeatureClient_e70f5e05f09f93e00b997edb1ef0c864,
   "@payloadcms/richtext-lexical/client#ItalicFeatureClient": ItalicFeatureClient_e70f5e05f09f93e00b997edb1ef0c864,
+  "/components/admin/EditorTrashRedirect#EditorTrashRedirect": EditorTrashRedirect_d2124f04d5fe13b94418ef60c4722096,
   "/components/admin/PublishAllButton#LocalePublishButton": LocalePublishButton_f258357479afd45f9a0ad2bc3e830eeb,
   "/components/admin/ai/AiDraftButton#AiDraftButton": AiDraftButton_74b3403b486755396cc9d93394c1a645,
   "@payloadcms/richtext-lexical/client#BlocksFeatureClient": BlocksFeatureClient_e70f5e05f09f93e00b997edb1ef0c864,
@@ -93,6 +96,7 @@ export const importMap = {
   "/components/admin/EditorHome#EditorHome": EditorHome_426da62a07fcd76c5a00429d8532f993,
   "/components/admin/GaleriNavLink#GaleriNavLink": GaleriNavLink_8811e78826f3066716fd0c6422330b03,
   "/components/admin/GaleriView#GaleriView": GaleriView_fcbc911e12e1a7ce03b1876ece917f94,
+  "/components/admin/TrashView#TrashView": TrashView_5676da9959801ec0afef13cca24fca95,
   "@payloadcms/next/rsc#CollectionCards": CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1,
   "@payloadcms/storage-s3/client#S3ClientUploadHandler": S3ClientUploadHandler_f97aa6c64367fa259c5bc0567239ef24
 }
