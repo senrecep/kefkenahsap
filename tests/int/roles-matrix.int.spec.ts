@@ -60,16 +60,16 @@ describe('editor: content work (decision 86, target and today)', () => {
 })
 
 describe('editor: admin-only rows that are still open today', () => {
-  it('today: deletes permanently (target admin only; trash with #277, #281, #282)', async () => {
+  it('today: deletes a guide permanently (target admin only; trash with #281, #282; photos: #277, media-trash.int)', async () => {
     const g = await newGuide()
     await payload.delete({ collection: 'guides', id: g.id, ...asEditor })
     const left = await payload.find({ collection: 'guides', where: { id: { equals: g.id } }, depth: 0 })
     expect(left.totalDocs).toBe(0)
   })
 
-  it('today: no content collection has a trash yet (so no "Çöpe at", "Geri yükle", "Çöpü boşalt")', () => {
+  it('today: only photos have a trash (#277); the rest come with #281, #282', () => {
     const content: CollectionSlug[] = ['media', 'projects', 'guides', 'pages', 'regions', 'references', 'categories', 'tags']
-    expect(content.filter((slug) => payload.collections[slug].config.trash)).toEqual([])
+    expect(content.filter((slug) => payload.collections[slug].config.trash)).toEqual(['media'])
   })
 })
 
