@@ -1,5 +1,6 @@
 import type { AdminViewServerProps } from 'payload'
 import { DefaultTemplate } from '@payloadcms/next/templates'
+import { SetStepNav } from '@payloadcms/ui'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { SystemDateTimeProvider } from 'tsentials/time'
@@ -33,6 +34,8 @@ export async function HazirlananlarView({ initPageResult, params, searchParams }
       user={req.user ?? undefined}
       visibleEntities={{ collections: visibleEntities?.collections, globals: visibleEntities?.globals }}
     >
+      {/* #395: name this view, or the previous page's breadcrumb stays after a client navigation. */}
+      <SetStepNav nav={[{ label: 'Hazırlananlar' }]} />
       <main className="prepared">
         <h1 className="prepared__title">Hazırlananlar</h1>
         {groups.length === 0 && <p className="prepared__empty">Henüz hazırlanan bir yazı yok.</p>}

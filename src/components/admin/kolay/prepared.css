@@ -1,6 +1,8 @@
 /* #296: Hazırlananlar (Operate mode): plain hairline rows grouped by state; the group heading names the state. */
 .prepared {
-  max-inline-size: 720px;
+  /* #395: Payload's side gutter. */
+  max-inline-size: calc(720px + 2 * var(--gutter-h, 16px));
+  padding-inline: var(--gutter-h, 16px);
   margin-block: 24px 32px;
 }
 

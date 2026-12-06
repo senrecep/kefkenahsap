@@ -292,7 +292,9 @@
 .kp-agent--full {
   display: grid;
   gap: 16px;
-  max-inline-size: 760px;
+  /* #395: Payload's side gutter. */
+  max-inline-size: calc(760px + 2 * var(--gutter-h, 16px));
+  padding-inline: var(--gutter-h, 16px);
   margin-block: 24px 0;
   font-size: 18px;
   line-height: 1.5;
@@ -335,6 +337,8 @@
 .kp-agent__pills {
   display: flex;
   flex-wrap: wrap;
+  /* #395: on the full screen the list sits in the chat's 1fr row; without this its two pill rows spread over it. */
+  align-content: flex-start;
   gap: 8px;
   margin: 0;
   padding: 0;

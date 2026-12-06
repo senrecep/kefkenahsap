@@ -1,5 +1,6 @@
 import type { AdminViewServerProps, TypedUser } from 'payload'
 import { DefaultTemplate } from '@payloadcms/next/templates'
+import { SetStepNav } from '@payloadcms/ui'
 import { redirect } from 'next/navigation'
 import { SystemDateTimeProvider } from 'tsentials/time'
 
@@ -28,6 +29,8 @@ export async function TrashView({ initPageResult, params, searchParams }: AdminV
       user={req.user ?? undefined}
       visibleEntities={{ collections: visibleEntities?.collections, globals: visibleEntities?.globals }}
     >
+      {/* #395: name this view, or the previous page's breadcrumb stays after a client navigation. */}
+      <SetStepNav nav={[{ label: 'Çöp kutusu' }]} />
       <TrashClient rows={rows.ok ? rows.value : []} failed={!rows.ok} isAdmin={role === 'admin'} />
     </DefaultTemplate>
   )
