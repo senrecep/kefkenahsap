@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { resolveLegacy, resolveTrashedPhoto, tombstoneCandidate, type LegacyMaps, type Tombstones } from './resolve'
+import { isLegacyPageTarget, resolveLegacy, resolveTrashedPhoto, tombstoneCandidate, type LegacyMaps, type Tombstones } from './resolve'
 
 const maps: LegacyMaps = {
   media: { '2018/09/1-1': { file: 'havuz-kenari-iroko-deck.webp', seedKey: 'deck-ve-zeminler/1-1.webp' }, '2021/02/kapidolap2': { file: 'surgulu-kapi.webp', seedKey: 'kapi-dolap-ve-seperator/kapidolap2.webp' } },
@@ -149,5 +149,15 @@ describe('tombstoneCandidate — only these paths wait for the tombstone list', 
   it('is false for everything else', () => {
     for (const p of ['/wp-content/uploads/2018/09/unknown.jpg', '/deck-ve-zeminler/', '/tr/deck-ve-zeminler', '/tr/galeri', '/tr', '/'])
       expect(c(p), p).toBe(false)
+  })
+})
+
+describe('isLegacyPageTarget (#281: an old WP page 301s to this TR path)', () => {
+  it('is true for the TR slug of a category an old WP page points at, renamed ones under their new slug', () => {
+    // docs/legacy/wp-pages.json: /deck-ve-zeminler/, /merdivenler/; /ahsap-yapilar/ was renamed to sundurma-ve-ahsap-cati (#172).
+    for (const s of ['deck-ve-zeminler', 'merdivenler', 'sundurma-ve-ahsap-cati']) expect(isLegacyPageTarget(s), s).toBe(true)
+  })
+  it('is false for a category no old page points at', () => {
+    for (const s of ['yeni-kategori', 'ahsap-yapilar', '']) expect(isLegacyPageTarget(s), s).toBe(false)
   })
 })

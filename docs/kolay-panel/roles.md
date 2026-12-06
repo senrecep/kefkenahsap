@@ -12,9 +12,9 @@ Tablo erişim katmanını (Payload access) anlatır, menüde görünüp görünm
 |---|---|---|---|
 | Türkçe içeriği yayınla | editör + admin | editör + admin | — (karar 72) |
 | Diğer dilleri yayınla | yalnızca admin | yalnızca admin | — (#265: `src/access/publish.ts` editörün TR dışı ve tüm dilleri yayınını, sürümü yayında olarak geri yüklemesini 403 ile reddeder (“taslak olarak geri yükle” açık); editör “Tüm dilleri yayınla”yı ve başka dil sekmesinde yayın butonunu görmez) |
-| Çöpe at | editör + admin | fotoğraflarda editör + admin (#277); diğerlerinde çöp kutusu yok | #281 (kategori, etiket), #282 (proje, yazı, sayfa, bölge, referans) |
-| Çöpten geri yükle | editör + admin | fotoğraflarda editör + admin (#277); diğerlerinde çöp kutusu yok | aynı issue'lar, #283 |
-| Kalıcı sil | yalnızca admin | fotoğraflarda yalnızca admin (#277, `tests/int/media-trash.int.spec.ts`); diğerlerinde editör de kalıcı siliyor (`delete: isStaff`) | aynı issue'lar (`delete` ikiye ayrılır) |
+| Çöpe at | editör + admin | fotoğraf ve etikette editör + admin (#277, #281); kategoride editör `POST /api/categories/:id/trash` ile (karar 92), Payload'ın Sil'i yalnızca admin'de (karar 93); diğerlerinde çöp kutusu yok | #282 (proje, yazı, sayfa, bölge, referans) |
+| Çöpten geri yükle | editör + admin | fotoğraf ve etikette editör + admin (#277, #281); kategoride yalnızca admin (karar 93; editörün isteğini `adminRestoresOnly` reddeder, Payload'ın butonu editörde görünmeye devam eder, #281 PR'ında soruldu); diğerlerinde çöp kutusu yok | #283 (geri yükleme seam'i), #282 |
+| Kalıcı sil | yalnızca admin | fotoğraf, kategori ve etikette yalnızca admin (#277, #281; `tests/int/media-trash.int.spec.ts`, `tests/int/taxonomy-trash.int.spec.ts`); diğerlerinde editör de kalıcı siliyor (`delete: isStaff`) | #282 (`delete` ikiye ayrılır) |
 | Ana sayfa fotoğrafını değiştir (karar 70) | editör + admin | editör + admin: yalnızca `POST /api/media/:id/replace-hero` (#278); yalnızca `image`/`mobileImage` yayınlanır, bekleyen ana sayfa taslağı varsa durur. Ana sayfanın kendisini editör yayınlayamaz (#265) | — (`tests/int/media-where-used.int.spec.ts`) |
 | Çöpü boşalt | yalnızca admin | çöp kutusu yok | #292 (Çöp kutusu ekranı; buton yalnızca admin'de) |
 | Etiket oluştur | editör + admin | editör + admin | — |

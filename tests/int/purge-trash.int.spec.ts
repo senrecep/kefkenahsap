@@ -3,12 +3,13 @@
 // goes out (Cloudflare faked at global fetch) and a legacy photo keeps its tombstone (decision 71).
 // The fake clock at T+7d also sweeps other suites' trashed photos in this DB: assertions are on this file's ids only.
 import { HeadObjectCommand, S3Client } from '@aws-sdk/client-s3'
-import { getPayload, type Payload } from 'payload'
+import { createLocalReq, getPayload, type Payload } from 'payload'
 import sharp from 'sharp'
 import { createFakeDateTimeProvider } from 'tsentials/time'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { runPurgeTrash } from '@/jobs/purgeTrash'
+import { moveToTrash } from '@/lib/trash/move'
 import { purgeOrder } from '@/lib/trash/purge'
 import config from '@/payload.config'
 
@@ -160,6 +161,30 @@ describe('purgeTrash', () => {
     expect(await exists(pb.id)).toBe(false)
     expect(await tombstoneOf(a)).toMatchObject({ seedKey: a })
     expect(await tombstoneOf(b)).toMatchObject({ seedKey: b })
+  })
+
+  it('#281: categories and tags are purged before media, on the same 7-day rule', async () => {
+    expect(purgeOrder(payload.config.collections)).toEqual(['categories', 'tags', 'media'])
+    const cat = await payload.create({ collection: 'categories', locale: 'tr', data: { name: `Çöp kategori ${stamp}`, _status: 'published' }, context: { skipAi: true } })
+    const tag = await payload.create({ collection: 'tags', locale: 'tr', data: { name: `Çöp etiket ${stamp}`, axis: 'wood' } })
+    const req = await createLocalReq({}, payload)
+    const r = await moveToTrash({ req, collection: 'categories', id: cat.id })
+    if (!r.ok) throw new Error(JSON.stringify(r.errors))
+    await payload.update({ collection: 'tags', id: tag.id, data: { deletedAt: new Date().toISOString() } })
+    const t = Date.parse(r.value.deletedAt)
+    const left = async () => [
+      (await payload.count({ collection: 'categories', where: { id: { equals: cat.id } }, trash: true })).totalDocs,
+      (await payload.count({ collection: 'tags', where: { id: { equals: tag.id } }, trash: true })).totalDocs,
+    ]
+    try {
+      await runPurgeTrash(payload, at(t + 6 * DAY + 23 * HOUR))
+      expect(await left()).toEqual([1, 1])
+      await runPurgeTrash(payload, at(t + 7 * DAY + HOUR))
+      expect(await left()).toEqual([0, 0])
+    } finally {
+      await payload.delete({ collection: 'categories', id: cat.id, trash: true }).catch(() => {})
+      await payload.delete({ collection: 'tags', id: tag.id, trash: true }).catch(() => {})
+    }
   })
 
   it('is a registered task on a daily 03:30 schedule', async () => {
