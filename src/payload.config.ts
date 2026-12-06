@@ -21,6 +21,7 @@ import { EmailTemplates } from './collections/EmailTemplates'
 import { OutgoingEmails } from './collections/OutgoingEmails'
 import { purgeExpiredLeads } from './jobs/purgeExpiredLeads'
 import { purgeTrash } from './jobs/purgeTrash'
+import { purgeAgentActions } from './jobs/purgeAgentActions'
 import { tagImageTask } from './jobs/tagImage'
 import { startJobKick } from './jobs/kick'
 import { releaseStuckJobs, releaseStuckRuns } from './jobs/releaseStuck'
@@ -204,7 +205,7 @@ export default buildConfig({
     if (runs) payload.logger.warn(`ai: marked ${runs} stuck wizard run(s) failed`)
   },
   jobs: {
-    tasks: [purgeExpiredLeads, purgeTrash, tagImageTask, translateMediaTask, translateDocTask, seoRenameTask, wizardGuideTask, draftProjectTask, draftCategoryTask],
+    tasks: [purgeExpiredLeads, purgeTrash, purgeAgentActions, tagImageTask, translateMediaTask, translateDocTask, seoRenameTask, wizardGuideTask, draftProjectTask, draftCategoryTask],
     // #272: no Payload crons. This hook only starts the in-process job kick (src/jobs/kick.ts): handleSchedules, then each
     // queue with its own limit, every 10 s. Started at server start (src/instrumentation.ts, #348); Payload calls this
     // hook where it starts its crons (first admin/REST request; not next build, migrations or scripts), a no-op once started. Assumes one app replica (docs/RUNBOOK.md).
