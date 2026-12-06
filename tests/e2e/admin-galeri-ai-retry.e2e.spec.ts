@@ -5,7 +5,7 @@ import sharp from 'sharp'
 import config from '../../src/payload.config.js'
 import { login } from '../helpers/login'
 
-// #216: a photo whose AI suggestion failed shows "AI önerisi alınamadı" on its grid card, with a retry button that queues it again.
+// #216: a photo whose AI suggestion failed shows "Hazırlanamadı" on its grid card, with a retry button that queues it again.
 test('Galeri: a failed AI suggestion shows the retry button on the card and retrying re-queues it', async ({ page }) => {
   test.setTimeout(120_000)
   const payload = await getPayload({ config })
@@ -25,13 +25,13 @@ test('Galeri: a failed AI suggestion shows the retry button on the card and retr
 
   await login({ page, user: testUser })
   await page.goto('/admin/galeri')
-  await page.getByLabel('Kategori').selectOption({ label: `E2E AI ${run}` })
+  await page.getByRole('combobox', { name: 'Kategori', exact: true }).selectOption({ label: `E2E AI ${run}` })
   const card = page.locator('.galeri__card', { hasText: `ai-retry-${run}` })
-  await expect(card.locator('.galeri__badge')).toHaveText('AI önerisi alınamadı')
-  const retry = card.getByRole('button', { name: 'AI önerisini yeniden dene' })
+  await expect(card.locator('.galeri__badge')).toHaveText('Hazırlanamadı')
+  const retry = card.getByRole('button', { name: 'Tekrar dene' })
   expect((await retry.boundingBox())!.height).toBeGreaterThanOrEqual(48)
   await retry.click()
-  await expect(card.locator('.galeri__badge')).toHaveText(/AI hazırlıyor…|Onay bekliyor/)
+  await expect(card.locator('.galeri__badge')).toHaveText(/Yapay zekâ hazırlıyor|Onayınızı bekliyor/)
   await expect(retry).toHaveCount(0)
   const after = await payload.findByID({ collection: 'media', id: photo.id, locale: 'tr', depth: 0 })
   expect(after.aiFailure ?? null).toBeNull()

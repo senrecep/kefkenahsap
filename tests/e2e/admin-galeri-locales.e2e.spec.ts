@@ -28,7 +28,7 @@ test('Galeri: TR edit shows the translation state; "Diğer dillere yeniden çevi
       const page = await (await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 })).newPage()
       await login({ page, user: testUser })
       await page.goto('/admin/galeri')
-      await page.getByLabel('Kategori').selectOption({ label: `E2E Diller ${run}` })
+      await page.getByRole('combobox', { name: 'Kategori', exact: true }).selectOption({ label: `E2E Diller ${run}` })
       const card = page.locator('.galeri__card', { hasText: 'Bahçe kamelyası' })
       const status = card.locator('.galeri__langs-status')
       await expect(status).toHaveText('Diller: güncel')
