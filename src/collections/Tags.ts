@@ -4,6 +4,7 @@ import { hiddenFromEditor, isStaff, liveOrStaff } from '@/access'
 import { slugFrom, trashedSlugGuard, validSlug } from '@/hooks/slug'
 import { revalidateAfterChange, revalidateAfterDelete } from '@/hooks/revalidate'
 import { serverTrashTime, trashOrAdminDelete } from '@/hooks/trash'
+import { tagQuickEndpoint } from '@/endpoints/tagQuick'
 
 export const Tags: CollectionConfig = {
   slug: 'tags',
@@ -13,6 +14,8 @@ export const Tags: CollectionConfig = {
   admin: { hidden: hiddenFromEditor, useAsTitle: 'name', defaultColumns: ['name', 'axis'], group: 'İçerik', hideAPIURL: true },
   hooks: { beforeChange: [serverTrashTime, trashedSlugGuard], afterChange: [revalidateAfterChange('tags', 'media')], afterDelete: [revalidateAfterDelete('tags', 'media')] },
   access: { read: liveOrStaff, create: isStaff, update: isStaff, delete: trashOrAdminDelete },
+  // #300: hidden from the editor's menu only; he creates tags inline in Fotoğraflar.
+  endpoints: [tagQuickEndpoint],
   fields: [
     { name: 'name', type: 'text', localized: true, required: true, label: 'Ad' },
     { name: 'slug', type: 'text', localized: true, unique: true, index: true, hooks: { beforeValidate: [slugFrom('name')] }, validate: validSlug },

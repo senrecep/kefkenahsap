@@ -10,6 +10,8 @@ import { retryTagImage } from '@/ai/tagMedia'
 import { syncMediaLocales } from '@/ai/translate/media'
 import { translateDocument } from '@/ai/translate/run'
 import { isTranslatable } from '@/ai/translate/segments'
+import { suggestTagNames } from '@/ai/translate/tagNames'
+import { parseNewTag } from '@/lib/media/tagCreate'
 
 /** POST /api/ai/translate { collection, id }: the "AI ile çevir" button. */
 export const aiTranslateEndpoint: Endpoint = {
@@ -80,6 +82,27 @@ export const aiTagMediaEndpoint: Endpoint = {
       req.payload.logger.error({ err: e, msg: 'ai tag-media failed' })
       return aiErrorResponse(Err.unexpected('AI.QueueFailed', 'queue failed (see error log)'))
     }
+  },
+}
+
+/**
+ * POST /api/ai/tag-names { name } (#300, decision 91): the new-tag card's "Diğer dilleri öner". Returns the suggested
+ * names only; the tag is written by POST /api/tags/quick when the user presses "Oluştur".
+ */
+export const aiTagNamesEndpoint: Endpoint = {
+  path: '/ai/tag-names',
+  method: 'post',
+  handler: async (req) => {
+    const log = (o: { code: string; detail: string }) => req.payload.logger.warn({ ...o, msg: 'ai tag-names refused/failed' })
+    if (!isJsonRequest(req.headers)) return aiErrorResponse(Err.validation('AI.BadContentType', 'non-JSON body'), log)
+    const gate = await aiGate(req.payload, req)
+    if (!gate.ok) return aiErrorResponse(gate.errors[0]!, log)
+    await addDataAndFileToRequest(req)
+    // Same name rules as the creation itself; the axis is not needed to translate a name.
+    const parsed = parseNewTag({ name: (req.data as { name?: unknown } | undefined)?.name, axis: 'type' })
+    if (!parsed.ok) return aiErrorResponse(parsed.errors[0]!, log)
+    const r = await suggestTagNames({ payload: req.payload, req, name: parsed.value.name, ...gate.value })
+    return r.ok ? Response.json(r.value) : aiErrorResponse(r.errors[0]!, log)
   },
 }
 
