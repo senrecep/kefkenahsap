@@ -83,6 +83,7 @@ export interface Config {
     'ai-usage': AiUsage;
     'ai-runs': AiRun;
     'legacy-tombstones': LegacyTombstone;
+    'agent-actions': AgentAction;
     redirects: Redirect;
     'payload-kv': PayloadKv;
     'payload-jobs': PayloadJob;
@@ -118,6 +119,7 @@ export interface Config {
     'ai-usage': AiUsageSelect<false> | AiUsageSelect<true>;
     'ai-runs': AiRunsSelect<false> | AiRunsSelect<true>;
     'legacy-tombstones': LegacyTombstonesSelect<false> | LegacyTombstonesSelect<true>;
+    'agent-actions': AgentActionsSelect<false> | AgentActionsSelect<true>;
     redirects: RedirectsSelect<false> | RedirectsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-jobs': PayloadJobsSelect<false> | PayloadJobsSelect<true>;
@@ -921,6 +923,49 @@ export interface LegacyTombstone {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "agent-actions".
+ */
+export interface AgentAction {
+  id: number;
+  status: 'pending' | 'executed' | 'rejected' | 'failed' | 'expired';
+  tool: string;
+  args:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  preview?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  user?: (number | null) | User;
+  conversationId?: string | null;
+  expiresAt: string;
+  argsHash: string;
+  result?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  usage?: (number | null) | AiUsage;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "redirects".
  */
 export interface Redirect {
@@ -1162,6 +1207,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'legacy-tombstones';
         value: number | LegacyTombstone;
+      } | null)
+    | ({
+        relationTo: 'agent-actions';
+        value: number | AgentAction;
       } | null)
     | ({
         relationTo: 'redirects';
@@ -1680,6 +1729,24 @@ export interface LegacyTombstonesSelect<T extends boolean = true> {
   seoFilename?: T;
   category?: T;
   categorySlug?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "agent-actions_select".
+ */
+export interface AgentActionsSelect<T extends boolean = true> {
+  status?: T;
+  tool?: T;
+  args?: T;
+  preview?: T;
+  user?: T;
+  conversationId?: T;
+  expiresAt?: T;
+  argsHash?: T;
+  result?: T;
+  usage?: T;
   updatedAt?: T;
   createdAt?: T;
 }
