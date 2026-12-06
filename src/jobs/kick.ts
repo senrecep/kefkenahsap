@@ -52,8 +52,8 @@ const g = globalThis as { __jobKick?: () => Promise<void> }
 
 /**
  * Starts this process's job runner: a round now and every KICK_INTERVAL_MS. The only caller of `jobs.run` in the app,
- * so rounds never overlap. Called from `jobs.autoRun`, i.e. only where Payload itself would start its crons: the first
- * admin/REST request after a start (`initReq` passes `cron: true`); never `next build`, migrations or scripts. Assumes one app replica (docs/PLAN.md §3.3, docs/RUNBOOK.md).
+ * so rounds never overlap. Called at server start (src/instrumentation.ts, #348) and from `jobs.autoRun`, i.e. where Payload
+ * starts its crons: the first admin/REST request (`initReq` passes `cron: true`); never `next build`, migrations or scripts. Assumes one app replica (docs/PLAN.md §3.3, docs/RUNBOOK.md).
  */
 export function startJobKick(payload: Payload): void {
   if (g.__jobKick) return
