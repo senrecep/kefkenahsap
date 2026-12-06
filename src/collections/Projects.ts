@@ -5,6 +5,7 @@ import { editorPublishesDefaultLocaleOnly } from '@/access/publish'
 import { notifyOnPublish, rememberLiveLocales } from '@/hooks/publishNotify'
 import { slugFrom, trashedSlugGuard, validSlug } from '@/hooks/slug'
 import { adminRestoresOnly, serverTrashTime } from '@/hooks/trash'
+import { restoreAsDraftEndpoint } from '@/endpoints/restoreAsDraft'
 import { trashEndpoints } from '@/endpoints/trash'
 import { revalidateAfterChange, revalidateAfterDelete } from '@/hooks/revalidate'
 import { aiDraftField, aiTranslateField, localeStatusField } from './aiFields'
@@ -33,7 +34,7 @@ export const Projects: CollectionConfig = {
       },
     },
   },
-  endpoints: trashEndpoints({ collection: 'projects', label: 'Proje', revalidate: ['references'] }),
+  endpoints: [...trashEndpoints({ collection: 'projects', label: 'Proje', revalidate: ['references'] }), restoreAsDraftEndpoint('projects')],
   hooks: { beforeOperation: [editorPublishesDefaultLocaleOnly], beforeChange: [adminRestoresOnly, serverTrashTime, trashedSlugGuard, rememberLiveLocales], afterChange: [revalidateAfterChange('projects', 'references'), notifyOnPublish], afterDelete: [revalidateAfterDelete('projects', 'references')] },
   // Drafts: Payload's Delete/Restore stay with the admin (decision 93); staff trash through POST /api/projects/:id/trash (decision 92).
   access: { read: publishedOrStaff, create: isStaff, update: staffUpdatesUntrashed, delete: isAdmin },
