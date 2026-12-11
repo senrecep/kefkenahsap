@@ -53,7 +53,7 @@ test.describe('homepage', () => {
     const section = page.locator('main section').first()
     const hero = section.locator('img').first()
     await expect(hero).toHaveJSProperty('complete', true)
-    // The first photo's (a slideshow's next photo may bring its own).
+    // The first photo's: only it carries a phone crop (#397).
     const source = section.locator('source[media="(max-width: 767px)"]').first()
     await expect(source).toBeAttached()
     const portrait = (await source.getAttribute('srcset'))!.split(', ').map((c) => c.split(' ')[0]!)
