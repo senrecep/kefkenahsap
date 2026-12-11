@@ -251,6 +251,17 @@ test.describe('hero slideshow (#187)', () => {
     expect(await hero(page).locator('button:not([tabindex="-1"])').count()).toBe(2) // pause + the current indicator
   })
 
+  test('phones load the next photos from their landscape sizes, never the 9:16 crop (#397)', async ({ browser }) => {
+    // The phone's photo box is near-square or wide (0.96:1 to 1.67:1): the 400x711 crop was upscaled ~3x and cut again.
+    const page = await (await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 })).newPage()
+    await page.goto('/tr')
+    const next = hero(page).locator('[data-slide="1"] img')
+    await expect(next).toHaveJSProperty('complete', true, { timeout: 15_000 })
+    await expect(hero(page).locator('[data-slide="1"] source')).toHaveCount(0)
+    const landscape = (await next.getAttribute('srcset'))!.split(', ').map((c) => c.split(' ')[0]!)
+    expect(landscape).toContain(await next.evaluate((img: HTMLImageElement) => img.currentSrc))
+  })
+
   test('stepping back is a crossfade too: no zoom jump on the photo below, a hidden one fades in', async ({ page }) => {
     await page.goto('/tr')
     const layer = (n: number) => hero(page).locator(`[data-slide="${n}"]`)
