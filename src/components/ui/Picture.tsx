@@ -17,7 +17,7 @@ type Props = {
   alt?: string
   /** Language of an explicit `alt` when it is a stand-in from another locale. */
   altLang?: string
-  /** Art direction: shown below 768px instead of `media` (e.g. a portrait crop for the phone hero). */
+  /** Art direction: shown below 768px instead of `media` (e.g. the home hero's `mobileImage`). */
   mobile?: MediaLike
 }
 

@@ -7,10 +7,11 @@ import { Picture } from '@/components/ui/Picture'
 import { WhatsAppButton } from '@/components/ui/WhatsAppButton'
 import { Link } from '@/i18n/navigation'
 import type { Locale } from '@/i18n/routing'
-import { focalPosition, portraitOf, type MediaLike } from '@/lib/media/image'
+import { focalPosition, type MediaLike } from '@/lib/media/image'
 
 /**
- * First viewport: full-bleed real job photo, bottom-left H1 + one sentence + WhatsApp / Teklif al on a bottom scrim.
+ * First viewport: a real job photo with the H1 + one sentence + WhatsApp / Teklif al. md+: full-bleed, text bottom-left on a
+ * scrim; phones: a 16:9 photo above the text (#400).
  * `slides` (#187): the photos that follow `image`, crossfading on the client; the first photo renders as it always has.
  */
 export async function Hero({ locale, image, mobileImage, slides = [], heading, subheading, priority = true, first = true }: { locale: Locale; image: MediaLike | null; mobileImage?: MediaLike | null; slides?: MediaLike[]; heading?: string | null; subheading?: string | null; priority?: boolean; first?: boolean }) {
@@ -20,22 +21,24 @@ export async function Hero({ locale, image, mobileImage, slides = [], heading, s
   const Title = first ? 'h1' : 'h2'
   const photo = 'absolute! inset-0 h-full !aspect-auto'
   const framing = 'object-[var(--focal-sm)] md:object-[var(--focal)]'
-  // A landscape photo covers the hero at more CSS px than sizes="100vw" says: never below w960 (w800 was visibly softer,
-  // #129). On phones the first photo (the LCP) is `mobileImage`, else its own 9:16 crop (cut around the focal point at
-  // upload), at a third of the bytes. Both frame on the focal point.
+  // md+: a landscape photo covers the hero at more CSS px than sizes="100vw" says: never below w960 (w800 was visibly
+  // softer, #129). Phones (#400): the 16:9 box shows the whole landscape photo at ~100vw, so `mobileImage`, else the
+  // photo itself, offers every width (w800 at 2x, w1280 at 3x) instead of the desktop floor; the 9:16 crop is gone (#399).
   const firstPhoto = image && (
-    <Picture media={image} mobile={mobileImage ?? portraitOf(image)} sizes="100vw" minWidth={960} priority={priority} className={`${photo} motion-safe:animate-settle`} imgClassName={framing} />
+    <Picture media={image} mobile={mobileImage ?? image} sizes="100vw" minWidth={960} priority={priority} className={`${photo} motion-safe:animate-settle`} imgClassName={framing} />
   )
   return (
-    // Phones stack the photo over the text on Ink: the H1 never covers the work (or the watermark) at the photo's foot.
-    // From md the text sits on the photo, over the scrim.
-    <section className="relative isolate flex min-h-[max(30rem,calc(100svh-4.5rem))] flex-col justify-end overflow-hidden bg-ink text-white md:h-[78vh] md:max-h-[56rem] md:min-h-[30rem]">
+    // Phones stack a 16:9 photo over the text on Ink (#400): nearly the whole photo shows, and the H1 never covers the
+    // work (or the watermark) at its foot. From md the text sits on the photo, over the scrim.
+    <section className="relative isolate flex flex-col justify-end overflow-hidden bg-ink text-white md:h-[78vh] md:max-h-[56rem] md:min-h-[30rem]">
       {image && (
         <div
+          data-hero-photo
           // A slideshow clips its own photos: its phone controls hang below this box, onto the text ground.
-          className={`relative min-h-56 flex-1 md:absolute md:inset-0 md:-z-10 ${slides.length ? '' : 'overflow-hidden'}`}
-          // Without an editor's focal point: low on desktop (full width, the worked surface sits low); a little higher in
-          // the phone's near-square box, which shows ~60% of the height and would otherwise frame the lawn under the deck.
+          className={`relative aspect-video shrink-0 md:absolute md:aspect-auto md:inset-0 md:-z-10 ${slides.length ? '' : 'overflow-hidden'}`}
+          // Without an editor's focal point: low on desktop (full width, the worked surface sits low). The phone's 16:9 box
+          // crops a 16:9 photo not at all and a wider one only sideways (x stays centred); only a taller `mobileImage` is
+          // cut in height, and for a near-square one (~56% of its height shows) 66% keeps the deck, not the lawn under it.
           style={{ ['--focal' as string]: focalPosition(image), ['--focal-sm' as string]: focalPosition(mobileImage ?? image, '50% 66%') }}
         >
           {slides.length ? (
@@ -43,8 +46,8 @@ export async function Hero({ locale, image, mobileImage, slides = [], heading, s
               labels={{ group: t('heroSlides'), pause: t('heroPause'), play: t('heroPlay'), slides: [image, ...slides].map((_, i) => t('heroSlide', { n: i + 1, total: slides.length + 1 })) }}
               slides={slides.map((m, i) => (
                 // Each photo frames on its own focal point (the vars above are the first photo's).
-                // No 9:16 crop here (#397): the phone box is near-square or wide, so the 400px crop was upscaled ~3x and cut
-                // again. They load after the LCP, so the landscape sizes cost no first paint.
+                // No 9:16 crop here (#397): the phone box is 16:9 (#400), so the 400px crop was upscaled ~3x and cut again.
+                // They load after the LCP, so the landscape sizes cost no first paint.
                 <span key={i} className="absolute inset-0" style={{ ['--focal' as string]: focalPosition(m), ['--focal-sm' as string]: focalPosition(m, '50% 66%') }}>
                   <Picture media={m} sizes="100vw" minWidth={960} className={photo} imgClassName={framing} />
                 </span>

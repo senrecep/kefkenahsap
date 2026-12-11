@@ -25,7 +25,7 @@ const blocks: Block[] = [
         type: 'upload',
         relationTo: 'media',
         label: 'Telefon görseli (isteğe bağlı)',
-        admin: { description: 'Telefonda ilk fotoğraf yerine bu gösterilir; görsel başlığın üstünde, kareye yakın bir kutuda durur. Yatay ya da kareye yakın bir fotoğraf seçin, en iyisi ana görselle aynı fotoğraf. Boşsa ana görselin dikey kırpımı kullanılır.' },
+        admin: { description: 'Telefonda ilk fotoğraf yerine bu gösterilir; görsel başlığın üstünde, 16:9 yatay bir kutuda durur. Yatay bir fotoğraf seçin. Boşsa ana görsel kullanılır.' },
       },
       {
         // hasMany upload: thumbnails and drag-to-sort out of the box (#187). Order = slide order after the image above.
