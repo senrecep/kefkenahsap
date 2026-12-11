@@ -1994,7 +1994,7 @@ export interface Homepage {
             enabled?: boolean | null;
             image: number | Media;
             /**
-             * Telefonda ilk fotoğraf yerine bu gösterilir; görsel başlığın üstünde, kareye yakın bir kutuda durur. Yatay ya da kareye yakın bir fotoğraf seçin, en iyisi ana görselle aynı fotoğraf. Boşsa ana görselin dikey kırpımı kullanılır.
+             * Telefonda ilk fotoğraf yerine bu gösterilir; görsel başlığın üstünde, 16:9 yatay bir kutuda durur. Yatay bir fotoğraf seçin. Boşsa ana görsel kullanılır.
              */
             mobileImage?: (number | null) | Media;
             /**
