@@ -21,8 +21,8 @@ export async function Hero({ locale, image, mobileImage, slides = [], heading, s
   const photo = 'absolute! inset-0 h-full !aspect-auto'
   const framing = 'object-[var(--focal-sm)] md:object-[var(--focal)]'
   // A landscape photo covers the hero at more CSS px than sizes="100vw" says: never below w960 (w800 was visibly softer,
-  // #129). On phones a portrait (`mobileImage`, else the photo's own 9:16 crop, cut around the focal point at upload)
-  // fills the box instead, at a third of the bytes. Both frame on the focal point.
+  // #129). On phones the first photo (the LCP) is `mobileImage`, else its own 9:16 crop (cut around the focal point at
+  // upload), at a third of the bytes. Both frame on the focal point.
   const firstPhoto = image && (
     <Picture media={image} mobile={mobileImage ?? portraitOf(image)} sizes="100vw" minWidth={960} priority={priority} className={`${photo} motion-safe:animate-settle`} imgClassName={framing} />
   )
@@ -43,8 +43,10 @@ export async function Hero({ locale, image, mobileImage, slides = [], heading, s
               labels={{ group: t('heroSlides'), pause: t('heroPause'), play: t('heroPlay'), slides: [image, ...slides].map((_, i) => t('heroSlide', { n: i + 1, total: slides.length + 1 })) }}
               slides={slides.map((m, i) => (
                 // Each photo frames on its own focal point (the vars above are the first photo's).
+                // No 9:16 crop here (#397): the phone box is near-square or wide, so the 400px crop was upscaled ~3x and cut
+                // again. They load after the LCP, so the landscape sizes cost no first paint.
                 <span key={i} className="absolute inset-0" style={{ ['--focal' as string]: focalPosition(m), ['--focal-sm' as string]: focalPosition(m, '50% 66%') }}>
-                  <Picture media={m} mobile={portraitOf(m)} sizes="100vw" minWidth={960} className={photo} imgClassName={framing} />
+                  <Picture media={m} sizes="100vw" minWidth={960} className={photo} imgClassName={framing} />
                 </span>
               ))}
             >
