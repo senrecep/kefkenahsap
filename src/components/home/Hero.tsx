@@ -10,7 +10,8 @@ import type { Locale } from '@/i18n/routing'
 import { focalPosition, type MediaLike } from '@/lib/media/image'
 
 /**
- * First viewport: full-bleed real job photo, bottom-left H1 + one sentence + WhatsApp / Teklif al on a bottom scrim.
+ * First viewport: a real job photo with the H1 + one sentence + WhatsApp / Teklif al. md+: full-bleed, text bottom-left on a
+ * scrim; phones: a 16:9 photo above the text (#400).
  * `slides` (#187): the photos that follow `image`, crossfading on the client; the first photo renders as it always has.
  */
 export async function Hero({ locale, image, mobileImage, slides = [], heading, subheading, priority = true, first = true }: { locale: Locale; image: MediaLike | null; mobileImage?: MediaLike | null; slides?: MediaLike[]; heading?: string | null; subheading?: string | null; priority?: boolean; first?: boolean }) {
@@ -32,6 +33,7 @@ export async function Hero({ locale, image, mobileImage, slides = [], heading, s
     <section className="relative isolate flex flex-col justify-end overflow-hidden bg-ink text-white md:h-[78vh] md:max-h-[56rem] md:min-h-[30rem]">
       {image && (
         <div
+          data-hero-photo
           // A slideshow clips its own photos: its phone controls hang below this box, onto the text ground.
           className={`relative aspect-video shrink-0 md:absolute md:aspect-auto md:inset-0 md:-z-10 ${slides.length ? '' : 'overflow-hidden'}`}
           // Without an editor's focal point: low on desktop (full width, the worked surface sits low). The phone's 16:9 box

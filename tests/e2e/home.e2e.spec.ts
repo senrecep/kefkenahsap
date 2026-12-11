@@ -46,23 +46,24 @@ test.describe('homepage', () => {
   test('phones show the hero photo in a 16:9 box above the title (#400)', async ({ browser }) => {
     for (const viewport of [{ width: 390, height: 844 }, { width: 360, height: 640 }]) {
       // Reduced motion: no settle/drift transform to skew the measured box.
-      const page = await (await browser.newContext({ viewport, reducedMotion: 'reduce' })).newPage()
+      const ctx = await browser.newContext({ viewport, reducedMotion: 'reduce' })
+      const page = await ctx.newPage()
       await page.goto('/tr')
-      const section = page.locator('main section').first()
-      const box = section.locator('img').first().locator('xpath=ancestor::span[1]/parent::*')
-      const [w, h] = await box.evaluate((el: HTMLElement) => [el.offsetWidth, el.offsetHeight])
-      expect(w).toBe(viewport.width)
-      expect(Math.abs(w / h / (16 / 9) - 1)).toBeLessThanOrEqual(0.02)
+      const box = (await page.locator('main section [data-hero-photo]').boundingBox())!
+      expect(box.width).toBe(viewport.width)
+      expect(Math.abs(box.width / box.height / (16 / 9) - 1)).toBeLessThanOrEqual(0.02)
       const title = (await page.getByRole('heading', { level: 1 }).boundingBox())!
-      expect(title.y).toBeGreaterThanOrEqual(h)
+      expect(title.y).toBeGreaterThanOrEqual(box.y + box.height)
+      await ctx.close()
     }
   })
 
   test('phones load the hero\'s first photo from its landscape sizes, never the 9:16 crop (#399, #400)', async ({ browser }) => {
     // The 16:9 box shows the whole landscape photo: the 400x711 crop would be upscaled and cut again. A 3x phone needs
-    // ~1170px, so the largest it should fetch is w1280.
-    for (const deviceScaleFactor of [2, 3]) {
-      const page = await (await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor })).newPage()
+    // ~1170px, so it fetches w1280; a 2x one ~780px, so w800 from the phone source (the desktop srcset's floor is w960).
+    for (const [deviceScaleFactor, expected] of [[2, 800], [3, 1280]] as const) {
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor })
+      const page = await ctx.newPage()
       const requested: string[] = []
       page.on('request', (r) => requested.push(r.url()))
       await page.goto('/tr')
@@ -72,9 +73,10 @@ test.describe('homepage', () => {
       const fetched = /-(\d+)x(\d+)\.\w+$/.exec(src)
       expect(fetched, src).not.toBeNull()
       expect(Number(fetched![1])).toBeGreaterThan(Number(fetched![2]))
-      expect(Number(fetched![1])).toBeLessThanOrEqual(1280)
+      expect(Number(fetched![1])).toBe(expected)
       expect(width).toBeGreaterThan(height)
       expect(requested.filter((u) => /-400x711\./.test(u))).toEqual([])
+      await ctx.close()
     }
   })
 
