@@ -53,7 +53,7 @@ test.describe('homepage', () => {
     const section = page.locator('main section').first()
     const hero = section.locator('img').first()
     await expect(hero).toHaveJSProperty('complete', true)
-    // The first photo's (a slideshow's next photo may bring its own).
+    // The first photo's: only it carries a phone crop (#397).
     const source = section.locator('source[media="(max-width: 767px)"]').first()
     await expect(source).toBeAttached()
     const portrait = (await source.getAttribute('srcset'))!.split(', ').map((c) => c.split(' ')[0]!)
@@ -249,6 +249,17 @@ test.describe('hero slideshow (#187)', () => {
     await expect(dot(page, 3)).toHaveAttribute('aria-current', 'true')
     await expect(dot(page, 3)).toBeFocused()
     expect(await hero(page).locator('button:not([tabindex="-1"])').count()).toBe(2) // pause + the current indicator
+  })
+
+  test('phones load the next photos from their landscape sizes, never the 9:16 crop (#397)', async ({ browser }) => {
+    // The phone's photo box is near-square or wide (0.96:1 to 1.67:1): the 400x711 crop was upscaled ~3x and cut again.
+    const page = await (await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 })).newPage()
+    await page.goto('/tr')
+    const next = hero(page).locator('[data-slide="1"] img')
+    await expect(next).toHaveJSProperty('complete', true, { timeout: 15_000 })
+    await expect(hero(page).locator('[data-slide="1"] source')).toHaveCount(0)
+    const landscape = (await next.getAttribute('srcset'))!.split(', ').map((c) => c.split(' ')[0]!)
+    expect(landscape).toContain(await next.evaluate((img: HTMLImageElement) => img.currentSrc))
   })
 
   test('stepping back is a crossfade too: no zoom jump on the photo below, a hidden one fades in', async ({ page }) => {

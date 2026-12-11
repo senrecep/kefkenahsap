@@ -1994,7 +1994,7 @@ export interface Homepage {
             enabled?: boolean | null;
             image: number | Media;
             /**
-             * Telefonda bu görsel gösterilir. Filigranın başlığın arkasında kalmadığı dikey bir fotoğraf seçin; boşsa ana görsel kullanılır.
+             * Telefonda ilk fotoğraf yerine bu gösterilir; görsel başlığın üstünde, kareye yakın bir kutuda durur. Yatay ya da kareye yakın bir fotoğraf seçin, en iyisi ana görselle aynı fotoğraf. Boşsa ana görselin dikey kırpımı kullanılır.
              */
             mobileImage?: (number | null) | Media;
             /**
