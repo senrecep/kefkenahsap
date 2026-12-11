@@ -43,23 +43,39 @@ test.describe('homepage', () => {
     expect(await anim('reduce')).toBe('none')
   })
 
-  test('phones load the hero\'s portrait crop and none of its landscape sizes', async ({ browser }) => {
-    // Every hero candidate is a large landscape (≥1280 wide; CI's fixtures are 1600x900), so it always has a portrait
-    // crop, generated at upload or by scripts/media/add-sizes.ts.
-    const page = await (await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 })).newPage()
-    const requested: string[] = []
-    page.on('request', (r) => requested.push(r.url()))
-    await page.goto('/tr')
-    const section = page.locator('main section').first()
-    const hero = section.locator('img').first()
-    await expect(hero).toHaveJSProperty('complete', true)
-    // The first photo's: only it carries a phone crop (#397).
-    const source = section.locator('source[media="(max-width: 767px)"]').first()
-    await expect(source).toBeAttached()
-    const portrait = (await source.getAttribute('srcset'))!.split(', ').map((c) => c.split(' ')[0]!)
-    expect(portrait).toContain(await hero.evaluate((img: HTMLImageElement) => img.currentSrc))
-    const landscape = (await hero.getAttribute('srcset'))!.split(', ').map((c) => c.split(' ')[0]!)
-    expect(landscape.filter((u) => requested.includes(u))).toEqual([])
+  test('phones show the hero photo in a 16:9 box above the title (#400)', async ({ browser }) => {
+    for (const viewport of [{ width: 390, height: 844 }, { width: 360, height: 640 }]) {
+      // Reduced motion: no settle/drift transform to skew the measured box.
+      const page = await (await browser.newContext({ viewport, reducedMotion: 'reduce' })).newPage()
+      await page.goto('/tr')
+      const section = page.locator('main section').first()
+      const box = section.locator('img').first().locator('xpath=ancestor::span[1]/parent::*')
+      const [w, h] = await box.evaluate((el: HTMLElement) => [el.offsetWidth, el.offsetHeight])
+      expect(w).toBe(viewport.width)
+      expect(Math.abs(w / h / (16 / 9) - 1)).toBeLessThanOrEqual(0.02)
+      const title = (await page.getByRole('heading', { level: 1 }).boundingBox())!
+      expect(title.y).toBeGreaterThanOrEqual(h)
+    }
+  })
+
+  test('phones load the hero\'s first photo from its landscape sizes, never the 9:16 crop (#399, #400)', async ({ browser }) => {
+    // The 16:9 box shows the whole landscape photo: the 400x711 crop would be upscaled and cut again. A 3x phone needs
+    // ~1170px, so the largest it should fetch is w1280.
+    for (const deviceScaleFactor of [2, 3]) {
+      const page = await (await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor })).newPage()
+      const requested: string[] = []
+      page.on('request', (r) => requested.push(r.url()))
+      await page.goto('/tr')
+      const hero = page.locator('main section').first().locator('img').first()
+      await expect(hero).toHaveJSProperty('complete', true)
+      const { src, width, height } = await hero.evaluate((img: HTMLImageElement) => ({ src: img.currentSrc, width: img.naturalWidth, height: img.naturalHeight }))
+      const fetched = /-(\d+)x(\d+)\.\w+$/.exec(src)
+      expect(fetched, src).not.toBeNull()
+      expect(Number(fetched![1])).toBeGreaterThan(Number(fetched![2]))
+      expect(Number(fetched![1])).toBeLessThanOrEqual(1280)
+      expect(width).toBeGreaterThan(height)
+      expect(requested.filter((u) => /-400x711\./.test(u))).toEqual([])
+    }
   })
 
   test('english homepage', async ({ page }) => {
@@ -252,7 +268,7 @@ test.describe('hero slideshow (#187)', () => {
   })
 
   test('phones load the next photos from their landscape sizes, never the 9:16 crop (#397)', async ({ browser }) => {
-    // The phone's photo box is near-square or wide (0.96:1 to 1.67:1): the 400x711 crop was upscaled ~3x and cut again.
+    // The phone's photo box is 16:9 (#400): the 400x711 crop would be upscaled ~3x and cut again.
     const page = await (await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 })).newPage()
     await page.goto('/tr')
     const next = hero(page).locator('[data-slide="1"] img')
