@@ -4,6 +4,28 @@
 # Coolify refuses variables in bind-mount sources, so the backup host path is fixed to production.
 name: kefkenahsap
 
+# Coolify hands its whole .env to every service (env_file), Dokploy did not. These placeholders keep each secret
+# out of the services that do not set it; a key a service sets itself overrides its placeholder. An empty value would
+# not work: Coolify fills "" from its own variables. Add new secrets here too.
+x-no-secrets: &no-secrets
+  POSTGRES_PASSWORD: "-"
+  PAYLOAD_SECRET: "-"
+  UMAMI_APP_SECRET: "-"
+  S3_ACCESS_KEY_ID: "-"
+  S3_SECRET_ACCESS_KEY: "-"
+  OPENROUTER_API_KEY: "-"
+  RESEND_API_KEY: "-"
+  TURNSTILE_SECRET_KEY: "-"
+  SITE_BASIC_AUTH: "-"
+  GLITCHTIP_SECRET_KEY: "-"
+  GLITCHTIP_DB_PASSWORD: "-"
+  BACKUP_S3_ACCESS_KEY_ID: "-"
+  BACKUP_S3_SECRET_ACCESS_KEY: "-"
+  CLOUDFLARE_PURGE_TOKEN: "-"
+  INTERNAL_API_TOKEN: "-"
+  DEBUG_ERROR_TOKEN: "-"
+  SENTRY_DSN: "-"
+
 services:
   app:
     # Built by the CI deploy job on GitHub and pushed to GHCR; Dokploy pulls it on every deploy (#314, docs/RUNBOOK.md).
@@ -11,6 +33,7 @@ services:
     pull_policy: always
     restart: unless-stopped
     environment:
+      <<: *no-secrets
       DATABASE_URL: postgres://kefken:${POSTGRES_PASSWORD:?}@kefken-postgres:5432/kefken
       PAYLOAD_SECRET: ${PAYLOAD_SECRET:?}
       NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:?}
@@ -54,6 +77,7 @@ services:
     image: postgres:17-alpine
     restart: unless-stopped
     environment:
+      <<: *no-secrets
       POSTGRES_USER: kefken
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
       POSTGRES_DB: kefken
@@ -70,6 +94,7 @@ services:
     image: postgres:17-alpine
     restart: 'no'
     environment:
+      <<: *no-secrets
       PGPASSWORD: ${POSTGRES_PASSWORD:?}
       GLITCHTIP_DB_PASSWORD: ${GLITCHTIP_DB_PASSWORD:-}
     entrypoint: ['/bin/sh', '-c']
@@ -92,6 +117,7 @@ services:
     image: ghcr.io/umami-software/umami:3.0.3
     restart: unless-stopped
     environment:
+      <<: *no-secrets
       DATABASE_URL: postgres://kefken:${POSTGRES_PASSWORD:?}@kefken-postgres:5432/umami
       APP_SECRET: ${UMAMI_APP_SECRET:?}
     depends_on:
@@ -104,6 +130,7 @@ services:
     profiles: [observability]
     restart: unless-stopped
     environment: &glitchtip-env
+      <<: *no-secrets
       # Own role, not the kefken superuser (db-init). GLITCHTIP_DB_PASSWORD: URL-safe characters only.
       DATABASE_URL: postgres://glitchtip:${GLITCHTIP_DB_PASSWORD:-}@kefken-postgres:5432/glitchtip
       VALKEY_URL: redis://kefken-valkey:6379/0
@@ -151,6 +178,8 @@ services:
 
   kefken-valkey:
     image: valkey/valkey:8-alpine
+    environment:
+      <<: *no-secrets
     profiles: [observability]
     restart: unless-stopped
 
@@ -170,6 +199,7 @@ services:
     profiles: [backup]
     restart: unless-stopped
     environment:
+      <<: *no-secrets
       PGPASSWORD: ${POSTGRES_PASSWORD:?}
       BACKUP_AT: ${BACKUP_AT:-0100}
       SITE_ENV: ${SITE_ENV:?}
