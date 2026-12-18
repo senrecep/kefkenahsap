@@ -24,6 +24,7 @@ x-no-secrets: &no-secrets
   CLOUDFLARE_PURGE_TOKEN: "-"
   INTERNAL_API_TOKEN: "-"
   DEBUG_ERROR_TOKEN: "-"
+  SENTRY_DSN: "-"
 
 services:
   app:
@@ -135,6 +136,7 @@ services:
       VALKEY_URL: redis://kefken-valkey:6379/0
       REDIS_URL: redis://kefken-valkey:6379/0 # older GlitchTip releases
       SECRET_KEY: ${GLITCHTIP_SECRET_KEY:-}
+      SENTRY_DSN: ${GLITCHTIP_SENTRY_DSN:-} # GlitchTip parses it at start; "-" breaks it, and the app's DSN is not its own
       GLITCHTIP_DOMAIN: ${GLITCHTIP_DOMAIN:-}
       DEFAULT_FROM_EMAIL: ${GLITCHTIP_FROM_EMAIL:-}
       ENABLE_USER_REGISTRATION: 'false'
