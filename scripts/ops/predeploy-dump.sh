@@ -1,6 +1,6 @@
-# Pre-deploy dump (decision 91, #263). Not run from the repo: this text is the command of the Dokploy schedule
-# "pre-deploy dump" (type Compose, service kefken-backup, shell sh, disabled cron) that the CI deploy job runs through
-# POST /api/schedule.runManually. Dokploy runs it with docker exec and fails the call when it exits non-zero.
+# Pre-deploy dump (decision 91, #263). Not run from the repo: Coolify holds it as the "pre-deploy dump" scheduled task
+# (container kefken-backup, cron off) that the CI deploy job runs through POST .../scheduled-tasks/{uuid}/execute.
+# Coolify caps a task command at 255 characters, so the task holds a one-line form of this file; keep the two in step.
 # Same rule as the nightly dump: temp name + readable-archive check, so a failed dump leaves nothing behind.
 set -eu
 umask 077
