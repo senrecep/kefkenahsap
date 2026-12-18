@@ -136,6 +136,7 @@ services:
   # wait for it to succeed).
   glitchtip-migrate:
     image: glitchtip/glitchtip:6
+    restart: 'no'  # Coolify adds unless-stopped to services without a policy; this one runs once
     profiles: [observability]
     entrypoint: ['/bin/sh', '-c']
     command:
