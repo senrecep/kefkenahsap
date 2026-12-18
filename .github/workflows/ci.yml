@@ -169,7 +169,7 @@ jobs:
           retention-days: 7
 
   deploy:
-    # Builds the image on GitHub, pushes it to GHCR, then Dokploy pulls it and redeploys the compose (#314).
+    # Builds the image on GitHub, pushes it to GHCR, then Coolify pulls it and redeploys the compose (#314).
     # Merging into main is the deploy; the checks ran on the PR.
     # Production deploys stay off until the owner sets the repo variable PRODUCTION_DEPLOY_APPROVED=true (launch, #53).
     if: github.event_name == 'push' && vars.PRODUCTION_DEPLOY_APPROVED == 'true'
@@ -194,7 +194,7 @@ jobs:
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-      # The revision of the image Dokploy runs now. :<SITE_ENV> only advances past the dump gate below, so a deploy
+      # The revision of the image Coolify runs now. :<SITE_ENV> only advances past the dump gate below, so a deploy
       # stopped by the gate is still diffed from the last revision that passed it. Unknown = empty = dump (fail closed).
       - name: Find the deployed revision
         run: |
@@ -223,43 +223,67 @@ jobs:
           docker push "$IMAGE:${{ github.sha }}"
       # Decision 91 (#263): a deploy that carries a migration first takes a DB dump on the server; no dump, no deploy.
       # Runs before :<SITE_ENV> is pushed: compose pulls that tag (pull_policy: always) and migrates on boot, so a
-      # failed gate must leave it on the old image. Dokploy runs the "pre-deploy dump" schedule (scripts/ops/predeploy-dump.sh)
-      # synchronously and answers non-2xx when it fails. RUNBOOK: Deploys → Pre-deploy dump.
+      # failed gate must leave it on the old image. Coolify runs the "pre-deploy dump" scheduled task (the command of
+      # scripts/ops/predeploy-dump.sh, in kefken-backup); the call only queues it, so we wait for its execution result.
+      # coolify.senrecep.com sits behind Cloudflare Access: /api/v1 admits only the kefken-ci service token.
       - name: Pre-deploy dump (migration deploys only)
         env:
-          DOKPLOY_URL: ${{ secrets.DOKPLOY_URL }}
-          DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
-          SCHEDULE_ID: ${{ vars.DOKPLOY_PREDEPLOY_SCHEDULE_ID }}
+          COOLIFY_URL: ${{ secrets.COOLIFY_URL }}
+          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+          CF_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+          APP_UUID: ${{ vars.COOLIFY_APP_UUID }}
+          TASK_UUID: ${{ vars.COOLIFY_PREDEPLOY_TASK_UUID }}
         run: |
           # Only exit 1 means "no migration"; any other failure of the check counts as "dump".
           rc=0; sh scripts/ops/predeploy-dump-needed.sh "$DEPLOYED_SHA" "$GITHUB_SHA" || rc=$?
           [ "$rc" = 1 ] && exit 0
-          if [ -z "$DOKPLOY_API_KEY" ] || [ -z "$SCHEDULE_ID" ]; then
-            echo "::error::Migration deploy but the pre-deploy dump is not configured (DOKPLOY_PREDEPLOY_SCHEDULE_ID); deploy stopped"
+          if [ -z "$COOLIFY_TOKEN" ] || [ -z "$TASK_UUID" ]; then
+            echo "::error::Migration deploy but the pre-deploy dump is not configured (COOLIFY_PREDEPLOY_TASK_UUID); deploy stopped"
             exit 1
           fi
-          if ! out=$(curl -sS --fail-with-body --max-time 900 -X POST "$DOKPLOY_URL/api/schedule.runManually" \
-            -H "x-api-key: $DOKPLOY_API_KEY" -H 'Content-Type: application/json' \
-            -d "{\"scheduleId\":\"$SCHEDULE_ID\"}"); then
-            echo "$out"
-            echo "::error::Pre-deploy dump failed; deploy stopped (decision 91). Dokploy → schedule log has the pg_dump output."
-            exit 1
-          fi
-          echo "$out"
-          case "$out" in *'"status":"error"'*) echo "::error::Pre-deploy dump reported an error; deploy stopped"; exit 1 ;; esac
-          echo "pre-deploy dump taken for ${GITHUB_SHA}"
+          api() { curl -sS --fail-with-body --max-time 60 -H "Authorization: Bearer $COOLIFY_TOKEN" \
+            -H "CF-Access-Client-Id: $CF_ID" -H "CF-Access-Client-Secret: $CF_SECRET" -H 'Accept: application/json' "$@"; }
+          tasks="$COOLIFY_URL/api/v1/applications/$APP_UUID/scheduled-tasks/$TASK_UUID"
+          started=$(date -u +%Y-%m-%dT%H:%M:%S)
+          api -X POST "$tasks/execute"
+          # Up to 15 minutes, like the task timeout. Only an execution created after our call counts.
+          for _ in $(seq 90); do
+            sleep 10
+            status=$(api "$tasks/executions" | jq -r --arg t "$started" '[.[] | select(.created_at >= $t)] | first | .status // empty')
+            case "$status" in
+              success) echo "pre-deploy dump taken for ${GITHUB_SHA}"; exit 0 ;;
+              failed|error) echo "::error::Pre-deploy dump failed; deploy stopped (decision 91). Coolify → Scheduled Tasks has the pg_dump output."; exit 1 ;;
+            esac
+          done
+          echo "::error::Pre-deploy dump did not finish in 15 minutes; deploy stopped"
+          exit 1
       - name: Push the environment tag
         run: docker push "$IMAGE:$SITE_ENV"
-      - name: Trigger Dokploy deploy
+      - name: Trigger Coolify deploy
         env:
-          DOKPLOY_URL: ${{ secrets.DOKPLOY_URL }}
-          DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
-          COMPOSE_ID: ${{ vars.DOKPLOY_COMPOSE_ID }}
+          COOLIFY_URL: ${{ secrets.COOLIFY_URL }}
+          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+          CF_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+          APP_UUID: ${{ vars.COOLIFY_APP_UUID }}
         run: |
-          if [ -z "$DOKPLOY_API_KEY" ] || [ -z "$COMPOSE_ID" ]; then
-            echo "::warning::Dokploy deploy is not configured for this environment"
+          if [ -z "$COOLIFY_TOKEN" ] || [ -z "$APP_UUID" ]; then
+            echo "::warning::Coolify deploy is not configured for this environment"
             exit 1
           fi
-          curl -fsS -o /dev/null -X POST "$DOKPLOY_URL/api/compose.deploy" \
-            -H "x-api-key: $DOKPLOY_API_KEY" -H 'Content-Type: application/json' \
-            -d "{\"composeId\":\"$COMPOSE_ID\"}"
+          api() { curl -sS --fail-with-body --max-time 60 -H "Authorization: Bearer $COOLIFY_TOKEN" \
+            -H "CF-Access-Client-Id: $CF_ID" -H "CF-Access-Client-Secret: $CF_SECRET" -H 'Accept: application/json' "$@"; }
+          dep=$(api -X POST -H 'Content-Type: application/json' -d "{\"uuid\":\"$APP_UUID\"}" "$COOLIFY_URL/api/v1/deploy" \
+            | jq -r '.deployments[0].deployment_uuid')
+          echo "deployment $dep queued"
+          for _ in $(seq 60); do
+            sleep 10
+            status=$(api "$COOLIFY_URL/api/v1/deployments/$dep" | jq -r '.status')
+            case "$status" in
+              finished) echo "deployed"; exit 0 ;;
+              failed|cancelled*) echo "::error::Coolify deployment $dep $status"; exit 1 ;;
+            esac
+          done
+          echo "::error::Coolify deployment $dep still $status after 10 minutes"
+          exit 1
